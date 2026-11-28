@@ -25,3 +25,5 @@ test('dock only in standalone, seven links, center lobby, viewport fit', {timeou
  await ctx.close();}}finally{await browser.close();}}}finally{await new Promise(r=>server.close(r));}
 });
 test('dock scripts identical for standalone deployments',async()=>{const reference=await readFile('nexora/app-dock.js','utf8');for(const dir of ['nexora-image-studio','nexora-math-studio','nexora-text-studio'])assert.equal(await readFile(dir+'/app-dock.js','utf8'),reference);});
+
+test('v3 startup warming and light glass remain scoped to installed dock',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/const mayWarm=\(\)=>installed\(\)/);assert.match(js,/warmActive<2/);assert.match(js,/credentials:'omit'/);assert.match(js,/method:'GET'/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/Liquid Glass v3/);assert.match(html,/nexora-app-dock\.js\?v=3/);}});

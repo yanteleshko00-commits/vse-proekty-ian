@@ -12,6 +12,52 @@
   for(const a of links)a.toggleAttribute('data-preview',a===target);
   set('x',target.offsetLeft+'px');set('y',target.offsetTop+'px');set('w',target.offsetWidth+'px');set('h',target.offsetHeight+'px');set('stretch',String(stretch));set('scale',String(scale));
  }
+
+ // Best-effort startup warming: only safe GET requests, never AI generation.
+ const warmJobs=new Map(),warmLinks=new Set(),warmQueue=[];
+ let warmActive=0,warmStarted=false;
+ const mayWarm=()=>installed()&&document.visibilityState!=='hidden'&&navigator.onLine!==false&&!navigator.connection?.saveData&&!/^(slow-2g|2g)$/.test(navigator.connection?.effectiveType||'');
+ function warmTarget(target){
+  if(!target||!mayWarm())return;
+  const url=new URL(target.href,location.href);if(!/^https?:$/.test(url.protocol))return;
+  if(url.origin===location.origin){
+   if(target===current||warmLinks.has(url.href))return;
+   warmLinks.add(url.href);const hint=document.createElement('link');
+   hint.rel='prefetch';hint.href=url.href;document.head.append(hint);return;
+  }
+  if(warmJobs.has(url.origin))return;
+  const key='nx:warm:v3:'+url.origin;
+  try{if(Date.now()-Number(sessionStorage.getItem(key)||0)<120000)return;}catch{}
+  warmJobs.set(url.origin,true);
+  warmQueue.push({url:new URL(target.dataset.tool==='project'?'/api/health':'/health',url.origin),key});
+  drainWarm();
+ }
+ function drainWarm(){
+  if(!mayWarm())return;
+  while(warmActive<2&&warmQueue.length){
+   const job=warmQueue.shift();warmActive++;
+   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),45000);
+   fetch(job.url.href,{method:'GET',mode:'no-cors',credentials:'omit',cache:'no-store',signal:controller.signal})
+    .then(()=>{try{sessionStorage.setItem(job.key,String(Date.now()));}catch{}})
+    .catch(()=>{}).finally(()=>{clearTimeout(timeout);warmActive--;drainWarm();});
+  }
+ }
+ function startWarm(){
+  if(!mayWarm()||warmStarted)return;
+  warmStarted=true;
+  const order=['image','math','project','text','lobby','chat','game'];
+  for(const tool of order)warmTarget(links.find(a=>a.dataset.tool===tool));
+ }
+ function scheduleWarm(){
+  if(!installed()||warmStarted)return;
+  // Do not block rendering or navigation; Safari can ignore prefetch hints.
+  if('requestIdleCallback' in window)window.requestIdleCallback(startWarm,{timeout:1500});else setTimeout(startWarm,750);
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){scheduleWarm();drainWarm();}});
+ window.addEventListener('online',()=>{scheduleWarm();drainWarm();});
+ dock.addEventListener('focusin',e=>warmTarget(e.target.closest('a[data-tool]')));
+ dock.addEventListener('pointerover',e=>warmTarget(e.target.closest('a[data-tool]')));
+
  function layout(){
   cancelAnimationFrame(animationFrame);
   if(!installed())return;
@@ -19,7 +65,7 @@
  }
  function update(){
   root.toggleAttribute('data-nx-installed',installed());
-  if(installed()){layout();}else{dock.removeAttribute('data-ready');ready=false;gesture=null;}
+  if(installed()){layout();scheduleWarm();}else{dock.removeAttribute('data-ready');ready=false;gesture=null;}
  }
  function reset(){gesture=null;dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');move(current);}
  function closest(x){return links.reduce((best,a)=>{const b=a.getBoundingClientRect(),v=Math.abs(x-b.left-b.width/2);return !best||v<best.distance?{a,distance:v}:best;},null)?.a;}
@@ -34,6 +80,7 @@
  dock.addEventListener('pointerdown',e=>{
   if(!installed()||navigating||e.button!==0||!e.isPrimary)return;
   const target=e.target.closest('a[data-tool]');if(!target)return;
+  warmTarget(target);
   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,start:target,drag:false};
   target.setAttribute('data-pressed','');move(target,{stretch:1.055,scale:1.04});
  });
