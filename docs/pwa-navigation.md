@@ -3,3 +3,5 @@ The glass dock is visible only when the top-level page reports display-mode: sta
 
 V2 adds a single spring-animated glass selection capsule, drag-to-select, press deformation, reduced-motion support and keyboard-accessible links. No native Apple compositor or refraction API is assumed. Browser and standalone simulation tests exercise the dock and navigation.
 V3 uses a light, clearer glass lens with brighter edge reflections and dark ink. Standalone startup issues bounded (two concurrent), credential-free health GETs for remote services, and browser prefetch hints for local routes. Save-Data, slow 2G, hidden/offline pages skip speculative work; same-session remote checks have a two-minute cooldown. Warming is best-effort and does not confirm readiness, bypass cross-origin PWA scope or start AI generation. No normal browser pages are warmed.
+
+V4 makes the dock more transparent, with a moving highlight, continuous finger-following drag and a shorter navigation delay. V3 bounded warming is retained. This is a web approximation of Apple Liquid Glass, not a native compositor.

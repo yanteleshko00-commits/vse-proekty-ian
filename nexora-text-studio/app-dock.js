@@ -6,11 +6,15 @@
  let selected=current,gesture=null,navigating=false,suppressClickUntil=0,ready=false,animationFrame=0;
  const installed=()=>window.top===window&&(mode.matches||navigator.standalone===true);
  const set=(name,value)=>dock.style.setProperty('--nx-pill-'+name,value);
- function move(target,{stretch=1,scale=1}={}){
+ function move(target,{stretch=1,scale=1,dragX=null}={}){
   if(!target||!installed())return;
   selected=target;
   for(const a of links)a.toggleAttribute('data-preview',a===target);
-  set('x',target.offsetLeft+'px');set('y',target.offsetTop+'px');set('w',target.offsetWidth+'px');set('h',target.offsetHeight+'px');set('stretch',String(stretch));set('scale',String(scale));
+  const bounds=dock.getBoundingClientRect();
+  const center=dragX===null?target.offsetLeft+target.offsetWidth/2:dragX-bounds.left-dock.clientLeft;
+  const x=dragX===null?target.offsetLeft:Math.max(links[0].offsetLeft,Math.min(links[links.length-1].offsetLeft+links[links.length-1].offsetWidth-target.offsetWidth,center-target.offsetWidth/2));
+  dock.style.setProperty('--nx-light-x',Math.max(0,Math.min(100,center/Math.max(1,dock.clientWidth)*100))+'%');
+  set('x',x+'px');set('y',target.offsetTop+'px');set('w',target.offsetWidth+'px');set('h',target.offsetHeight+'px');set('stretch',String(stretch));set('scale',String(scale));
  }
 
  // Best-effort startup warming: only safe GET requests, never AI generation.
@@ -75,7 +79,7 @@
   if(target===current){move(current);return;}
   navigating=true;
   const finish=()=>{location.assign(target.href);};
-  if(reduce.matches)finish();else setTimeout(finish,210);
+  if(reduce.matches)finish();else setTimeout(finish,100);
  }
  dock.addEventListener('pointerdown',e=>{
   if(!installed()||navigating||e.button!==0||!e.isPrimary)return;
@@ -89,7 +93,7 @@
   const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
   if(!gesture.drag&&Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){reset();return;}
   if(!gesture.drag&&Math.abs(dx)>8){gesture.drag=true;dock.setAttribute('data-dragging','');try{dock.setPointerCapture(e.pointerId);}catch{}}
-  if(gesture.drag){for(const a of links)a.removeAttribute('data-pressed');const target=closest(e.clientX);if(target){target.setAttribute('data-pressed','');move(target,{stretch:1.12,scale:1.065});}e.preventDefault();}
+  if(gesture.drag){for(const a of links)a.removeAttribute('data-pressed');const target=closest(e.clientX);if(target){target.setAttribute('data-pressed','');move(target,{stretch:1.075,scale:1.04,dragX:e.clientX});}e.preventDefault();}
  });
  dock.addEventListener('pointerup',e=>{
   if(!gesture||e.pointerId!==gesture.id)return;
