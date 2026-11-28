@@ -1,0 +1,26 @@
+name: Amvera Project Studio container
+on:
+  push:
+    branches: [amvera-project-studio]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t nx-amvera-project .
+      - run: |
+          docker run -d --name nx-project -p 127.0.0.1:10000:10000 -v nx-ci-jobs:/data nx-amvera-project
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:10000/api/health > /tmp/nx-health.json; then break; fi
+            sleep 2
+          done
+          cat /tmp/nx-health.json
+          node -e "if(JSON.parse(require('fs').readFileSync('/tmp/nx-health.json')).ok!==true)process.exit(1)"
+          curl -fsS http://127.0.0.1:10000/ > /tmp/nx-page.html
+          grep -q 'nx-pwa-dock' /tmp/nx-page.html
+      - if: always()
+        run: docker logs nx-project || true

@@ -391,7 +391,7 @@ async function callAIProvider(provider, instructions, input, jsonMode, timeout) 
   const requestTimeout = Math.min(timeout, 55000);
   const signal = AbortSignal.timeout(requestTimeout);
   if(provider.type==='deepseek-proxy'){
-    const response=await fetch('https://nexora-lobby.onrender.com/internal/deepseek/text',{method:'POST',signal,headers:{'Content-Type':'application/json','X-NEXORA-Chat-Token':process.env.NEXORA_CHAT_INTERNAL_TOKEN},body:JSON.stringify({instructions,input,jsonMode})});
+    const response=await fetch(serviceConfig().lobby+'/internal/deepseek/text',{method:'POST',signal,headers:{'Content-Type':'application/json','X-NEXORA-Chat-Token':process.env.NEXORA_CHAT_INTERNAL_TOKEN},body:JSON.stringify({instructions,input,jsonMode})});
     const data=await response.json().catch(()=>({}));
     if(!response.ok||typeof data.output!=='string'||!data.output.trim())throw Object.assign(new Error('DeepSeek relay HTTP '+response.status),{status:response.status});
     return data.output;
