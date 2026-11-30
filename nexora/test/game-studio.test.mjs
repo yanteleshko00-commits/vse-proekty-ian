@@ -781,3 +781,36 @@ test('game instructions request complete gameplay, detailed visuals and stable r
  const html=sandboxGameHTML(await fallbackGameHTML('Гонки'));
  assert.match(html,/source:'qa'/);assert.match(html,/nexora-game-look/);
 });
+
+test('LIVE deployed Game Studio generates an original WebGL game', {timeout:420000},async()=>{
+ const base='https://nexora-lobby.onrender.com';
+ const health=await fetch(base+'/health',{signal:AbortSignal.timeout(30000)});
+ assert.equal(health.status,200,'Production health');
+ const {randomUUID}=await import('node:crypto');
+ const id=randomUUID();
+ const headers={'Content-Type':'application/json','X-NEXORA-Async':'1'};
+ const request=async body=>{const r=await fetch(base+'/api/game/code',{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});return {status:r.status,data:await r.json()};};
+ let r=await request({idea:'3D гонки на небольшой трассе: управляй машиной, объезжай препятствия, набирай очки, перезапускай игру. WebGL, клавиатура и свайпы.',dimension:'3d',requestId:id});
+ assert.ok(r.status===202||r.status===200,'Generation start: '+r.status+' '+String(r.data.message||''));
+ const jobId=r.data.jobId||id, deadline=Date.now()+360000;
+ let last='';
+ while(r.status===202&&Date.now()<deadline){
+  const phase=String(r.data.progress?.phase||'pending');
+  if(phase!==last){console.log('LIVE_GAME_PHASE',phase);last=phase;}
+  await new Promise(resolve=>setTimeout(resolve,4500));
+  r=await request({jobId});
+ }
+ assert.equal(r.status,200,'Generation result: '+r.status+' '+String(r.data.message||''));
+ assert.equal(r.data.source,'ai');assert.equal(r.data.dimension,'3d');
+ const {playableGameHTML,isWebGLGame}=await import('../game-code.js');
+ assert.ok(playableGameHTML(r.data.html),'Valid executable script syntax');
+ assert.ok(isWebGLGame(r.data.html),'Native WebGL context');
+ console.log('LIVE_GAME_RESULT',JSON.stringify({provider:r.data.provider,dimension:r.data.dimension,characters:r.data.html.length,review:r.data.review?.status}));
+ assert.equal(r.data.review?.status,'passed','AI review must pass');
+ const p=await fetch(base+'/api/game/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({html:r.data.html}),signal:AbortSignal.timeout(20000)});
+ assert.equal(p.status,200,'Preview route');
+ const preview=await p.json();assert.ok(preview.ok&&preview.url.startsWith('/game/preview/'));
+ const game=await fetch(base+preview.url,{signal:AbortSignal.timeout(20000)});
+ assert.equal(game.status,200);assert.match(game.headers.get('content-security-policy'),/sandbox allow-scripts/);
+ console.log('LIVE_PREVIEW_OK',true);
+});
