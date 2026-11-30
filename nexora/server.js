@@ -10,7 +10,7 @@ import {serveBrand} from './brand.js';
 import { persistentAdminAttempt } from './admin-throttle.js';
 import http from 'node:http';
 import {developerRoute,activeMaintenance} from './developer-console.js';
-import {recordDeepSeek,verifyDeepSeek,deepSeekUsage,isUsageAdmin} from './deepseek-quality.js';
+import {recordDeepSeek,verifyDeepSeek,deepSeekUsage,isUsageAdmin,badAnswer} from './deepseek-quality.js';
 import {passwordConfigured,checkAdminPassword,createAdminSession,validAdminSession,allowAdminAttempt,adminSessionSeconds,adminLoginPage} from './admin-auth.js';
 import {deepSeekProvider,deepSeekText,deepSeekRelay} from './deepseek.js';
 import {handleGeminiImageRelay} from './gemini-image-relay.js';
@@ -548,6 +548,7 @@ async function mathBridgeSolve(req, res) {
         console.warn('Math provider returned no text:',provider.name,'attempt',attempt+1,'finish',reason);
         throw new Error('empty_provider_response');
       }
+      if(badAnswer(raw,payload.choices?.[0]?.finish_reason))throw new Error('invalid_or_truncated_math');
       const parsed = parseMathResponse(raw, solvedKind, problem);
       const solution = normalizeMathSolution(parsed, solvedKind);
       if(provider.name==='DeepSeek')await verifyDeepSeek('math',problem,JSON.stringify(solution),{finish:payload.choices?.[0]?.finish_reason});
@@ -679,6 +680,7 @@ async function nexoraChatReply(req, res) {
       if(provider){
         try{
           const answer=await deepSeekText({provider,messages:[{role:'system',content:CHAT_POLICY+' Отвечай ясно на языке пользователя. Не утверждай, что выполнял действия, которых не было.'},{role:'user',content:chatPrompt(input.messages)}],maxTokens:4000,timeout:40000});
+          await verifyDeepSeek('chat',chatPrompt(input.messages),answer);
           console.info('[nexora-chat] DeepSeek generated reply');
           return send(res,200,JSON.stringify({ok:true,answer:enforceChatReply(answer).slice(0,9000),provider:'DeepSeek',model:input.model}),jsonHeaders);
         }catch(error){console.warn('[nexora-chat] DeepSeek failed:',error.status||error.name);}
@@ -696,7 +698,7 @@ async function nexoraChatReply(req, res) {
     if(status!==200)return send(res,status,JSON.stringify({
       error:'provider_unavailable',message:String(payload.message||'Нейросеть временно недоступна.').slice(0,350)
     }),jsonHeaders);
-    if(typeof payload.answer!=='string'||!payload.answer.trim())throw Error('Empty provider answer');
+    if(badAnswer(payload.answer))throw Error('Invalid provider answer');
     return send(res,200,JSON.stringify({
       ok:true,answer:enforceChatReply(payload.answer).slice(0,9000),
       provider:String(payload.provider||'NEXORA AI').slice(0,50),
