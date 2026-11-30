@@ -764,3 +764,20 @@ test('browser persists a job before starting and resumes it after reopening',asy
  assert.match(source,/if\(terminal\)clearPending\(pending\.id\)/);
  new vm.Script(source);
 });
+
+
+test('AI QA cannot approve invalid source or repeatedly review unchanged repairs',async()=>{
+ const {reviewAndRepairGame}=await import('../game-review.js');
+ const common={result:{html:'original',provider:'A'},idea:'game',dimension:'2d',providers:[],repair:async()=>({html:'original',provider:'A'}),validate:()=>true};
+ await assert.rejects(reviewAndRepairGame({...common,validate:()=>false,verdictImpl:async()=>({ok:true,issues:[],reviewer:'B'})}),/локальную проверку/);
+ let reviews=0;
+ const result=await reviewAndRepairGame({...common,verdictImpl:async()=>{reviews++;return {ok:false,issues:['missing controls'],reviewer:'B'}}});
+ assert.equal(reviews,1);assert.equal(result.review.status,'needs_review');
+});
+test('game instructions request complete gameplay, detailed visuals and stable restart',async()=>{
+ const {gameCodePrompt,sandboxGameHTML,fallbackGameHTML}=await import('../game-code.js');
+ const prompt=gameCodePrompt('3D гонки с соперниками',{dimension:'3d'});
+ assert.match(prompt,/игровой цикл/);assert.match(prompt,/процедурно/);assert.match(prompt,/delta time/);assert.match(prompt,/соперниками/);
+ const html=sandboxGameHTML(await fallbackGameHTML('Гонки'));
+ assert.match(html,/source:'qa'/);assert.match(html,/nexora-game-look/);
+});
