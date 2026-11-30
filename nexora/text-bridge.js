@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {recordDeepSeek,verifyDeepSeek} from './deepseek-quality.js';
+import {recordDeepSeek,verifyDeepSeek,badAnswer} from './deepseek-quality.js';
 import {deepSeekProvider} from './deepseek.js';
 import {normalizeTextRequest,buildTextPrompt,buildTextUserMessage,readTextResponse,summarizeTextStats} from './text-engine.js';
 
@@ -127,7 +127,11 @@ export async function textBridge(req,res){
       }
     }
     let lastFailure='unknown';
-    for(const p of available){
+    const deadline=Date.now()+95000;
+    const userMessage=buildTextUserMessage(params);
+    for(const [index,p] of available.entries()){
+      const remaining=deadline-Date.now();
+      if(remaining<3000)break;
       try{
         const reply=await fetch(p.url,{
           method:'POST',
@@ -141,10 +145,10 @@ export async function textBridge(req,res){
             ...(p.name==='DeepSeek'?{thinking:{type:'disabled'}}:{}),
             messages:[
               {role:'system',content:buildTextPrompt(params)},
-              {role:'user',content:buildTextUserMessage(params)}
+              {role:'user',content:userMessage}
             ]
           }),
-          signal:AbortSignal.timeout(36000)
+          signal:AbortSignal.timeout(Math.min(42000,Math.max(3000,Math.floor(remaining/Math.min(2,available.length-index)))))
         });
         const answer=await reply.json().catch(()=>({}));
         if(p.name==='DeepSeek')recordDeepSeek('text',answer,reply.status);
@@ -154,7 +158,9 @@ export async function textBridge(req,res){
           continue;
         }
         const text=readTextResponse(answer);
-        if(p.name==='DeepSeek')await verifyDeepSeek('text',buildTextUserMessage(params),text,{finish:answer.choices?.[0]?.finish_reason});
+        const finish=answer.choices?.[0]?.finish_reason;
+        if(badAnswer(text,finish))throw Error('invalid_or_truncated_text');
+        if(p.name==='DeepSeek')await verifyDeepSeek('text',userMessage,text,{finish});
         return respond(res,200,{ok:true,text,provider:p.name,stats:summarizeTextStats(text)});
       }catch(error){
         lastFailure=error.message;
