@@ -36,3 +36,15 @@ test('Image Studio uses the protected lobby relay without any Gemini key',async(
  }});
  assert.equal(result.provider,'Gemini');
 });
+
+test('Configured third provider is used only after temporary failures',async()=>{
+ const calls=[];
+ const providers=['Gemini','Alice','OpenAI','GigaChat'].map(name=>({name,run:async()=>{calls.push(name);if(name!=='OpenAI')throw Error('offline');return {provider:name};}}));
+ assert.equal((await firstImageProvider(providers)).provider,'OpenAI');
+ assert.deepEqual(calls,['Gemini','Alice','OpenAI']);
+});
+test('Explicit moderation code prevents image provider fallback',async()=>{
+ let calls=0;
+ await assert.rejects(firstImageProvider([{name:'OpenAI',run:async()=>{throw Object.assign(Error('blocked'),{providerCode:'moderation_blocked'});}},{name:'GigaChat',run:async()=>{calls++;}}]));
+ assert.equal(calls,0);
+});
