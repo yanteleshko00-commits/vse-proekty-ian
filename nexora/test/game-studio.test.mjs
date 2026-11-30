@@ -671,11 +671,12 @@ test('Gemini transient 503 is retried once with full 3D prompt',async()=>{
  const {makeCodeGame,gameProviderRetryable}=await import('../game-code.js');
  assert.equal(gameProviderRetryable(503),true);
  assert.equal(gameProviderRetryable(401),false);
- const keys=['DEEPSEEK_API_KEY','GEMINI_API_KEY','GAME_GEMINI_MODEL','GROQ_API_KEY','OPENROUTER_API_KEY','NEXORA_CHAT_INTERNAL_TOKEN'];
+ const keys=['DEEPSEEK_API_KEY','GEMINI_API_KEY','GAME_GEMINI_MODEL','GAME_GEMINI_FALLBACK_MODEL','GROQ_API_KEY','OPENROUTER_API_KEY','NEXORA_CHAT_INTERNAL_TOKEN'];
  const prior=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
  for(const k of keys)delete process.env[k];
  process.env.GEMINI_API_KEY='test-gemini-only';
  process.env.GAME_GEMINI_MODEL='test-model';
+ process.env.GAME_GEMINI_FALLBACK_MODEL='test-model';
  let calls=0;
  const html='<!doctype html><html><head><meta charset="utf-8"><title>3D</title></head><body><canvas width="720" height="420"></canvas><script>const c=document.querySelector("canvas"),gl=c.getContext("webgl");let n=0;document.addEventListener("keydown",e=>{n++});function frame(){gl.clearColor(n%2,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);requestAnimationFrame(frame)}frame();</script></body></html>';
  const mock=async(url,options)=>{calls++;assert.match(JSON.parse(options.body).contents[0].parts[0].text,/ОБЯЗАТЕЛЬНО.*WebGL/);return calls===1?new Response('{}',{status:503}):new Response(JSON.stringify({candidates:[{content:{parts:[{text:html}]}}]}),{status:200});};
@@ -780,4 +781,17 @@ test('game instructions request complete gameplay, detailed visuals and stable r
  assert.match(prompt,/игровой цикл/);assert.match(prompt,/процедурно/);assert.match(prompt,/delta time/);assert.match(prompt,/соперниками/);
  const html=sandboxGameHTML(await fallbackGameHTML('Гонки'));
  assert.match(html,/source:'qa'/);assert.match(html,/nexora-game-look/);
+});
+
+
+test('Game Studio supports dedicated credentials and alternate Gemini environment names',async()=>{
+ const {gameTextProviders}=await import('../game-code.js');
+ const keys=['GAME_DEEPSEEK_API_KEY','DEEPSEEK_API_KEY','GAME_GEMINI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','GAME_GEMINI_MODEL','GEMINI_MODEL','GAME_GEMINI_FALLBACK_MODEL'];
+ const before=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ try{for(const k of keys)delete process.env[k];process.env.DEEPSEEK_API_KEY='shared-test';process.env.GAME_DEEPSEEK_API_KEY='game-test';process.env.GOOGLE_API_KEY='google-test';const p=gameTextProviders();assert.equal(p[0].key,'game-test');assert.equal(p.find(x=>x.kind==='gemini').key,'google-test');assert.equal(p.find(x=>x.kind==='gemini').model,'gemini-3.6-flash');assert.equal(p.filter(x=>x.kind==='gemini').length,2);}finally{for(const k of keys){if(before[k]===undefined)delete process.env[k];else process.env[k]=before[k];}}
+});
+test('game review reaches healthy Gemini fallback after auth and overload errors',async()=>{
+ const {requestGameVerdict}=await import('../game-review.js');
+ const providers=[{name:'DeepSeek',kind:'deepseek',url:'https://example.invalid/deepseek',key:'test',model:'deepseek-flash'},{name:'Gemini',kind:'gemini',url:'https://example.invalid/gemini/',key:'test',model:'gemini-3.8-flash'},{name:'Gemini резервный',kind:'gemini',url:'https://example.invalid/gemini/',key:'test',model:'gemini-3.6-flash'}];
+ let calls=0;const verdict=await requestGameVerdict({html:'game',idea:'test',dimension:'3d',providers,generator:'Gemini резервный',fetchImpl:async()=>{calls++;return calls<3?new Response('{}',{status:calls===1?401:503}):new Response(JSON.stringify({candidates:[{content:{parts:[{text:'{"ok":true,"issues":[]}'}]}}]}),{status:200});}});assert.equal(calls,3);assert.equal(verdict.reviewer,'Gemini резервный');assert.equal(verdict.ok,true);
 });
