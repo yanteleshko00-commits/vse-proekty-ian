@@ -46,7 +46,7 @@ export async function firstImageProvider(providers){
   catch(error){
    if(!error.providerName){error.providerName=provider.name;error.publicMessage=provider.name+' временно недоступен.';}
    errors.push(error);
-   if(error.noFallback)break;
+   if(error.noFallback || /moderation|content_policy|safety|prohibited|blocklist/i.test(String(error.providerCode||'')))break;
   }finally{controller.abort();}
  }
  throw new AggregateError(errors,'No image provider completed the request');
