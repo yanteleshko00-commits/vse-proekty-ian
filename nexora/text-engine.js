@@ -68,6 +68,8 @@ export function buildTextPrompt(params){
     'Ты NEXORA Text Studio — профессиональный редактор и автор.',
     actionNames[params.action],
     'Язык: '+lang+'. Формат: '+formatNames[params.format]+'.',
+    params.language==='en'?'Write the final answer entirely in natural English, including headings. Preserve names and necessary quotations. Do not add a Russian introduction or translation.':'Пиши итоговый текст на естественном русском языке, сохраняя необходимые имена и цитаты.',
+    'Перед ответом проверь соответствие заданию, языку, формату и объёму. Заверши все предложения; не оставляй незаконченные разделы.',
     'Тон: '+toneNames[params.tone]+'. Объём: '+
       (params.targetWords&&params.action!=='proofread'
         ? 'ориентир '+params.targetWords+' слов (стремись к этому количеству, допуск примерно 10%, не повторяй предложения для объёма)'
