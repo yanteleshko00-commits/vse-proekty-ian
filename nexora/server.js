@@ -680,7 +680,7 @@ async function nexoraChatReply(req, res) {
       if(provider){
         try{
           const answer=await deepSeekText({provider,messages:[{role:'system',content:CHAT_POLICY+' Отвечай ясно на языке пользователя. Не утверждай, что выполнял действия, которых не было.'},{role:'user',content:chatPrompt(input.messages)}],maxTokens:4000,timeout:40000});
-          await verifyDeepSeek('chat',chatPrompt(input.messages),answer);
+          if(badAnswer(answer))throw Error('Invalid DeepSeek answer');
           console.info('[nexora-chat] DeepSeek generated reply');
           return send(res,200,JSON.stringify({ok:true,answer:enforceChatReply(answer).slice(0,9000),provider:'DeepSeek',model:input.model}),jsonHeaders);
         }catch(error){console.warn('[nexora-chat] DeepSeek failed:',error.status||error.name);}
