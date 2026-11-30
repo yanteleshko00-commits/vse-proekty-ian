@@ -404,6 +404,7 @@ async function requestDirectGameProvider(provider,prompt,timeout,fetchImpl,dimen
   finish=candidate?.finishReason||choice?.finish_reason||'';
   if(onCode&&answer){const start=answer.search(/<!doctype\s+html\s*>|<html[\s>]|<head[\s>]|<body[\s>]|<canvas[\s>]|<style[\s>]/i);if(start>=0)onCode(answer.slice(start));}
  }
+ if(/^(length|max_tokens|max_output_tokens)$/i.test(String(finish)))throw Error('invalid_game_html');
  const html=playableGameHTML(answer);
  if(!html){
   const safeFinish=String(finish||'unknown').replace(/[^a-z_]/gi,'').slice(0,32);
