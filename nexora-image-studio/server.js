@@ -301,7 +301,7 @@ async function requestOpenAIImage({ apiKey, modelPrompt, size, detailed, imageFi
         ? 'Запрос не прошёл проверку безопасности. Измените описание изображения.'
         : 'OpenAI не принял запрос. Проверьте описание и параметры изображения.';
     }
-    throw providerFailure('OpenAI', upstream.status, code, message);
+    throw Object.assign(providerFailure('OpenAI', upstream.status, code, message), { noFallback: /moderation|content_policy|safety|prohibited/i.test(code) });
   }
   const encoded = payload.data?.[0]?.b64_json;
   if (typeof encoded !== 'string' || !encoded) {
@@ -354,7 +354,7 @@ async function requestAliceImage({ apiKey, folderId, modelPrompt, ratio, detaile
     } else if (upstream.status === 400) {
       msg = 'Yandex AI Studio отклонил параметры генерации. Проверьте модель, каталог и размер.';
     }
-    throw Object.assign(providerFailure('Alice AI ART', upstream.status, code, msg, 'image_generation'), { diagnosticDetail: detail });
+    throw Object.assign(providerFailure('Alice AI ART', upstream.status, code, msg, 'image_generation'), { diagnosticDetail: detail, noFallback: /moderation|content_policy|safety|prohibited|blocked/i.test(code) });
   }
   const encoded = payload.data?.[0]?.b64_json;
   if (typeof encoded !== 'string' || !encoded) {
@@ -505,9 +505,8 @@ async function generateNexoraImage(req, res) {
     modelPrompt: prompt + '. Visual style: ' + imageStyles[style] + (detailed ? '. Fine details, carefully rendered textures, balanced composition.' : ''),
     ratio, detailed, signal
   }) });
-  // Preserve existing alternatives only if neither preferred provider supports the request.
-  const legacyOnly=providers.length===0;
-  if (openAIKey && (legacyOnly || imageFile)) providers.push({ name: 'OpenAI', run: signal => requestOpenAIImage({
+  // Keep configured alternatives after Gemini and Alice; never use text-to-image for photo edits.
+  if (openAIKey) providers.push({ name: 'OpenAI', run: signal => requestOpenAIImage({
     apiKey: openAIKey,
     modelPrompt: prompt + '. Visual style: ' + imageStyles[style] +
       (detailed ? '. Fine details, carefully rendered textures, balanced composition.' : ''),
@@ -516,7 +515,7 @@ async function generateNexoraImage(req, res) {
     imageFile,
     signal
   }) });
-  if (legacyOnly && hasGigaChat && !imageFile) providers.push({ name: 'GigaChat', run: signal => requestGigaChatImage({
+  if (hasGigaChat && !imageFile) providers.push({ name: 'GigaChat', run: signal => requestGigaChatImage({
     modelPrompt: prompt + '. Visual style: ' + imageStyles[style] +
       (detailed ? '. Fine details, carefully rendered textures, balanced composition.' : ''),
     ratio,
@@ -652,7 +651,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
       },
       geminiImage: {configured:Boolean(process.env.NEXORA_IMAGE_RELAY_TOKEN?.trim().length>=32||process.env.GEMINI_API_KEY?.trim()),viaLobby:process.env.NEXORA_IMAGE_RELAY_TOKEN?.trim().length>=32,model:process.env.GEMINI_IMAGE_MODEL||DEFAULT_IMAGE_MODEL},
       imageProvider: 'Sequential failover',
-      imageModel: 'Gemini first, Alice backup',
+      imageModel: 'Gemini → Alice → OpenAI → GigaChat (where supported)',
       gigaChatAuth: {
         configured: hasGigaChat,
         primaryConfigured: keys.some(entry => entry.keySlot === 'основной'),
