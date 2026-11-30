@@ -117,7 +117,7 @@ const ADAPTER=String.raw`<meta http-equiv="Content-Security-Policy" content="def
   const ended=Array.from(e.changedTouches).some(t=>t.identifier===touch.id);
   if(!ended)return;
   const dir=touch.dir;touch=null;
-  if(dir)setTimeout(()=>up(dir),100);
+  if(dir)setTimeout(()=>{if(!touch||touch.dir!==dir)up(dir);},100);
  }
  document.addEventListener('touchend',finishTouch,{passive:true,capture:true});
  document.addEventListener('touchcancel',finishTouch,{passive:true,capture:true});
@@ -160,6 +160,8 @@ const ADAPTER=String.raw`<meta http-equiv="Content-Security-Policy" content="def
    const qaTimer=setInterval(()=>{if(!runtimeFailed)qaSample(true)},400);
    // Exercise actual gameplay instead of only checking the start screen.
    const dirs=['up','left','right','space','up','down'];
+   // Exercise the same camera event used by mobile swipes and desktop drag.
+   if(qa3d){for(const [i,dx,dy] of [[0,26,5],[1,-18,-3],[2,-8,-2]])setTimeout(()=>{if(!runtimeFailed)document.dispatchEvent(new CustomEvent('nexora-game-look',{detail:{dx,dy,source:'qa'}}));},800+i*950);}
    dirs.forEach((dir,i)=>{setTimeout(()=>{if(!runtimeFailed)down(dir)},250+i*720);setTimeout(()=>up(dir),650+i*720);});
    setTimeout(()=>{
     clearInterval(qaTimer);release();if(runtimeFailed)return;
@@ -212,7 +214,10 @@ export function gameCodePrompt(idea,{dimension='auto'}={}){
   'Не привязывайся к готовым категориям NEXORA. Допустимы любые подходящие для браузера жанры: головоломки, платформеры, исследования, гонки, ритм, карточные игры, защита башен, симуляторы, приключения, логические и собственные идеи.',
   'Напиши оригинальный исходный код с нуля. Не воспроизводи существующие игры, чужие исходники или длинные заимствованные фрагменты.',
   'Верни ТОЛЬКО ПОЛНЫЙ HTML-документ от <!doctype html> до </html>, БЕЗ markdown, без пояснений и без фрагментов. Весь код HTML/CSS/JavaScript находится в одном файле; НЕ используй внешние библиотеки, CDN, URL, картинки, API, fetch, iframe, модули и внешние файлы.',
-  'Пиши компактно, но законченную игру в одном HTML-файле, по возможности до 14000 символов (3D WebGL может потребовать больше). Нужны настоящие игровые действия, игровое состояние, визуальный процесс, цель и прогресс, кнопка «Заново». Не делай макет или неподвижную демонстрацию.',
+  'Спроектируй один законченный игровой цикл: действие игрока → видимая реакция мира → изменение состояния → новая задача. Реализуй явно запрошенные механики в первую очередь. Для гонок нужны управляемая машина, трасса и соперники/препятствия; для платформера — физика прыжка и столкновения; для песочницы — взаимодействие с миром. Не добавляй лишний жанр вместо запроса.',
+  'Графика: цельная цветовая палитра, выразительный главный объект, несколько визуальных слоёв, читаемые цели, эффекты действий и плавное движение. Рисуй объекты геометрией/процедурно; не заменяй их случайными эмодзи, надписями или прямоугольниками без деталей. Для 3D добавь понятный масштаб, глубину, освещение и несколько различимых объектов.',
+  'Игровая логика: ограничивай delta time после паузы, не создавай второй цикл requestAnimationFrame при перезапуске, сбрасывай состояние и таймеры, проверяй границы и столкновения. Сделай обратную связь на каждое игровое действие, адекватный баланс сложности и возможность сыграть снова.',
+  'Пиши компактно, но законченную игру в одном HTML-файле, ориентир 12000–22000 символов, для 3D до 32000; лучше завершённая механика, чем слишком большой незаконченный код. Нужны настоящие игровые действия, игровое состояние, визуальный процесс, цель и прогресс, кнопка «Заново». Не делай макет или неподвижную демонстрацию.',
   'Для анимации используй requestAnimationFrame. Для 2D — canvas 2D или DOM; для настоящего 3D — WebGL/WebGL2 со встроенными шейдерами GLSL и матрицей перспективы/камерой (без библиотек). Для canvas ширина 720 высота 420, CSS width:100%; поддерживай экраны телефонов и viewport. Без внешнего доступа в сеть.',
   'На ВСЕХ играх сделай мобильное управление. Слушай document.addEventListener("keydown"/"keyup") со стрелками и WASD; для действия используй пробел и/или pointerdown на canvas. NEXORA переводит свайпы и экранные кнопки в стрелки и пробел. Для 3D-поворота камеры дополнительно слушай document.addEventListener("nexora-game-look",e=>{const {dx,dy}=e.detail; ...}) и меняй yaw/pitch, ограничивая угол pitch. Для игр с тапами сделай касания целей. Не зависни без управления на телефоне.',
   'На компьютере используй event.code для WASD независимо от раскладки; для камеры только nexora-game-look (свайп или перетаскивание мышью/трекпадом), без двойного поворота. Очищай клавиши при blur.',
@@ -404,6 +409,7 @@ async function requestDirectGameProvider(provider,prompt,timeout,fetchImpl,dimen
   finish=candidate?.finishReason||choice?.finish_reason||'';
   if(onCode&&answer){const start=answer.search(/<!doctype\s+html\s*>|<html[\s>]|<head[\s>]|<body[\s>]|<canvas[\s>]|<style[\s>]/i);if(start>=0)onCode(answer.slice(start));}
  }
+ if(/^(length|max_tokens|max_output_tokens)$/i.test(String(finish)))throw Error('invalid_game_html');
  const html=playableGameHTML(answer);
  if(!html){
   const safeFinish=String(finish||'unknown').replace(/[^a-z_]/gi,'').slice(0,32);
@@ -450,11 +456,12 @@ async function generateWithAI(idea,secret,{fetchImpl=fetch,dimension='auto',onPr
      :['invalid_game_html','not_webgl_3d'].includes(error.message)?error.message:error.name||'error';
     console.warn('[game-code] Direct text provider failed:',provider.name,detail);
     if(status===401||status===403){failures.add('auth');if(live)providerCooldown.set(id,Date.now()+300000);}
+    else if(status===429){failures.add('temporary');if(live)providerCooldown.set(id,Date.now()+30000);}
     else if(gameProviderRetryable(status))failures.add('temporary');
     else failures.add('invalid');
     // Gemini returned 503 intermittently in production; retry once within the
     // existing deadline instead of abandoning the model after one overload.
-    if(n===0&&provider.kind==='gemini'&&gameProviderRetryable(status)&&Date.now()+8000<deadline-(secret.length>=32?40000:0)){
+    if(n===0&&provider.kind==='gemini'&&status!==429&&gameProviderRetryable(status)&&Date.now()+8000<deadline-(secret.length>=32?40000:0)){
      if(live)await new Promise(resolve=>setTimeout(resolve,1500));
      continue;
     }

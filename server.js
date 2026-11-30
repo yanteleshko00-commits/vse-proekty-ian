@@ -1,3 +1,4 @@
+import {badAnswer} from './nexora/deepseek-quality.js';
 import {createHttpGuard} from './nexora/http-guard.js';
 import {serviceConfig,publicHtml,boundedInt} from './nexora/runtime-config.js';
 import {readPublicFile,sendPublicAsset} from './nexora/public-performance.js';
@@ -534,7 +535,7 @@ async function runAIWithFallback(instructions, input, jsonMode, timeout = REQUES
     if (remaining < 1000) break;
     try {
       const output = await callAIProvider(provider, instructions, input, jsonMode, Math.min(16000, remaining));
-      if (!cleanText(output, 12000)) throw new Error(provider.name + ': пустой ответ.');
+      if (badAnswer(output)) throw new Error(provider.name + ': пустой или повреждённый ответ.');
       return { output, provider: provider.name };
     } catch (error) {
       if (provider.name === 'OpenAI' && isOpenAIQuotaError(error)) {
@@ -576,10 +577,11 @@ function scoreAIJsonCandidate(parsed, payload) {
 
 async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task = 'text') {
   const input = 'Return a valid json object matching the requested schema.\nPayload: ' + JSON.stringify(payload);
-  const preferredType = configuredAIProviders().find(provider=>provider.name==='DeepSeek')?.type || (configuredAIProviders().some(provider => provider.type.startsWith('alice')) ? 'alice-proxy' : (task === 'presentation' ? 'gemini' : 'openai'));
+  const configured = configuredAIProviders();
+  const preferredName = configured.find(p => task === 'presentation' && p.type === 'gemini')?.name || configured.find(p => p.name === 'DeepSeek')?.name || configured.find(p => p.type.startsWith('alice'))?.name || configured[0]?.name;
   const providers = configuredAIProviders().filter(provider =>
     !(provider.name === 'OpenAI' && openAIQuotaBlockedUntil > Date.now())
-  ).map(provider => ({ ...provider, taskPriority: provider.type === preferredType ? 0 : 1 }));
+  ).map(provider => ({ ...provider, taskPriority: provider.name === preferredName ? 0 : 1 }));
   if (!providers.length) {
     throw new Error('Нет доступных ИИ-провайдеров: проверь ключи в Render. OpenAI может быть временно пропущен после ошибки исчерпанной квоты.');
   }
@@ -591,7 +593,7 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
     const startedAt = Date.now();
     try {
       const output = await callAIProvider(provider, instructions, input, true, attemptTimeout);
-      if (!cleanText(output, 12000)) throw new Error('Пустой ответ.');
+      if (badAnswer(output)) throw new Error('Пустой или повреждённый ответ.');
       let parsed = extractJson(output);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Неверная структура JSON.');
       if (containsCorruptedText(parsed)) throw new Error('Ответ содержит повреждённый текст/ошибку кодировки.');
@@ -636,7 +638,7 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
   };
   const attempts = [];
   // Keep DeepSeek first, then Alice/Gemini, then the remaining configured services.
-  const rank = p => p.taskPriority === 0 ? 0 : p.type.startsWith('alice') ? 1 : p.type === 'gemini' ? 2 : p.name === 'Groq' ? 3 : p.name === 'OpenAI' ? 5 : 4;
+  const rank = p => p.taskPriority === 0 ? 0 : p.name === 'DeepSeek' ? 1 : p.type === 'gemini' ? 2 : p.name === 'OpenAI' ? 3 : p.type.startsWith('alice') ? 4 : 5;
   const ordered = [...providers].sort((a,b) => rank(a)-rank(b)).slice(0,4);
   for (const [index, provider] of ordered.entries()) {
     const remaining = budget - (Date.now() - waveStartedAt);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { Script } from 'node:vm';
 import { createProjectSecurity } from '../project-security.js';
+import { serveBrand } from '../nexora/brand.js';
 import { handleAnalytics } from '../nexora/visitor-analytics.js';
 
 test('project page has external scripts and no inline JavaScript handlers',async()=>{
@@ -11,11 +12,17 @@ test('project page has external scripts and no inline JavaScript handlers',async
  for(const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)){
   assert.equal(match[2].trim(),'');
   const src=match[1].match(/src="([^"]+)"/)?.[1];assert.ok(src);
+  assert.ok(src.startsWith('/')&&!src.startsWith('//'),'External script origin: '+src);
   const pathname=new URL(src,'http://localhost').pathname;
   if(pathname==='/nexora-visitors.js'){
    let body,status,headers;
    const response={writeHead(code,value){status=code;headers=value;},end(value){body=value;}};
    assert.equal(await handleAnalytics({method:'GET'},response,pathname,{site:'project-test'}),true);
+   assert.equal(status,200);assert.match(headers['Content-Type'],/javascript/);new Script(String(body));
+  }else if(pathname==='/nexora-app-dock.js'){
+   let body,status,headers;
+   const response={writeHead(code,value){status=code;headers=value;},end(value){body=value;}};
+   assert.equal(serveBrand({method:'GET'},response,pathname),true);
    assert.equal(status,200);assert.match(headers['Content-Type'],/javascript/);new Script(String(body));
   }else{
    assert.ok(src.startsWith('/assets/'),'Unexpected external script: '+src);
