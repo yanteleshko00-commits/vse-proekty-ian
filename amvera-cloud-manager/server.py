@@ -60,7 +60,7 @@ class Upstream:
         if self.session: headers['Mcp-Session-Id']=self.session
         if self.version: headers['MCP-Protocol-Version']=self.version
         try:
-            with OPENER.open(urllib.request.Request(self.url,data=json.dumps(message).encode(),headers=headers,method='POST'),timeout=25) as r:
+            with OPENER.open(urllib.request.Request(self.url,data=json.dumps(message).encode(),headers=headers,method='POST'),timeout=12) as r:
                 self.session=r.headers.get('Mcp-Session-Id') or self.session
                 if notification: return None
                 if 'text/event-stream' in r.headers.get('Content-Type',''):
@@ -79,11 +79,11 @@ class Upstream:
                     raw=r.read(MAX+1)
                     if len(raw)>MAX: raise SafeError('Response too large')
                     obj=json.loads(raw)
-                if obj.get('id')!=self.i or 'error' in obj: raise SafeError('Upstream MCP error')
+                if obj.get('id')!=self.i or 'error' in obj: raise SafeError('Amvera отклонила MCP-запрос: '+method)
                 return obj['result']
-        except urllib.error.HTTPError as e: raise SafeError(f'Amvera HTTP {e.code}') from None
+        except urllib.error.HTTPError as e: raise SafeError(f'Amvera HTTP {e.code} ({method})'+(' — проверьте токен Amvera' if e.code in (401,403) else '')) from None
         except SafeError: raise
-        except Exception: raise SafeError('Amvera connection or protocol error') from None
+        except Exception: raise SafeError('Amvera не отвечает или нарушен протокол MCP: '+method) from None
     def connect(self):
         r=self.rpc('initialize',{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'Amvera Cloud Manager','version':'0.1.1'}})
         self.version=r.get('protocolVersion','2025-03-26'); self.rpc('notifications/initialized',notification=True)
