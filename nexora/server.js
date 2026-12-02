@@ -337,7 +337,7 @@ async function argoshaReply(req, res) {
         headers:{'Authorization':'Bearer '+provider.key,'Content-Type':'application/json','HTTP-Referer':appUrl(req),'X-Title':'NEXORA Argosha'},
         body:JSON.stringify({
           model:provider.model,temperature:0.4,max_tokens:1250,
-          ...(provider.name==='DeepSeek'?{thinking:{type:'disabled'}}:{}),
+          ...(provider.name==='DeepSeek'&&!provider.aethel?{thinking:{type:'disabled'}}:{}),
           ...(provider.name.startsWith('OpenRouter')?{reasoning:{effort:'minimal'}}:{}),
           messages:[{role:'system',content:system},...clean]
         }),
@@ -540,7 +540,7 @@ async function mathBridgeSolve(req, res) {
         headers: { Authorization: 'Bearer ' + provider.key, 'Content-Type': 'application/json', 'HTTP-Referer': appUrl(req), 'X-Title': 'NEXORA Math Studio' },
         body: JSON.stringify({
           model: provider.model, temperature: 0.12, max_tokens: attempt ? 10000 : 6500,
-          ...(provider.name==='DeepSeek'?{thinking:{type:'disabled'},response_format:{type:'json_object'}}:{}),
+          ...(provider.name==='DeepSeek'&&!provider.aethel?{thinking:{type:'disabled'},response_format:{type:'json_object'}}:{}),
           ...(provider.name.startsWith('OpenRouter') ? {reasoning:{effort:'minimal'}} : {}),
           messages: [
             { role: 'system', content: instructions },

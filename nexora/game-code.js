@@ -1,4 +1,5 @@
 import {recordDeepSeek,badAnswer} from './deepseek-quality.js';
+import {deepSeekProvider} from './deepseek.js';
 import crypto from 'node:crypto';
 import {serviceConfig} from './runtime-config.js';
 import {requestGameDesign,gameDesignPrompt,parseGameDesign,attachGameDesign,designForProvider} from './game-design.js';
@@ -306,11 +307,8 @@ export function gameTextProviders(){
  // Reuse NEXORA's existing server-only providers; never send their keys to the browser.
  const providers=[];
  const deepseekKey=process.env.GAME_DEEPSEEK_API_KEY?.trim()||process.env.DEEPSEEK_API_KEY?.trim();
- if(deepseekKey)providers.push({
-  name:'DeepSeek',kind:'deepseek',key:deepseekKey,
-  url:'https://api.deepseek.com/chat/completions',
-  model:process.env.GAME_DEEPSEEK_MODEL?.trim()||process.env.DEEPSEEK_MODEL?.trim()||'deepseek-flash'
- });
+ const deepseek=deepSeekProvider({...process.env,DEEPSEEK_API_KEY:deepseekKey},process.env.GAME_DEEPSEEK_MODEL?.trim());
+ if(deepseek)providers.push({...deepseek,kind:'deepseek'});
  const geminiKey=[process.env.GAME_GEMINI_API_KEY,process.env.GEMINI_API_KEY,process.env.GOOGLE_API_KEY,process.env.GOOGLE_GEMINI_API_KEY,process.env.GOOGLE_GENERATIVE_AI_API_KEY].map(v=>v?.trim()).find(Boolean);
  if(geminiKey)providers.push({
   name:'Gemini',kind:'gemini',key:geminiKey,
@@ -392,9 +390,9 @@ async function requestDirectGameProvider(provider,prompt,timeout,fetchImpl,dimen
   headers:{'Content-Type':'application/json','Authorization':'Bearer '+provider.key,'X-Title':'NEXORA Game Studio'},
   body:JSON.stringify({
    model:provider.model,temperature:0.2,max_tokens:provider.kind==='deepseek'?32768:12288,
-   ...(stream?{stream:true,...(provider.kind==='deepseek'?{stream_options:{include_usage:true}}:{})}:{}),
+   ...(stream?{stream:true,...(provider.kind==='deepseek'&&!provider.aethel?{stream_options:{include_usage:true}}:{})}:{}),
    ...(provider.url.includes('openrouter.ai')?{reasoning:{exclude:true}}:{}),
-   ...(provider.kind==='deepseek'?{thinking:{type:'enabled'},reasoning_effort:dimension==='3d'?'max':'high'}:{}),
+   ...(provider.kind==='deepseek'&&!provider.aethel?{thinking:{type:'enabled'},reasoning_effort:dimension==='3d'?'max':'high'}:{}),
    messages:[
     {role:'system',content:'Ты профессиональный разработчик самостоятельных HTML5-игр. Отвечай только полноценным HTML-файлом с рабочим игровым кодом.'},
     {role:'user',content:prompt}

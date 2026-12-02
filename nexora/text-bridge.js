@@ -142,7 +142,7 @@ export async function textBridge(req,res){
               ? Math.min(4900,Math.max(850,Math.ceil(params.targetWords*3.5)+350))
               : params.size==='long'?3200:params.size==='short'?1100:2200,
             ...(p.name.startsWith('OpenRouter')?{reasoning:{effort:'minimal'}}:{}),
-            ...(p.name==='DeepSeek'?{thinking:{type:'disabled'}}:{}),
+            ...(p.name==='DeepSeek'&&!p.aethel?{thinking:{type:'disabled'}}:{}),
             messages:[
               {role:'system',content:buildTextPrompt(params)},
               {role:'user',content:userMessage}
