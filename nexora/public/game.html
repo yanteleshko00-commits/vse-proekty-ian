@@ -586,7 +586,17 @@ body.nx-redesign .hero :is(.hero-cta,.nx-link-row){max-inline-size:100%;flex-wra
  :root[data-theme=dark] .nx-redesign :is(.topbar,.top,.card,.panel,.stage){background:var(--nx-surface);color:var(--nx-ink);border-color:var(--nx-line)}
  :root[data-theme=dark] .nx-redesign :is(input:not([type=checkbox]):not([type=radio]),textarea,select){background:#211c30;color:#f3effc;border-color:#443d59}
  :root[data-theme=dark] .nx-redesign :is(.hero,.intro) p{color:var(--nx-muted)}
- </style></head>
+ </style><style id="nx-page-motion-v12">
+/* One short arrival animation, no hidden loading state or navigation delay. */
+@keyframes nx-page-arrive{from{opacity:.55;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes nx-content-arrive{from{opacity:.65}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+ body.nx-redesign .hero{animation:nx-page-arrive 340ms cubic-bezier(.22,.75,.25,1) both;animation-fill-mode:none}
+ body.nx-redesign main > :not(.hero){animation:nx-content-arrive 300ms ease-out;animation-fill-mode:none}
+}
+body.nx-redesign .hero{background:none!important;border-color:transparent!important;box-shadow:none!important}
+body.nx-redesign .hero::before,body.nx-redesign .hero::after{box-shadow:none}
+</style></head>
 <body class="nx-redesign">
 <header class="top"><div class="top-inner">
  <a class="brand" href="/"><span class="logo"><img class="nx-brand-img" src="/nexora-mark.svg?v=2" alt="" aria-hidden="true" decoding="async"></span><span><strong>NEXORA</strong><small>GAME STUDIO</small></span></a>

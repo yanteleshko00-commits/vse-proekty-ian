@@ -628,6 +628,15 @@ html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{transition:none}
  .shade.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity 240ms ease,visibility 0s}
 }
 @media(prefers-reduced-motion:reduce){.sidebar,.sidebar.open,.shade,.shade.show{transition:none!important}}
+</style><style id="nx-page-motion-v12">
+/* One short arrival animation, no hidden loading state or navigation delay. */
+@keyframes nx-page-arrive{from{opacity:.55;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes nx-content-arrive{from{opacity:.65}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+ body.nx-redesign .scroll{animation:nx-page-arrive 340ms cubic-bezier(.22,.75,.25,1) both;animation-fill-mode:none}
+ body.nx-redesign .composer-shell{animation:nx-content-arrive 300ms ease-out;animation-fill-mode:none}
+}
+
 </style></head>
 <body class="nx-redesign">
 <div class="app">

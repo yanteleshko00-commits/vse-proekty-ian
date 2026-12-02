@@ -1107,6 +1107,41 @@ body.nx-redesign .hero :is(.hero-cta,.nx-link-row){max-inline-size:100%;flex-wra
  .nx-ecosystem[data-orbit] .nx-eco-node{font-size:10px;width:clamp(76px,29%,94px);padding:5px 2px;gap:3px}
  .nx-ecosystem[data-orbit] .nx-eco-node b{font-size:12px}
 }
+</style><style id="nx-page-motion-v12">
+/* One short arrival animation, no hidden loading state or navigation delay. */
+@keyframes nx-page-arrive{from{opacity:.55;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes nx-content-arrive{from{opacity:.65}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+ body.nx-redesign .hero{animation:nx-page-arrive 340ms cubic-bezier(.22,.75,.25,1) both;animation-fill-mode:none}
+ body.nx-redesign main > :not(.hero){animation:nx-content-arrive 300ms ease-out;animation-fill-mode:none}
+}
+body.nx-redesign .hero{background:none!important;border-color:transparent!important;box-shadow:none!important}
+body.nx-redesign .hero::before,body.nx-redesign .hero::after{box-shadow:none}
+</style><style id="nx-solar-stars">
+/* Keep the orbit itself, remove the extra surrounding glass plate. */
+body.nx-redesign .nx-ecosystem[data-orbit]{border-color:transparent;background:radial-gradient(ellipse at center,#9478df12,transparent 72%);box-shadow:none}
+.nx-orbit-stars{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+.nx-orbit-stars i{position:absolute;left:var(--star-x);top:var(--star-y);width:var(--star-size);height:var(--star-size);border-radius:50%;background:#9375e2;opacity:.5}
+.nx-orbit-stars i:nth-child(3n){box-shadow:0 0 5px #ad94ff}
+:root[data-theme=dark] .nx-orbit-stars i{background:#e5d9ff}
+@media(prefers-reduced-motion:no-preference){.nx-orbit-stars i:nth-child(3n){animation:nx-star-twinkle 4.8s ease-in-out infinite;animation-delay:var(--star-delay)}}
+@keyframes nx-star-twinkle{0%,100%{opacity:.3}50%{opacity:.95}}
+.nx-ecosystem[data-orbit][data-orbit-paused] .nx-orbit-stars i{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){body.nx-redesign .nx-ecosystem[data-orbit] .nx-eco-node{animation-play-state:paused!important}.nx-orbit-stars i{animation:none!important}}
+/* Restore only small, one-shot scroll reveals on touch screens. */
+@media(max-width:700px),(pointer:coarse){
+ body.nx-redesign #tools .tile.reveal-ready{opacity:1;transform:none;transition:none}
+ body.nx-redesign #tools .tile.reveal-ready.is-visible{animation:nx-page-arrive 290ms ease-out}
+}
+@media(prefers-reduced-motion:reduce){body.nx-redesign #tools .tile.reveal-ready.is-visible{animation:none}}
+</style><style id="nx-notification-v12">
+#notification-toggle{position:relative;display:grid;place-items:center;isolation:isolate;flex-shrink:0;min-width:36px}
+#notification-toggle svg{display:block;width:19px;height:19px;min-width:19px;flex-shrink:0;color:var(--nx-ink);stroke:currentColor;fill:none;pointer-events:none}
+#notification-count{pointer-events:none}
+body > #notification-panel{position:fixed;z-index:1100;top:var(--nx-notice-top,70px);left:var(--nx-notice-left,12px);right:auto;width:min(360px,calc(100vw - 24px));max-height:var(--nx-notice-height,60vh);overscroll-behavior:contain;overflow:auto;visibility:hidden;background:var(--nx-surface);color:var(--nx-ink);-webkit-backdrop-filter:none;backdrop-filter:none;transition:opacity 180ms ease,transform 220ms ease,visibility 0s linear 220ms}
+body > #notification-panel.open{visibility:visible;transition:opacity 180ms ease,transform 220ms ease,visibility 0s}
+body > #notification-panel .notification-copy p{color:var(--nx-muted)}
+@media(prefers-reduced-motion:reduce){body > #notification-panel{transition:none!important}}
 </style></head>
 <body class="nx-redesign">
 <header class="topbar">
@@ -1140,7 +1175,7 @@ body.nx-redesign .hero :is(.hero-cta,.nx-link-row){max-inline-size:100%;flex-wra
       <div class="nx-link-row"><a class="nx-cta" href="#tools">Все инструменты <span aria-hidden="true">→</span></a></div>
       <div class="hero-meta"><span class="hero-meta-dot"></span> Творчество, учёба и AI в одном месте</div>
     </div>
-    <div class="nx-ecosystem" data-orbit role="group" aria-label="Шесть сервисов NEXORA на орбите"><div class="nx-eco-core" aria-hidden="true"><img class="nx-brand-img" src="/nexora-mark.svg?v=2" alt="" decoding="async"><span>ONE SPACE · SIX TOOLS</span></div><a class="nx-eco-node n1" style="--nx-phase:0" href="/chat"><b aria-hidden="true">✦</b><span>AI-чат</span></a><a class="nx-eco-node n2" style="--nx-phase:1" href="https://nexora-image-studio.onrender.com/"><b aria-hidden="true">▧</b><span>Изображения</span></a><a class="nx-eco-node n3" style="--nx-phase:2" href="https://nexora-math-studio.onrender.com/"><b aria-hidden="true">∑</b><span>Математика</span></a><a class="nx-eco-node n4" style="--nx-phase:3" href="https://nexora-text-studio.onrender.com/"><b aria-hidden="true">¶</b><span>Текст</span></a><a class="nx-eco-node n5" style="--nx-phase:4" href="/game"><b aria-hidden="true">◇</b><span>Игры</span></a><a class="nx-eco-node n6" style="--nx-phase:5" href="https://vse-proekty-ian-1.onrender.com/"><b aria-hidden="true">▤</b><span>Проекты</span></a><button type="button" class="nx-orbit-pause" aria-pressed="false" aria-label="Приостановить или продолжить вращение сервисов">Пауза</button></div>
+    <div class="nx-ecosystem" data-orbit role="group" aria-label="Шесть сервисов NEXORA на орбите"><div class="nx-orbit-stars" aria-hidden="true"><i style="--star-x:9%;--star-y:15%;--star-size:2px;--star-delay:-0s"></i><i style="--star-x:24%;--star-y:7%;--star-size:3px;--star-delay:-1s"></i><i style="--star-x:40%;--star-y:14%;--star-size:2px;--star-delay:-2s"></i><i style="--star-x:63%;--star-y:7%;--star-size:2px;--star-delay:-3s"></i><i style="--star-x:83%;--star-y:12%;--star-size:3px;--star-delay:-4s"></i><i style="--star-x:95%;--star-y:30%;--star-size:2px;--star-delay:-5s"></i><i style="--star-x:8%;--star-y:55%;--star-size:2px;--star-delay:-6s"></i><i style="--star-x:92%;--star-y:68%;--star-size:2px;--star-delay:-0s"></i><i style="--star-x:15%;--star-y:85%;--star-size:3px;--star-delay:-1s"></i><i style="--star-x:35%;--star-y:92%;--star-size:2px;--star-delay:-2s"></i><i style="--star-x:65%;--star-y:87%;--star-size:2px;--star-delay:-3s"></i><i style="--star-x:84%;--star-y:92%;--star-size:3px;--star-delay:-4s"></i><i style="--star-x:49%;--star-y:23%;--star-size:2px;--star-delay:-5s"></i><i style="--star-x:53%;--star-y:78%;--star-size:2px;--star-delay:-6s"></i></div><div class="nx-eco-core" aria-hidden="true"><img class="nx-brand-img" src="/nexora-mark.svg?v=2" alt="" decoding="async"><span>ONE SPACE · SIX TOOLS</span></div><a class="nx-eco-node n1" style="--nx-phase:0" href="/chat"><b aria-hidden="true">✦</b><span>AI-чат</span></a><a class="nx-eco-node n2" style="--nx-phase:1" href="https://nexora-image-studio.onrender.com/"><b aria-hidden="true">▧</b><span>Изображения</span></a><a class="nx-eco-node n3" style="--nx-phase:2" href="https://nexora-math-studio.onrender.com/"><b aria-hidden="true">∑</b><span>Математика</span></a><a class="nx-eco-node n4" style="--nx-phase:3" href="https://nexora-text-studio.onrender.com/"><b aria-hidden="true">¶</b><span>Текст</span></a><a class="nx-eco-node n5" style="--nx-phase:4" href="/game"><b aria-hidden="true">◇</b><span>Игры</span></a><a class="nx-eco-node n6" style="--nx-phase:5" href="https://vse-proekty-ian-1.onrender.com/"><b aria-hidden="true">▤</b><span>Проекты</span></a><button type="button" class="nx-orbit-pause" aria-pressed="false" aria-label="Приостановить или продолжить вращение сервисов">Пауза</button></div>
   </section>
 
   <div class="discovery" role="search"><span class="discovery-icon" aria-hidden="true">⌕</span><input id="tool-search" type="search" autocomplete="off" placeholder="Найти инструмент…" aria-label="Поиск по инструментам"><span class="discovery-count" id="search-count">6 инструментов</span></div>
@@ -1298,8 +1333,11 @@ body.nx-redesign .hero :is(.hero-cta,.nx-link-row){max-inline-size:100%;flex-wra
       {id:'recent-photos-2026-11-20',icon:'▧',title:'Фотографии в недавних инструментах',body:'Карточки недавних инструментов теперь показывают изображения соответствующих плиток.'},
       {id:'nexora-welcome-2026-11-20',icon:'✦',title:'Добро пожаловать в NEXORA',body:'Здесь собраны инструменты для учёбы, проектов и творчества. Новые функции будут появляться в этом центре.'}
     ];
-    var storageKey='nexora-read-notifications';
-    function readIds(){try{return JSON.parse(localStorage.getItem(storageKey)||'[]')}catch(e){return[]}}
+    if(!toggle||!panel||!wrap||!list||!count||!readAll)return;
+    document.body.appendChild(panel);
+    var storageKey='nexora-read-notifications',memoryRead=[];
+    function readIds(){try{var value=JSON.parse(localStorage.getItem(storageKey)||'[]');return Array.isArray(value)?value:memoryRead}catch(e){return memoryRead}}
+    function saveIds(ids){memoryRead=ids;try{localStorage.setItem(storageKey,JSON.stringify(ids))}catch(e){}}
     function update(){
       var read=readIds(),unread=notices.filter(function(n){return read.indexOf(n.id)<0}).length;
       count.textContent=unread>9?'9+':String(unread);count.style.display=unread?'grid':'none';
@@ -1314,10 +1352,13 @@ body.nx-redesign .hero :is(.hero-cta,.nx-link-row){max-inline-size:100%;flex-wra
         copy.appendChild(title);copy.appendChild(body);entry.appendChild(symbol);entry.appendChild(copy);list.appendChild(entry);
       });
     }
-    function setOpen(open){panel.classList.toggle('open',open);toggle.setAttribute('aria-expanded',String(open))}
-    toggle.addEventListener('click',function(){var open=!panel.classList.contains('open');setOpen(open);if(open){localStorage.setItem(storageKey,JSON.stringify(notices.map(function(n){return n.id}).filter(function(id){return readIds().indexOf(id)>=0})));}});
-    readAll.addEventListener('click',function(){localStorage.setItem(storageKey,JSON.stringify(notices.map(function(n){return n.id})));update()});
-    document.addEventListener('click',function(e){if(!wrap.contains(e.target))setOpen(false)});
+    function positionPanel(){var rect=toggle.getBoundingClientRect(),width=Math.min(360,innerWidth-24),top=Math.max(12,rect.bottom+10);panel.style.setProperty('--nx-notice-left',Math.max(12,Math.min(innerWidth-width-12,rect.right-width))+'px');panel.style.setProperty('--nx-notice-top',top+'px');panel.style.setProperty('--nx-notice-height',Math.max(100,Math.min(520,innerHeight-top-16))+'px')}
+    function setOpen(open){if(open){positionPanel();update()}panel.classList.toggle('open',open);panel.setAttribute('aria-hidden',String(!open));panel.inert=!open;toggle.setAttribute('aria-expanded',String(open))}
+    toggle.addEventListener('click',function(){setOpen(!panel.classList.contains('open'))});
+    readAll.addEventListener('click',function(){saveIds(notices.map(function(n){return n.id}));update()});
+    document.addEventListener('click',function(e){if(!wrap.contains(e.target)&&!panel.contains(e.target))setOpen(false)});
+    window.addEventListener('resize',function(){if(panel.classList.contains('open'))positionPanel()},{passive:true});
+    setOpen(false);
     document.addEventListener('keydown',function(e){if(e.key==='Escape')setOpen(false)});
     update();
   })();
@@ -1390,7 +1431,7 @@ body.nx-redesign .hero :is(.hero-cta,.nx-link-row){max-inline-size:100%;flex-wra
   }
 
   var revealTiles=document.querySelectorAll('.grid .tile');
-  if(revealTiles.length&&'IntersectionObserver' in window&&window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 701px)').matches&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+  if(revealTiles.length&&'IntersectionObserver' in window&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches){
     var revealObserver=new IntersectionObserver(function(entries){
       entries.forEach(function(entry){
         if(entry.isIntersecting){
@@ -1420,6 +1461,7 @@ body.nx-redesign .hero :is(.hero-cta,.nx-link-row){max-inline-size:100%;flex-wra
     button.addEventListener('click',function(){
       if(['image','math','project','text','game','chat'].includes(button.getAttribute('data-tool')))return;
       var item=labels[button.getAttribute('data-tool')];
+      if(!item)return;
       title.textContent=item[0];
       copy.textContent=item[1];
       modal.classList.add('open');
