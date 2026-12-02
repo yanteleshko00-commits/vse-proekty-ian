@@ -18,6 +18,18 @@ test('dock only in standalone, seven links, center lobby, viewport fit', {timeou
  const bounds=await dock.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=391&&bounds.y+bounds.height<=845,JSON.stringify(bounds));
  const a=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(a.scroll<=a.width+2,id+' overflow');
  if(id==='chat'){const composer=await page.locator('.composer').boundingBox();assert.ok(composer.y+composer.height<=bounds.y+1,'composer overlaps dock');}}
+ if(id==='project'){
+  const picker=page.locator('#nx-product-glass');assert.equal(await picker.count(),1);
+  if(!installed)assert.equal(await picker.isVisible(),false);
+  else{
+   await picker.waitFor({state:'visible'});assert.equal(await picker.locator('button').count(),7);
+   await picker.getByRole('button',{name:'Буклет',exact:true}).click();
+   assert.equal(await page.locator('#productType').inputValue(),'Буклет');
+   assert.equal(await picker.getByRole('button',{name:'Буклет',exact:true}).getAttribute('aria-pressed'),'true');
+   await page.locator('#productType').selectOption({label:'Памятка'});
+   assert.equal(await picker.getByRole('button',{name:'Памятка',exact:true}).getAttribute('aria-pressed'),'true');
+  }
+ }
  console.log('PASS',engine.name(),id,installed?'installed':'browser');await page.close();}
  if(installed){
  const page=await ctx.newPage();await page.goto(base+'/lobby',{waitUntil:'domcontentloaded'});const dock=page.locator('.nx-pwa-dock[data-ready]');await dock.waitFor();const start=await dock.locator('[data-tool=lobby]').boundingBox(),end=await dock.locator('[data-tool=chat]').boundingBox();await page.mouse.move(start.x+start.width/2,start.y+start.height/2);await page.mouse.down();await page.mouse.move(end.x+end.width/2,end.y+end.height/2,{steps:7});assert.equal(await dock.locator('[data-preview]').getAttribute('data-tool'),'chat');assert.equal(await dock.getAttribute('data-dragging'),'');await Promise.all([page.waitForURL(base+'/chat'),page.mouse.up()]);await page.locator('.nx-pwa-dock[data-ready]').waitFor();assert.equal(await page.locator('.nx-pwa-dock [data-preview]').getAttribute('data-tool'),'chat');await page.close();
