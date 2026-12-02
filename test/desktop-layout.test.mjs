@@ -68,6 +68,19 @@ for(const [name,root,entry,selector] of pages){
         assert.ok(spacing.paddingLeft>=17&&spacing.paddingRight>=17,detail);
         assert.ok(spacing.left>=15&&spacing.right>=15,detail);
        }
+       if(name!=='admin'){
+        const theme=await page.evaluate(()=>{
+         document.documentElement.dataset.theme='dark';
+         const body=getComputedStyle(document.body),footer=document.querySelector('footer:not([hidden])'),links=document.querySelector('.nx-footer-links');
+         const tile=document.querySelector('#tools .tile,.feature-strip .feature,.steps .step,.examples .example,.prompts .prompt');
+         return {style:!!document.getElementById('nx-editorial-v13'),body:body.backgroundColor,footer:footer?getComputedStyle(footer).backgroundColor:null,links:links?getComputedStyle(links).backgroundColor:null,tile:tile?{bg:getComputedStyle(tile).backgroundColor,border:getComputedStyle(tile).borderRadius}:null};
+        });
+        assert.ok(theme.style,note);
+        assert.equal(theme.body,'rgb(24, 25, 30)',name+' dark canvas');
+        if(theme.footer)assert.equal(theme.footer,'rgba(0, 0, 0, 0)',name+' footer');
+        if(theme.links)assert.equal(theme.links,'rgba(0, 0, 0, 0)',name+' footer links');
+        if(theme.tile){assert.equal(theme.tile.bg,'rgba(0, 0, 0, 0)',name+' flat list');assert.equal(theme.tile.border,'0px',name+' flat radius');}
+       }
        console.log('PASS '+name+' '+note);
       } finally {await context.close();}
      }

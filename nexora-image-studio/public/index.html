@@ -832,6 +832,56 @@ body.nx-redesign .intro>div:first-child h1{margin-inline:0;line-height:1.10}
 }
 body.nx-redesign .intro{background:none!important;border-color:transparent!important;box-shadow:none!important}
 body.nx-redesign .intro::before,body.nx-redesign .intro::after{box-shadow:none}
+</style><style id="nx-editorial-v13">
+/* Editorial layout: one continuous canvas, no decorative card grid. */
+body.nx-redesign :is(.feature-strip,.examples,.prompts,.steps,.checks,.tariffs,.plan-grid,.recent-list,.nx-library-grid,.nx-project-preview){display:grid;grid-template-columns:minmax(0,1fr)!important;gap:0!important}
+body.nx-redesign :is(.feature-strip,.examples,.prompts,.steps,.checks,.tariffs,.plan-grid,.recent-list,.nx-library-grid,.nx-project-preview)>*{min-width:0}
+body.nx-redesign :is(.feature,.step,.check,.tariff,.plan-card,.recent-item,.example,.prompt,.nx-project-preview>span,.nx-library-grid>article,.nx-library-grid>div,.nx-library-grid>button){background:transparent!important;background-image:none!important;border:0!important;border-bottom:1px solid var(--nx-line)!important;border-radius:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;transform:none!important;min-height:0;padding:16px 4px;box-sizing:border-box}
+body.nx-redesign :is(.step,.check,.tariff,.feature,.plan-card,.prompt,.example)::before{background:none!important;box-shadow:none!important}
+body.nx-redesign :is(.feature,.step,.check,.tariff,.plan-card) :is(h2,h3,b,strong){color:var(--nx-ink)}
+body.nx-redesign :is(.feature,.step,.check,.tariff,.plan-card) p{color:var(--nx-muted)}
+body.nx-redesign :is(.example,.prompt){text-align:left;color:var(--nx-ink);width:100%;min-height:44px}
+body.nx-redesign :is(.example,.prompt):hover{background:var(--nx-soft)!important}
+body.nx-redesign :is(.nx-project-preview,.feature-strip,.checks,.steps,.tariffs,.plan-grid){background:transparent!important;border:0!important;box-shadow:none!important;padding:0}
+body.nx-redesign :is(footer,.footer,.site-footer,.nx-project-footer,.nx-game-footer,.nx-footer-links,.footer-grid,.footer-col,.footer-links,.footer-bottom){background:transparent!important;background-image:none!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;color:var(--nx-muted)}
+body.nx-redesign :is(footer,.footer,.site-footer,.nx-project-footer,.nx-game-footer){border:0!important;border-top:1px solid var(--nx-line)!important;padding-top:24px;padding-bottom:24px}
+html[data-nx-installed] body.nx-redesign :is(footer,.footer,.site-footer,.nx-project-footer,.nx-game-footer){padding-bottom:calc(24px + var(--nx-dock-space,80px))}
+body.nx-redesign :is(footer,.footer,.site-footer,.nx-project-footer,.nx-game-footer) :is(a,button){background:transparent!important;box-shadow:none!important;border:0!important;color:var(--nx-muted)!important;text-shadow:none!important;overflow-wrap:anywhere;white-space:normal}
+body.nx-redesign :is(footer,.footer,.site-footer,.nx-project-footer,.nx-game-footer) :is(h3,strong){color:var(--nx-ink)}
+body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:flex-start;border:0!important;padding:0!important}
+@media(max-width:600px){body.nx-redesign .nx-footer-links{flex-direction:column;align-items:stretch;gap:10px}body.nx-redesign .footer-grid{grid-template-columns:1fr!important;gap:24px}}
+:root[data-theme="dark"]{color-scheme:dark;--nx-ink:#f2f2f5;--nx-muted:#b2b3bf;--nx-surface:#222329;--nx-line:#36373f;--nx-soft:#2b2c34;--nx-accent:#b3a5ff;--nx-accent-hover:#d0c6ff;--nx-shadow:none;--bg:#18191e;--ink:#f2f2f5;--text:#f2f2f5;--d:#f2f2f5;--m:#b2b3bf;--muted:#b2b3bf;--sub:#b2b3bf;--line:#36373f;--b:#36373f;--surface:#222329;--surface-strong:#222329;--paper:#222329;--paper2:#2b2c34;--card:#222329;--panel:#222329;--soft:#2b2c34;--w:#222329;--nav:#222329;--nav-text:#f2f2f5;--blue:#b3a5ff;--gd:#b3a5ff;--gl:#2b2c34;--violet:#b3a5ff}
+:root[data-theme="dark"] body.nx-redesign{background:#18191e!important;background-image:none!important;color:var(--nx-ink)!important}
+:root[data-theme="dark"] body.nx-redesign :is(.topbar,.header,.site-header,header,.top,.workspace .topbar){background:#18191e!important;color:var(--nx-ink)!important;border-color:var(--nx-line)!important;box-shadow:none!important}
+:root[data-theme="dark"] body.nx-redesign :is(.hero,.intro,.nx-project-hero,.hero-content,.generator,.bottom,#how,#tariffs,.plans-section,.recent-section){background:transparent!important;background-image:none!important;box-shadow:none!important}
+:root[data-theme="dark"] body.nx-redesign :is(.card,.panel,.form,.progress-box,.result-card,.ready,.modal-content,.auth-card,.account-card,.notification-panel,.composer,.info-box,.project-meta,.file){background:#222329!important;background-image:none!important;border-color:var(--nx-line)!important;color:var(--nx-ink)!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+:root[data-theme="dark"] body.nx-redesign :is(.card,.form,.progress-box,.ready,.file)::before{background:none!important;box-shadow:none!important}
+:root[data-theme="dark"] body.nx-redesign :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select){background:#202127!important;color:var(--nx-ink)!important;border-color:var(--nx-line)!important;box-shadow:none!important}
+:root[data-theme="dark"] body.nx-redesign :is(input,textarea)::placeholder{color:#9698a5!important;opacity:1}
+:root[data-theme="dark"] body.nx-redesign :is(.section-title,.section-head h2,.check-title,.tariff .price,.generation-count,.field label,.card-head h2,.card-top h2,.workspace-heading h2){color:var(--nx-ink)!important}
+:root[data-theme="dark"] body.nx-redesign :is(.section-subtitle,.check-panel-inner p,.tariff-kicker,.tariff li,.hero-copy,.hero-meta,.welcome-desc,.field small,.card-note,.ai-help){color:var(--nx-muted)!important}
+:root[data-theme="dark"] body.nx-redesign :is(.icon-button,.login-button,.mobile-menu,.check-toggle,.close){background:#25262d!important;color:var(--nx-ink)!important;border-color:var(--nx-line)!important;box-shadow:none!important}
+:root[data-theme="dark"] body.nx-redesign :is(.create-btn,.main-btn,.nx-cta:not(.secondary),.hero-main,#generate,#solve,#ai-build,#ai-run-code):not(:disabled){background:#7865de!important;background-image:none!important;color:#fff!important;box-shadow:none!important}
+:root[data-theme="dark"] body.nx-redesign :is(.create-btn,.main-btn,.nx-cta,.check-toggle)::before{background:none!important}
+:root[data-theme="dark"] body.nx-redesign :is(.free-generations-note,.phone-tile,.support,.step-number,.check-mark,.check-plus,.badge){background:transparent!important;color:var(--nx-ink)!important;border-color:var(--nx-line)!important;box-shadow:none!important}
+:root[data-theme="dark"] body.nx-redesign :is(.nx-project-footer,.nx-footer-links,.footer-grid,.footer-col,.footer-links,.footer-bottom){background:transparent!important;color:var(--nx-muted)!important}
+@media(prefers-color-scheme:dark){
+:root:not([data-theme="light"]){color-scheme:dark;--nx-ink:#f2f2f5;--nx-muted:#b2b3bf;--nx-surface:#222329;--nx-line:#36373f;--nx-soft:#2b2c34;--nx-accent:#b3a5ff;--nx-accent-hover:#d0c6ff;--nx-shadow:none;--bg:#18191e;--ink:#f2f2f5;--text:#f2f2f5;--d:#f2f2f5;--m:#b2b3bf;--muted:#b2b3bf;--sub:#b2b3bf;--line:#36373f;--b:#36373f;--surface:#222329;--surface-strong:#222329;--paper:#222329;--paper2:#2b2c34;--card:#222329;--panel:#222329;--soft:#2b2c34;--w:#222329;--nav:#222329;--nav-text:#f2f2f5;--blue:#b3a5ff;--gd:#b3a5ff;--gl:#2b2c34;--violet:#b3a5ff}
+:root:not([data-theme="light"]) body.nx-redesign{background:#18191e!important;background-image:none!important;color:var(--nx-ink)!important}
+:root:not([data-theme="light"]) body.nx-redesign :is(.topbar,.header,.site-header,header,.top,.workspace .topbar){background:#18191e!important;color:var(--nx-ink)!important;border-color:var(--nx-line)!important;box-shadow:none!important}
+:root:not([data-theme="light"]) body.nx-redesign :is(.hero,.intro,.nx-project-hero,.hero-content,.generator,.bottom,#how,#tariffs,.plans-section,.recent-section){background:transparent!important;background-image:none!important;box-shadow:none!important}
+:root:not([data-theme="light"]) body.nx-redesign :is(.card,.panel,.form,.progress-box,.result-card,.ready,.modal-content,.auth-card,.account-card,.notification-panel,.composer,.info-box,.project-meta,.file){background:#222329!important;background-image:none!important;border-color:var(--nx-line)!important;color:var(--nx-ink)!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+:root:not([data-theme="light"]) body.nx-redesign :is(.card,.form,.progress-box,.ready,.file)::before{background:none!important;box-shadow:none!important}
+:root:not([data-theme="light"]) body.nx-redesign :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select){background:#202127!important;color:var(--nx-ink)!important;border-color:var(--nx-line)!important;box-shadow:none!important}
+:root:not([data-theme="light"]) body.nx-redesign :is(input,textarea)::placeholder{color:#9698a5!important;opacity:1}
+:root:not([data-theme="light"]) body.nx-redesign :is(.section-title,.section-head h2,.check-title,.tariff .price,.generation-count,.field label,.card-head h2,.card-top h2,.workspace-heading h2){color:var(--nx-ink)!important}
+:root:not([data-theme="light"]) body.nx-redesign :is(.section-subtitle,.check-panel-inner p,.tariff-kicker,.tariff li,.hero-copy,.hero-meta,.welcome-desc,.field small,.card-note,.ai-help){color:var(--nx-muted)!important}
+:root:not([data-theme="light"]) body.nx-redesign :is(.icon-button,.login-button,.mobile-menu,.check-toggle,.close){background:#25262d!important;color:var(--nx-ink)!important;border-color:var(--nx-line)!important;box-shadow:none!important}
+:root:not([data-theme="light"]) body.nx-redesign :is(.create-btn,.main-btn,.nx-cta:not(.secondary),.hero-main,#generate,#solve,#ai-build,#ai-run-code):not(:disabled){background:#7865de!important;background-image:none!important;color:#fff!important;box-shadow:none!important}
+:root:not([data-theme="light"]) body.nx-redesign :is(.create-btn,.main-btn,.nx-cta,.check-toggle)::before{background:none!important}
+:root:not([data-theme="light"]) body.nx-redesign :is(.free-generations-note,.phone-tile,.support,.step-number,.check-mark,.check-plus,.badge){background:transparent!important;color:var(--nx-ink)!important;border-color:var(--nx-line)!important;box-shadow:none!important}
+:root:not([data-theme="light"]) body.nx-redesign :is(.nx-project-footer,.nx-footer-links,.footer-grid,.footer-col,.footer-links,.footer-bottom){background:transparent!important;color:var(--nx-muted)!important}
+}
 </style></head>
 <body class="nx-redesign">
 <header class="topbar">
