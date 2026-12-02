@@ -100,7 +100,7 @@ void main(){
    const lw=parseFloat(style.width)||0,lh=parseFloat(style.height)||0;
    const sx=matrix?Math.abs(matrix.a):1,sy=matrix?Math.abs(matrix.d):1;
    const x=(matrix?.e||0)+(lw-lw*sx)*.5,y=(matrix?.f||0)+(lh-lh*sy)*.5;
-   const px=parseFloat(dock.style.getPropertyValue('--nx-light-x'))||50,py=parseFloat(dock.style.getPropertyValue('--nx-light-y'))||18;
+   const px=Number.parseFloat(dock.style.getPropertyValue('--nx-light-x')||'50'),py=Number.parseFloat(dock.style.getPropertyValue('--nx-light-y')||'18');
    gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
    gl.uniform2f(u.uSize,w,h);gl.uniform2f(u.uPointer,px*w/100,py*h/100);
    gl.uniform4f(u.uLens,x*ratio,y*ratio,lw*sx*ratio,lh*sy*ratio);
@@ -200,15 +200,17 @@ void main(){
   root.toggleAttribute('data-nx-installed',installed());
   if(installed()){setupRefraction();layout();scheduleWarm();}else{stopGPU();dock.removeAttribute('data-ready');dock.removeAttribute('data-nx-refraction');ready=false;gesture=null;}
  }
+ function resetNavigation(){navigating=false;dock.removeAttribute('data-navigating');for(const a of links)a.removeAttribute('data-pending');}
  function reset(){gesture=null;dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');move(current);}
  function closest(x){return links.reduce((best,a)=>{const b=a.getBoundingClientRect(),v=Math.abs(x-b.left-b.width/2);return !best||v<best.distance?{a,distance:v}:best;},null)?.a;}
  function go(target){
   if(!installed()||!target||navigating)return;
-  dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');move(target);
-  if(target===current){move(current);return;}
-  navigating=true;
-  const finish=()=>{location.assign(target.href);};
-  if(reduce.matches)finish();else setTimeout(finish,100);
+  dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');move(current);
+  if(target===current)return;
+  navigating=true;dock.setAttribute('data-navigating','');target.setAttribute('data-pending','');
+  // Keep the actual page selected until the new document commits. No artificial navigation delay.
+  try{location.assign(target.href);}catch{resetNavigation();}
+  setTimeout(()=>{if(navigating&&document.visibilityState==='visible')resetNavigation();},15000);
  }
  dock.addEventListener('pointerdown',e=>{
   if(!installed()||navigating||e.button!==0||!e.isPrimary)return;
@@ -247,7 +249,7 @@ void main(){
  });
  if(mode.addEventListener)mode.addEventListener('change',update);else if(mode.addListener)mode.addListener(update);
  window.addEventListener('resize',layout,{passive:true});
- window.addEventListener('pageshow',()=>{navigating=false;reset();update();});
+ window.addEventListener('pageshow',()=>{resetNavigation();reset();update();});
  if(typeof ResizeObserver==='function')new ResizeObserver(layout).observe(dock);
  update();
 })();

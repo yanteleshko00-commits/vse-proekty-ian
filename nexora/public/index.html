@@ -999,7 +999,22 @@ html[data-nx-installed] .nx-pwa-dock>.nx-dock-webgl{position:absolute;inset:0;wi
 html[data-nx-installed] .nx-pwa-dock[data-nx-webgl]>.nx-dock-webgl:not([hidden]){display:block}
 html[data-nx-installed] .nx-pwa-dock>a{z-index:2}
 @media(prefers-reduced-motion:reduce),(prefers-reduced-transparency:reduce){html[data-nx-installed] .nx-pwa-dock[data-nx-webgl]>.nx-dock-webgl{display:none!important}}
-</style><script src="/nexora-app-dock.js?v=7" defer></script><style id="nx-plate-spacing-v1">
+
+/* Liquid Glass v8: readable icons and stable loading state. */
+html[data-nx-installed] .nx-pwa-dock>a,html[data-nx-installed] .nx-pwa-dock[data-ready]>a[aria-current="page"]{color:#202124;opacity:1;text-shadow:none}
+html[data-nx-installed] .nx-pwa-dock[data-ready]>a[data-preview]{color:#005cbd}
+html[data-nx-installed] .nx-pwa-dock>a[data-pending]{color:#005cbd}
+html[data-nx-installed] .nx-pwa-dock>a[data-pending]::after{content:"";position:absolute;bottom:2px;width:13px;height:2px;border-radius:4px;background:currentColor;opacity:.8}
+html[data-nx-installed] .nx-pwa-dock[data-navigating]>a{pointer-events:none}
+html[data-nx-installed] .nx-pwa-dock::after{transition:transform 300ms cubic-bezier(.22,.85,.25,1),width 200ms ease,height 200ms ease,opacity 140ms}
+html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{transition:none}
+@media(prefers-color-scheme:dark){
+ html[data-nx-installed] .nx-pwa-dock>a,html[data-nx-installed] .nx-pwa-dock[data-ready]>a[aria-current="page"]{color:#f4f4f8}
+ html[data-nx-installed] .nx-pwa-dock[data-ready]>a[data-preview],html[data-nx-installed] .nx-pwa-dock>a[data-pending]{color:#83bdff}
+}
+@media(max-width:740px){html[data-nx-installed] .nx-argosha-greeting,html[data-nx-installed] .argosha-greeting{display:none!important}}
+@media(prefers-reduced-motion:reduce){html[data-nx-installed] .nx-pwa-dock::after{transition:none!important}}
+</style><script src="/nexora-app-dock.js?v=8" defer></script><style id="nx-plate-spacing-v1">
 /* Preserve readable insets on rounded surfaces in browser and installed modes. */
 body.nx-redesign .hero{box-sizing:border-box;min-width:0;padding:clamp(24px,3.8vw,48px)}
 body.nx-redesign .hero>div{min-width:0;max-width:100%;box-sizing:border-box}

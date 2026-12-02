@@ -38,9 +38,9 @@ test('dock only in standalone, seven links, center lobby, viewport fit', {timeou
 });
 test('dock scripts identical for standalone deployments',async()=>{const reference=await readFile('nexora/app-dock.js','utf8');for(const dir of ['nexora-image-studio','nexora-math-studio','nexora-text-studio'])assert.equal(await readFile(dir+'/app-dock.js','utf8'),reference);});
 
-test('v7 startup warming and light glass remain scoped to installed dock',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/const mayWarm=\(\)=>installed\(\)/);assert.match(js,/warmActive<2/);assert.match(js,/credentials:'omit'/);assert.match(js,/method:'GET'/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/Liquid Glass v7/);assert.match(html,/nexora-app-dock\.js\?v=7/);}});
+test('v8 startup warming and light glass remain scoped to installed dock',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/const mayWarm=\(\)=>installed\(\)/);assert.match(js,/warmActive<2/);assert.match(js,/credentials:'omit'/);assert.match(js,/method:'GET'/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/Liquid Glass v8/);assert.match(html,/nexora-app-dock\.js\?v=8/);}});
 
-test('drag lens follows the pointer continuously',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/dragX:e\.clientX/);assert.match(js,/--nx-light-x/);assert.match(js,/setTimeout\(finish,100\)/);});
+test('drag lens follows the pointer continuously',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/dragX:e\.clientX/);assert.match(js,/--nx-light-x/);assert.match(js,/location\.assign\(target\.href\)/);assert.doesNotMatch(js,/setTimeout\(finish,100\)/);});
 
 test('v6 optical layers have theme and accessibility fallbacks',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/feDisplacementMap/);assert.match(js,/--nx-light-y/);assert.match(js,/--nx-lens-y/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/nx-dock-refraction/);assert.match(html,/prefers-color-scheme:dark/);assert.match(html,/prefers-reduced-transparency:reduce/);}});
 

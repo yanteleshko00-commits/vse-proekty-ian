@@ -56,6 +56,7 @@ enum Studio: String, CaseIterable, Identifiable {
 struct NexoraRoot: View {
     @State private var selected: Studio = .lobby
     @State private var visited: Set<Studio> = [.lobby]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -65,14 +66,16 @@ struct NexoraRoot: View {
                     .opacity(studio == selected ? 1 : 0)
                     .allowsHitTesting(studio == selected)
                     .accessibilityHidden(studio != selected)
+                    .zIndex(studio == selected ? 1 : 0)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             NativeGlassDock(selection: selected) { studio in
-                visited.insert(studio)
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
-                    selected = studio
-                }
+                guard studio != selected else { return }
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { visited.insert(studio) }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.24)) { selected = studio }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -140,11 +143,18 @@ struct StudioPage: View {
     let studio: Studio
     @State private var loadError: String?
     @State private var reloadID = UUID()
+    @State private var loading = true
 
     var body: some View {
         ZStack {
-            StudioWebView(url: studio.url, loadError: $loadError)
+            StudioWebView(url: studio.url, loadError: $loadError, loading: $loading)
                 .id(reloadID)
+            if loading && loadError == nil {
+                ProgressView("Загрузка раздела…")
+                    .padding(18)
+                    .glassEffect(.regular, in: .capsule)
+                    .allowsHitTesting(false)
+            }
             if let error = loadError {
                 VStack(spacing: 12) {
                     Image(systemName: "wifi.exclamationmark")
@@ -154,6 +164,7 @@ struct StudioPage: View {
                         .multilineTextAlignment(.center)
                     Button("Повторить") {
                         loadError = nil
+                        loading = true
                         reloadID = UUID()
                     }
                     .buttonStyle(.glass)
@@ -169,8 +180,9 @@ struct StudioPage: View {
 struct StudioWebView: UIViewRepresentable {
     let url: URL
     @Binding var loadError: String?
+    @Binding var loading: Bool
 
-    func makeCoordinator() -> Coordinator { Coordinator(error: $loadError) }
+    func makeCoordinator() -> Coordinator { Coordinator(error: $loadError, loading: $loading) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -180,7 +192,7 @@ struct StudioWebView: UIViewRepresentable {
         let script = """
         (function() {
           const style = document.createElement('style');
-          style.textContent = '.nx-pwa-dock{display:none!important}';
+          style.textContent = '.nx-pwa-dock,.nx-argosha-greeting,.argosha-greeting{display:none!important}';
           (document.head || document.documentElement).appendChild(style);
         })();
         """
@@ -198,9 +210,11 @@ struct StudioWebView: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         private var error: Binding<String?>
-        init(error: Binding<String?>) { self.error = error }
+        private var loading: Binding<Bool>
+        init(error: Binding<String?>, loading: Binding<Bool>) { self.error = error; self.loading = loading }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            loading.wrappedValue = false
             error.wrappedValue = nil
         }
 
@@ -215,10 +229,12 @@ struct StudioWebView: UIViewRepresentable {
         private func report(_ failure: Error) {
             let code = failure as NSError
             guard code.domain != NSURLErrorDomain || code.code != NSURLErrorCancelled else { return }
+            loading.wrappedValue = false
             error.wrappedValue = "Проверьте интернет и повторите попытку."
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            loading.wrappedValue = false
             error.wrappedValue = "Веб-процесс остановлен системой."
         }
 
