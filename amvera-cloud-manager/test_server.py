@@ -41,6 +41,12 @@ class Tests(unittest.TestCase):
             self.assertEqual(e.exception.code,401)
             res=request('/mcp','Bearer '+s.MCP_KEY,{'jsonrpc':'2.0','id':1,'method':'tools/list'}); self.assertEqual(len(json.load(res)['result']['tools']),2)
             basic='Basic '+base64.b64encode(('admin:'+s.ADMIN).encode()).decode()
+            for route in ['/?source=chatgpt','/dashboard','/dashboard/?source=chatgpt','/index.html']:
+                with request(route,basic) as r:
+                    self.assertEqual(r.status,200)
+                    self.assertIn(b'Amvera Cloud Manager',r.read())
+            with self.assertRaises(urllib.error.HTTPError) as e: request('/dashboard?source=chatgpt')
+            self.assertEqual(e.exception.code,401)
             with self.assertRaises(urllib.error.HTTPError) as e: request('/api/approve',basic,{'id':'x'})
             self.assertEqual(e.exception.code,403)
         finally: http.shutdown();http.server_close();t.join()
