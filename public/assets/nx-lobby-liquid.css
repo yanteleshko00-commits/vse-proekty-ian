@@ -17,3 +17,14 @@
 @media(prefers-reduced-transparency:reduce){.nx-product-track{background:#edf0f5;backdrop-filter:none;-webkit-backdrop-filter:none}.nx-product-lens{background:#dce7f7}}
 @media(prefers-reduced-transparency:reduce) and (prefers-color-scheme:dark){:root:not([data-theme=light]) .nx-product-track{background:#24242c}:root:not([data-theme=light]) .nx-product-lens{background:#42424d}}
 :root[data-theme=dark] .nx-product-lens{background:radial-gradient(ellipse at var(--nx-product-light,50%) 12%,#ffffff28,transparent 58%),var(--glass-lens)}
+
+/* Static CSS/SVG optical material shared with the navigation on Project Studio. */
+html[data-nx-installed] .nx-product-track{-webkit-backdrop-filter:blur(8px) saturate(155%);backdrop-filter:blur(8px) saturate(155%)}
+@supports (backdrop-filter:url("#nx-static-glass")){
+ @supports not (hanging-punctuation:first){
+  @media(prefers-reduced-transparency:no-preference) and (prefers-reduced-motion:no-preference){
+   html[data-nx-installed] .nx-product-track{backdrop-filter:url("#nx-static-glass") blur(3px) saturate(145%)}
+  }
+ }
+}
+@media(prefers-reduced-transparency:reduce){html[data-nx-installed] .nx-product-track{-webkit-backdrop-filter:none;backdrop-filter:none}}

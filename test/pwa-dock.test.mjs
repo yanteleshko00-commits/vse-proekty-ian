@@ -12,10 +12,10 @@ test('dock only in standalone, seven links, center lobby, viewport fit', {timeou
  try{for(const engine of [chromium,webkit]){const browser=await engine.launch();try{for(const installed of [false,true]){const ctx=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
  if(installed)await ctx.addInitScript(()=>Object.defineProperty(navigator,'standalone',{configurable:true,get:()=>true}));
  await ctx.route('**/*',r=>r.request().url().startsWith(base)?r.continue():r.abort());
- for(const [id] of pages){const page=await ctx.newPage();await page.goto(base+'/'+id,{waitUntil:'domcontentloaded'});const dock=page.locator('.nx-pwa-dock');assert.equal(await dock.count(),1,id);assert.equal(await dock.locator('.nx-dock-webgl').count(),0,'reduced motion must not allocate GPU glass');
+ for(const [id] of pages){const page=await ctx.newPage();await page.goto(base+'/'+id,{waitUntil:'domcontentloaded'});const dock=page.locator('.nx-pwa-dock');assert.equal(await dock.count(),1,id);assert.equal(await dock.locator('.nx-dock-webgl').count(),0,'CSS glass must not allocate a WebGL canvas');
  if(!installed)assert.equal(await dock.isVisible(),false,id+' ordinary browser');
  else{await dock.waitFor({state:'visible'});await page.locator('.nx-pwa-dock[data-ready]').waitFor();assert.equal(await dock.locator('[data-preview]').getAttribute('data-tool'),id);assert.ok(await dock.evaluate(el=>parseFloat(el.style.getPropertyValue('--nx-pill-w'))>0));assert.equal(await dock.locator('a').count(),7);assert.equal(await dock.locator('a').nth(3).getAttribute('data-tool'),'lobby');assert.equal(await dock.locator('[aria-current=page]').getAttribute('data-tool'),id);
- const bounds=await dock.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=391&&bounds.y+bounds.height<=845,JSON.stringify(bounds));
+ const material=await dock.evaluate(el=>{const s=getComputedStyle(el,'::before');return s.backdropFilter||s.webkitBackdropFilter;});assert.ok(material&&material.includes('blur('),'CSS material '+id+' '+material);const bounds=await dock.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=391&&bounds.y+bounds.height<=845,JSON.stringify(bounds));
  const a=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(a.scroll<=a.width+2,id+' overflow');
  if(id==='chat'){const composer=await page.locator('.composer').boundingBox();assert.ok(composer.y+composer.height<=bounds.y+1,'composer overlaps dock');}}
  if(id==='project'){
@@ -38,16 +38,22 @@ test('dock only in standalone, seven links, center lobby, viewport fit', {timeou
 });
 test('dock scripts identical for standalone deployments',async()=>{const reference=await readFile('nexora/app-dock.js','utf8');for(const dir of ['nexora-image-studio','nexora-math-studio','nexora-text-studio'])assert.equal(await readFile(dir+'/app-dock.js','utf8'),reference);});
 
-test('v8 startup warming and light glass remain scoped to installed dock',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/const mayWarm=\(\)=>installed\(\)/);assert.match(js,/warmActive<2/);assert.match(js,/credentials:'omit'/);assert.match(js,/method:'GET'/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/Liquid Glass v8/);assert.match(html,/nexora-app-dock\.js\?v=8/);}});
+test('v9 startup warming and light glass remain scoped to installed dock',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/const mayWarm=\(\)=>installed\(\)/);assert.match(js,/warmActive<2/);assert.match(js,/credentials:'omit'/);assert.match(js,/method:'GET'/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/Liquid Glass v9/);assert.match(html,/nexora-app-dock\.js\?v=9/);}});
 
 test('drag lens follows the pointer continuously',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/dragX:e\.clientX/);assert.match(js,/--nx-light-x/);assert.match(js,/location\.assign\(target\.href\)/);assert.doesNotMatch(js,/setTimeout\(finish,100\)/);});
 
-test('v6 optical layers have theme and accessibility fallbacks',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/feDisplacementMap/);assert.match(js,/--nx-light-y/);assert.match(js,/--nx-lens-y/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/nx-dock-refraction/);assert.match(html,/prefers-color-scheme:dark/);assert.match(html,/prefers-reduced-transparency:reduce/);}});
 
-test('v6 separates glass layers and uses smooth rim displacement',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/createImageData/);assert.match(js,/gesture\.velocity/);assert.doesNotMatch(js,/feTurbulence/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/data-nx-refraction\]::before/);assert.match(html,/--nx-lens-fill/);}});
-
-test('GPU glass is optional, bounded and disabled for reduced motion',async()=>{
+test('static PNG displacement and CSS fallbacks, without runtime graphics',async()=>{
  const js=await readFile('nexora/app-dock.js','utf8');
- assert.match(js,/getContext\('webgl'/);assert.match(js,/gl\.drawArrays/);assert.match(js,/webglcontextlost/);assert.match(js,/100000\/\(width\*height\)/);assert.match(js,/now<gpuUntil/);
- for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/data-nx-webgl/);assert.match(html,/nx-dock-webgl/);}
+ assert.doesNotMatch(js,/webgl|createImageData|feDisplacementMap|setupRefraction/i);
+ assert.match(js,/gesture\.velocity/);
+ for(const [,path] of pages){
+  const html=await readFile(path,'utf8');
+  assert.match(html,/id="nx-static-glass"/);assert.match(html,/feDisplacementMap in="SourceGraphic" in2="nxNoise"/);
+  const base64=html.match(/<feImage href="data:image\/png;base64,([^"]+)"/)[1];
+  const png=Buffer.from(base64,'base64');assert.equal(png.readUInt32BE(0),0x89504e47);
+  assert.equal(png.readUInt32BE(16),24);assert.equal(png.readUInt32BE(20),24);
+  assert.match(html,/hanging-punctuation:first/);assert.match(html,/prefers-reduced-transparency:reduce/);
+  assert.match(html,/prefers-color-scheme:dark/);assert.doesNotMatch(html,/nx-dock-webgl/);
+ }
 });

@@ -41,7 +41,7 @@
 
 
 
-<link rel="icon" type="image/svg+xml" href="/nexora-mark.svg?v=2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="manifest" href="/nexora.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="stylesheet" href="/assets/nexora-design.css?v=4"><link rel="stylesheet" href="/assets/nx-lobby-liquid.css?v=1"><script src="/nexora-visitors.js" defer></script><style id="nx-desktop-layout-v1">
+<link rel="icon" type="image/svg+xml" href="/nexora-mark.svg?v=2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="manifest" href="/nexora.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="stylesheet" href="/assets/nexora-design.css?v=4"><link rel="stylesheet" href="/assets/nx-lobby-liquid.css?v=9"><script src="/nexora-visitors.js" defer></script><style id="nx-desktop-layout-v1">
 
 /* NEXORA desktop layout: keep mobile rules and application behavior intact. */
 @media screen and (min-width: 1000px) {
@@ -247,7 +247,7 @@ html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock
  border:1px solid #ffffffc4;
  box-shadow:inset 0 2px 2px #fffffff5,inset 0 -2px 3px #ffffffa9,inset 2px 0 4px #ffffff80,inset -2px 0 4px #ffffff80,0 3px 9px #10223c24;
 }
-html[data-nx-installed] .nx-pwa-dock[data-nx-refraction]{backdrop-filter:url("#nx-dock-refraction") blur(3px) saturate(155%)}
+
 @media(prefers-color-scheme:dark){
  html[data-nx-installed] .nx-pwa-dock{--nx-accent:#e0cfff;--nx-glass-ink:#f4f3fa;background:linear-gradient(155deg,#ffffff21,transparent 52%,#ffffff0d),#17172580;border-color:#ffffff40;box-shadow:inset 0 1px 1px #ffffff70,inset 0 -1px 2px #ffffff30,0 8px 26px #00000055}
  html[data-nx-installed] .nx-pwa-dock::before{background:radial-gradient(ellipse at var(--nx-light-x) var(--nx-light-y),#ffffff53,transparent 55%)}
@@ -256,12 +256,12 @@ html[data-nx-installed] .nx-pwa-dock[data-nx-refraction]{backdrop-filter:url("#n
 }
 @media(prefers-reduced-motion:reduce){html[data-nx-installed] .nx-pwa-dock::before{background:linear-gradient(155deg,#ffffff30,transparent 60%)}}
 @media(prefers-reduced-transparency:reduce){
- html[data-nx-installed] .nx-pwa-dock,html[data-nx-installed] .nx-pwa-dock[data-nx-refraction]{background:#edf2f9;backdrop-filter:none;-webkit-backdrop-filter:none}
+ html[data-nx-installed] .nx-pwa-dock,
  html[data-nx-installed] .nx-pwa-dock::before{background:none}
  html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{background:#dce8fa}
 }
 @media(prefers-color-scheme:dark) and (prefers-reduced-transparency:reduce){
- html[data-nx-installed] .nx-pwa-dock,html[data-nx-installed] .nx-pwa-dock[data-nx-refraction]{background:#242431}
+ html[data-nx-installed] .nx-pwa-dock,
  html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{background:#424254}
 }
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
@@ -271,25 +271,14 @@ html[data-nx-installed] .nx-pwa-dock[data-nx-refraction]{backdrop-filter:url("#n
 
 /* Liquid Glass v6: separate glass material and floating selection lens. */
 html[data-nx-installed] .nx-pwa-dock,
-html[data-nx-installed] .nx-pwa-dock[data-nx-refraction]{
- --nx-accent:#007aff;--nx-glass-ink:#202124;
- --nx-material:rgba(250,250,255,.32);
- --nx-rim:rgba(255,255,255,.72);
- --nx-lens-fill:rgba(255,255,255,.28);
- --nx-lens-rim:rgba(255,255,255,.88);
- background:transparent;border-color:transparent;
- -webkit-backdrop-filter:none;backdrop-filter:none;
- box-shadow:0 6px 22px rgba(20,25,40,.12);
-}
+
 html[data-nx-installed] .nx-pwa-dock::before{
  z-index:0;inset:0;box-sizing:border-box;border:1px solid var(--nx-rim);
  background:radial-gradient(ellipse at var(--nx-light-x) var(--nx-light-y),#ffffff66,transparent 46%),var(--nx-material);
  -webkit-backdrop-filter:blur(18px) saturate(175%);backdrop-filter:blur(18px) saturate(175%);
  box-shadow:inset 0 1px 1px #ffffffb0,inset 0 -1px 2px #ffffff55;
 }
-html[data-nx-installed] .nx-pwa-dock[data-nx-refraction]::before{
- backdrop-filter:url("#nx-dock-refraction") blur(13px) saturate(175%);
-}
+
 html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{
  background:radial-gradient(ellipse at var(--nx-lens-x) var(--nx-lens-y),#ffffff9c,transparent 57%),var(--nx-lens-fill);
  border:1px solid var(--nx-lens-rim);
@@ -303,10 +292,7 @@ html[data-nx-installed] .nx-pwa-dock[data-ready]>a[data-preview]{font-weight:600
 html[data-nx-installed] .nx-pwa-dock>a[data-pressed]{transform:scale(.97)}
 html[data-nx-installed] .nx-pwa-dock>a[data-preview] svg{transform:scale(1.035)}
 @media(prefers-color-scheme:dark){
- html[data-nx-installed] .nx-pwa-dock,html[data-nx-installed] .nx-pwa-dock[data-nx-refraction]{
-  --nx-accent:#64aaff;--nx-glass-ink:#f4f4f8;--nx-material:rgba(27,27,32,.48);--nx-rim:#ffffff35;--nx-lens-fill:#ffffff16;--nx-lens-rim:#ffffff50;
-  box-shadow:0 7px 24px #00000040;
- }
+ html[data-nx-installed] .nx-pwa-dock,
  html[data-nx-installed] .nx-pwa-dock::before{background:radial-gradient(ellipse at var(--nx-light-x) var(--nx-light-y),#ffffff30,transparent 46%),var(--nx-material);box-shadow:inset 0 1px 1px #ffffff40,inset 0 -1px 2px #ffffff18}
  html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{background:radial-gradient(ellipse at var(--nx-lens-x) var(--nx-lens-y),#ffffff46,transparent 57%),var(--nx-lens-fill);box-shadow:inset 0 1px 2px #ffffff55,inset 0 -1px 2px #ffffff22,0 2px 8px #00000025}
  html[data-nx-installed] .nx-pwa-dock>a,html[data-nx-installed] .nx-pwa-dock[data-ready]>a[aria-current="page"]{text-shadow:none}
@@ -315,23 +301,17 @@ html[data-nx-installed] .nx-pwa-dock>a[data-preview] svg{transform:scale(1.035)}
  html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{transition:none!important;transform:translate3d(var(--nx-pill-x),var(--nx-pill-y),0)}
 }
 @media(prefers-reduced-transparency:reduce){
- html[data-nx-installed] .nx-pwa-dock::before,html[data-nx-installed] .nx-pwa-dock[data-nx-refraction]::before{background:#f4f4f7;backdrop-filter:none;-webkit-backdrop-filter:none}
+ html[data-nx-installed] .nx-pwa-dock::before,
  html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{background:#dce7f7;backdrop-filter:none;-webkit-backdrop-filter:none}
 }
 @media(prefers-reduced-transparency:reduce) and (prefers-color-scheme:dark){
- html[data-nx-installed] .nx-pwa-dock::before,html[data-nx-installed] .nx-pwa-dock[data-nx-refraction]::before{background:#25252a}
+ html[data-nx-installed] .nx-pwa-dock::before,
  html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{background:#3d3d45}
 }
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
  html[data-nx-installed] .nx-pwa-dock::before{background:#f4f4f7}
  @media(prefers-color-scheme:dark){html[data-nx-installed] .nx-pwa-dock::before{background:#25252a}}
 }
-
-/* Liquid Glass v7: bounded transparent WebGL highlights, CSS remains the fallback. */
-html[data-nx-installed] .nx-pwa-dock>.nx-dock-webgl{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;border-radius:inherit;display:none}
-html[data-nx-installed] .nx-pwa-dock[data-nx-webgl]>.nx-dock-webgl:not([hidden]){display:block}
-html[data-nx-installed] .nx-pwa-dock>a{z-index:2}
-@media(prefers-reduced-motion:reduce),(prefers-reduced-transparency:reduce){html[data-nx-installed] .nx-pwa-dock[data-nx-webgl]>.nx-dock-webgl{display:none!important}}
 
 /* Liquid Glass v8: readable icons and stable loading state. */
 html[data-nx-installed] .nx-pwa-dock>a,html[data-nx-installed] .nx-pwa-dock[data-ready]>a[aria-current="page"]{color:#202124;opacity:1;text-shadow:none}
@@ -347,7 +327,51 @@ html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{transition:none}
 }
 @media(max-width:740px){html[data-nx-installed] .nx-argosha-greeting,html[data-nx-installed] .argosha-greeting{display:none!important}}
 @media(prefers-reduced-motion:reduce){html[data-nx-installed] .nx-pwa-dock::after{transition:none!important}}
-</style><script src="/nexora-app-dock.js?v=8" defer></script><style id="nx-plate-spacing-v1">
+
+/* Liquid Glass v9: CSS material, static raster SVG displacement, no runtime graphics. */
+html[data-nx-installed] .nx-pwa-dock{
+ --nx-material:rgba(251,251,255,.52);--nx-lens-fill:rgba(255,255,255,.30);
+ --nx-rim:#ffffffa8;--nx-lens-rim:#ffffffdc;
+ background:transparent;border-color:transparent;
+ -webkit-backdrop-filter:none;backdrop-filter:none;
+ box-shadow:0 6px 22px #20263424;
+}
+html[data-nx-installed] .nx-pwa-dock::before{
+ background:linear-gradient(164deg,#ffffff38,transparent 42%,#ffffff12),var(--nx-material);
+ -webkit-backdrop-filter:blur(8px) saturate(155%);backdrop-filter:blur(8px) saturate(155%);
+ box-shadow:inset 0 1px 1px #ffffffda,inset 0 -1px 2px #ffffff5c;
+}
+html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{
+ background:radial-gradient(ellipse at 30% 0%,#ffffffa6,transparent 62%),var(--nx-lens-fill);
+ -webkit-backdrop-filter:none;backdrop-filter:none;
+ box-shadow:inset 0 1px 2px #ffffffe8,inset 1px 0 3px #ffffff70,inset -1px -1px 2px #ffffff6b,0 2px 6px #00000014;
+}
+html[data-nx-installed] .nx-pwa-dock>a{z-index:2}
+@supports (backdrop-filter:url("#nx-static-glass")) {
+ @supports not (hanging-punctuation:first) {
+  @media(prefers-reduced-transparency:no-preference) and (prefers-reduced-motion:no-preference){
+   html[data-nx-installed] .nx-pwa-dock::before{backdrop-filter:url("#nx-static-glass") blur(3px) saturate(145%)}
+  }
+ }
+}
+@media(prefers-color-scheme:dark){
+ html[data-nx-installed] .nx-pwa-dock{--nx-material:rgba(22,22,28,.62);--nx-lens-fill:#ffffff1a;--nx-rim:#ffffff40;--nx-lens-rim:#ffffff60}
+ html[data-nx-installed] .nx-pwa-dock::before{background:linear-gradient(164deg,#ffffff18,transparent 45%,#ffffff09),var(--nx-material);box-shadow:inset 0 1px 1px #ffffff50,inset 0 -1px 2px #ffffff20}
+ html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{background:radial-gradient(ellipse at 30% 0%,#ffffff38,transparent 62%),var(--nx-lens-fill);box-shadow:inset 0 1px 2px #ffffff55,0 2px 6px #0003}
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ html[data-nx-installed] .nx-pwa-dock::before{background:#f4f4f7}
+ @media(prefers-color-scheme:dark){html[data-nx-installed] .nx-pwa-dock::before{background:#25252a}}
+}
+@media(prefers-reduced-transparency:reduce){
+ html[data-nx-installed] .nx-pwa-dock::before{background:#f4f4f7;-webkit-backdrop-filter:none;backdrop-filter:none}
+ html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{background:#dce7f7}
+}
+@media(prefers-reduced-transparency:reduce) and (prefers-color-scheme:dark){
+ html[data-nx-installed] .nx-pwa-dock::before{background:#25252a}
+ html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{background:#42424d}
+}
+</style><script src="/nexora-app-dock.js?v=9" defer></script><style id="nx-plate-spacing-v1">
 /* Preserve readable insets on rounded surfaces in browser and installed modes. */
 body.nx-redesign .nx-project-hero{box-sizing:border-box;min-width:0;padding:clamp(24px,3.8vw,48px)}
 body.nx-redesign .nx-project-hero>div{min-width:0;max-width:100%;box-sizing:border-box}
@@ -621,6 +645,6 @@ body.nx-redesign .nx-project-hero :is(.hero-cta,.nx-link-row){max-inline-size:10
 <script src="/assets/project-script-8.js"></script>
 <script src="/assets/project-actions.js"></script>
 <footer class="nx-project-footer"><strong>NEXORA · PROJECT STUDIO</strong><nav class="nx-footer-links" aria-label="Другие сервисы"><a href="https://nexora-lobby-yan12312.msk1.amvera.tech/">Все инструменты</a><a href="https://nexora-lobby-yan12312.msk1.amvera.tech/docs/faq.pdf" target="_blank" rel="noopener">Помощь ↗</a><a href="https://nexora-lobby-yan12312.msk1.amvera.tech/docs/privacy-policy.pdf" target="_blank" rel="noopener">Конфиденциальность ↗</a><a href="https://t.me/Ian2011t" target="_blank" rel="noopener noreferrer">Поддержка в Telegram · @Ian2011t ↗</a></nav></footer>
-<link rel="stylesheet" href="/assets/argosha-mobile.css"><script src="/assets/argosha-mobile.js?v=20261128-performance"></script><nav class="nx-pwa-dock" data-screen="project" aria-label="Навигация приложения NEXORA"><a data-tool="image" href="https://nexora-image-studio.onrender.com/" aria-label="Картинки" title="Картинки"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x='3' y='3' width='18' height='18' rx='4'/><circle cx='8.5' cy='8.5' r='1.7'/><path d='m4 17 5-5 4 4 3-3 5 5'/></svg><span>Фото</span></a><a data-tool="math" href="https://nexora-math-studio.onrender.com/" aria-label="Математика" title="Математика"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x='4' y='2.5' width='16' height='19' rx='3'/><path d='M7 7h10M8 12h2m-1-1v2m5-1h2m-8 5h2m4 0h2'/></svg><span>Матем.</span></a><a data-tool="project" href="/" aria-label="Проекты" title="Проекты" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x='3' y='3' width='18' height='14' rx='2'/><path d='M12 17v4m-5 0h10M7 8h10M7 12h6'/></svg><span>Проекты</span></a><a data-tool="lobby" href="https://nexora-lobby-yan12312.msk1.amvera.tech/" aria-label="Лобби" title="Лобби"><svg viewBox="0 0 24 24" aria-hidden="true"><path d='m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z'/></svg><span>Лобби</span></a><a data-tool="chat" href="https://nexora-lobby-yan12312.msk1.amvera.tech/chat" aria-label="AI Chat" title="AI Chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d='M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z'/><path d='M9 12h6'/></svg><span>Чат</span></a><a data-tool="text" href="https://nexora-text-studio.onrender.com/" aria-label="Text Studio" title="Text Studio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d='M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6'/></svg><span>Текст</span></a><a data-tool="game" href="https://nexora-lobby-yan12312.msk1.amvera.tech/game" aria-label="Game Studio" title="Game Studio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d='M7 7h10c3 0 5 5 4.5 9-.2 2-2 3-3.6 1.6L15 15H9l-2.9 2.6C4.5 19 2.7 18 2.5 16 2 12 4 7 7 7Z'/><path d='M7 10v4m-2-2h4M15 11h.01M18 13h.01'/></svg><span>Игры</span></a></nav><script src="/assets/nx-lobby-liquid.js?v=1" defer></script></body>
+<link rel="stylesheet" href="/assets/argosha-mobile.css"><script src="/assets/argosha-mobile.js?v=20261128-performance"></script><svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute;pointer-events:none;overflow:hidden"><defs><filter id="nx-static-glass" x="-4%" y="-20%" width="108%" height="140%" color-interpolation-filters="sRGB"><feImage href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAIAAABvFaqvAAAG40lEQVR4AQHYBif5AJNZgHeUgGZ2gHmVgISUgJ+BgGJ8gHtwgJdwgJKBgHN+gKF2gGifgGtygG5agH9kgIOYgHCRgHVqgG2igF6MgHxdgKKmgJaagACJYIBsi4CbgIBfaYBmj4B1lICUZoCKlYCfcYBvi4CHhoCbX4B7d4B7X4CfdoBeh4B2a4CdmoCZg4CCcoCNmYCehYB1n4B+hIAAXpeAfWiAbH2AmYWAk4qAm3GAf5WAdIuAdnyAYpWAlZCAa2GAfpeAeJaAlmaAgnyAnG+AhoOAfYeAj2WAjnqAaZGAhaOAXIeAAJdvgG2igIFogH5+gIB8gGlmgJWEgIaagH5pgJeRgJqLgISWgG2CgG6TgJGNgJh1gJGOgI97gI96gI+TgGxxgH6MgIqPgJRegAB7eIBkjYB7bIB2fYB8bIBylICAdYCTdIB6fYB7lICEdIBtdIBwboCWh4CWb4B2cYCCkIB9g4CFeYCKa4BxbIB+h4CDa4BicoAAd4GAdl+AZmeAeI2AjZaAlZKAeY+AjnCAeoSAiIOAf3iAcmuAiY+AcY6AgHuAcI+AhYuAfZWAg3aAbHaAf4yAZYuAmmeAZ2yAAHZ/gGWBgGljgJuCgHqAgH6EgIJugISDgIh/gI+GgH2MgIeQgHh+gIV6gHqFgIF4gJCOgIGRgI12gG6PgGt7gIdsgIKNgIiZgABsiYCDkIBwj4B0gICAc4BygoB0eIB2f4B4h4B2cYCOhYB7b4B2kYCOcICOd4B7doCGhICIf4CJi4CNlICUdYBvZ4B5d4CefIAAhYKAX5WAmoOAcW+AeIuAg5CAjY6AfY6AeoOAd46AhX+Aio+AgI6AenGAhoGAf3yAi36AeIyAgXaAaXyAhG6AmoGAYWaAhYKAAHZpgHudgGZ1gJJ/gJR/gJSAgHuHgHWKgI90gIt9gICLgIiGgHyOgHhzgI2KgIx0gHCEgHSKgG6CgGpugGV4gI9hgHxmgHuUgACbmoBoiYCTdoB6ZYCDlICOi4CCdoCIdIB4hoCMhICLeYB9hIB1dYB4doCAfoCOh4BzfoBtdoCAeYB7coB7i4BjaYCFlICNi4AAo5aAfnqAYnKAhoaAkHSAlIuAioGAiIWAfXuAioSAiX+Ad3iAgXmAeImAenyAgo6AjYyAd4SAkXyAcYaAdoGAh5eAaI2AWaKAAGWCgIVfgGtngJOOgJeBgImMgIhwgIKRgIl9gHmAgHl5gH16gHOEgIeGgHh/gHp9gIqEgIZ2gJSAgHaIgGuCgJlhgHl/gFtcgABpioCbXYCZZoBxm4CNfYBujIBwjIB7eoCCh4ByiYCLhoB4hICHfoB4ioCDfYCFjICDdIBwjICNc4CAdYCSkYBriYCFnoBrf4AAi4eAZl+AkoiAmXuAbnqAlI2AdZKAe4mAenqAe3mAdISAiICAioeAhneAdn2AeXOAcYGAkoyAgJOAjYGAj4iAi4OAk4uAcXGAAImegIl6gJ10gHebgJB1gHx+gJBxgJGIgId/gHOMgHR2gIODgIWCgIhxgH15gHGGgIR6gH9vgI+PgHdtgHCDgJyNgIVxgG+HgACCmIB6g4CWj4BrbYByhYCGdoCQbYBzgIB7hoCOhIB3i4CAcoCKioBwfICBgIB3dYB0hYCBkIBtjYCSioBrcICUiICTb4CQlIAAkn+AfHOAlYWAhWyAj3WAe3KAi4SAdIKAdYKAf4mAdX2AcIaAgm6Ai4WAb46AkZGAgpGAc5OAfXiAlHyAkHqAkpmAo5aAmmOAAGiXgJaBgJt5gI96gGuHgGuUgH+SgHyVgIKLgIR1gJRtgIVugIuDgJSHgH6HgGyQgIFvgIR8gGt9gIp2gISUgGSEgHubgJxzgABtbICZdICBiICHbYBseYCKi4BsaYCWbYB/koB9doB4aoB9iIB6fYB7goCTgoB5j4BxeICCdIB5i4CHiYCBd4CSg4CBZIBdkYAAaVmAfZOAnoWAdYyAb3aAiHGAgZuAcIuAi3+AjouAkZKAaYiAcG+AZpGAlnqAZpiAkGaAcmuAa2+Ad4mAa32AdWmAiIyAp5aAAF2VgGVhgHtxgGuegI6LgHF5gGqPgJWBgGtjgJ12gGaWgHyMgIqXgGJhgGZ2gIVwgHqRgJN7gJRugJeEgJ2KgHR5gI91gI+LgABokYBuZoB1eYBom4CMkIB1k4CBY4Bik4CTkoB+hYCXiYCfbYByX4BeYYCTjYBln4CIcIBxmoCBf4Cdc4B8bICchYBldICbfYAAYX2AbluAc3SAnpaAeZiAbqCAYImAnYGAXIaAlY+AdYeAmlmAi4mAcJKAkpqAg5+Aa3CAoqaAfFiApaSAeVuApYmAX2+ApJ+AX29gkN762YwAAAAASUVORK5CYII=" x="0%" y="0%" width="100%" height="100%" preserveAspectRatio="none" result="nxNoise"/><feDisplacementMap in="SourceGraphic" in2="nxNoise" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></defs></svg><nav class="nx-pwa-dock" data-screen="project" aria-label="Навигация приложения NEXORA"><a data-tool="image" href="https://nexora-image-studio.onrender.com/" aria-label="Картинки" title="Картинки"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x='3' y='3' width='18' height='18' rx='4'/><circle cx='8.5' cy='8.5' r='1.7'/><path d='m4 17 5-5 4 4 3-3 5 5'/></svg><span>Фото</span></a><a data-tool="math" href="https://nexora-math-studio.onrender.com/" aria-label="Математика" title="Математика"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x='4' y='2.5' width='16' height='19' rx='3'/><path d='M7 7h10M8 12h2m-1-1v2m5-1h2m-8 5h2m4 0h2'/></svg><span>Матем.</span></a><a data-tool="project" href="/" aria-label="Проекты" title="Проекты" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x='3' y='3' width='18' height='14' rx='2'/><path d='M12 17v4m-5 0h10M7 8h10M7 12h6'/></svg><span>Проекты</span></a><a data-tool="lobby" href="https://nexora-lobby-yan12312.msk1.amvera.tech/" aria-label="Лобби" title="Лобби"><svg viewBox="0 0 24 24" aria-hidden="true"><path d='m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z'/></svg><span>Лобби</span></a><a data-tool="chat" href="https://nexora-lobby-yan12312.msk1.amvera.tech/chat" aria-label="AI Chat" title="AI Chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d='M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z'/><path d='M9 12h6'/></svg><span>Чат</span></a><a data-tool="text" href="https://nexora-text-studio.onrender.com/" aria-label="Text Studio" title="Text Studio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d='M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6'/></svg><span>Текст</span></a><a data-tool="game" href="https://nexora-lobby-yan12312.msk1.amvera.tech/game" aria-label="Game Studio" title="Game Studio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d='M7 7h10c3 0 5 5 4.5 9-.2 2-2 3-3.6 1.6L15 15H9l-2.9 2.6C4.5 19 2.7 18 2.5 16 2 12 4 7 7 7Z'/><path d='M7 10v4m-2-2h4M15 11h.01M18 13h.01'/></svg><span>Игры</span></a></nav><script src="/assets/nx-lobby-liquid.js?v=1" defer></script></body>
 </html>
 
