@@ -67,6 +67,19 @@ class Tests(unittest.TestCase):
                     request('/api/call',basic,payload,headers)
                 self.assertEqual(e.exception.code,403)
         finally: http.shutdown();http.server_close();t.join()
+    def test_network_diagnostics(self):
+        actual=self.p
+        # The real transport is not used by other unit tests.
+        actual.stop()
+        try:
+            with mock.patch.object(s,'TOKEN','test-token-not-for-output'):
+                for cause,expected in [(s.socket.gaierror(-2,'private details'),'DNS'),(TimeoutError('private details'),'тайм-аут'),(s.ssl.SSLError('private details'),'TLS')]:
+                    with mock.patch.object(s.OPENER,'open',side_effect=s.urllib.error.URLError(cause)):
+                        with self.assertRaises(s.SafeError) as err: s.Upstream('msk0').connect()
+                        self.assertIn(expected,str(err.exception))
+                        self.assertNotIn('private details',str(err.exception))
+        finally:
+            actual.start()
     def test_locked(self):
         http=s.ThreadingHTTPServer(('127.0.0.1',0),s.Locked); t=threading.Thread(target=http.serve_forever,daemon=True);t.start();url='http://127.0.0.1:'+str(http.server_port)
         try:
