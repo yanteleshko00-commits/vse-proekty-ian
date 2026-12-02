@@ -153,17 +153,17 @@ class Handler(BaseHTTPRequestHandler):
         if (MCP_KEY if mcp else ADMIN) and hmac.compare_digest(value,expected): return True
         self.send(401,{'error':'Unauthorized'},headers={'WWW-Authenticate':'Bearer' if mcp else 'Basic realm="Amvera Manager"'}); return False
     def do_GET(self):
-        if self.path=='/health': self.send(200,{'status':'ok'}); return
-        if self.path=='/mcp':
+        if self.path.partition('?')[0]=='/health': self.send(200,{'status':'ok'}); return
+        if self.path.partition('?')[0]=='/mcp':
             if self.auth(True): self.send(405,{'error':'Use POST'},headers={'Allow':'POST'})
             return
         if not self.auth(): return
-        if self.path=='/': self.send(200,Path(__file__).with_name('index.html').read_text(),'text/html; charset=utf-8')
-        elif self.path=='/api/config': self.send(200,{'regions':list(REGIONS),'writes':WRITES,'csrf':CSRF})
-        elif self.path=='/api/pending': self.send(200,pending())
+        if self.path.partition('?')[0] in ('/','/index.html','/dashboard','/dashboard/'): self.send(200,Path(__file__).with_name('index.html').read_text(),'text/html; charset=utf-8')
+        elif self.path.partition('?')[0]=='/api/config': self.send(200,{'regions':list(REGIONS),'writes':WRITES,'csrf':CSRF})
+        elif self.path.partition('?')[0]=='/api/pending': self.send(200,pending())
         else: self.send(404,{'error':'Not found'})
     def do_POST(self):
-        mcp=self.path=='/mcp'
+        mcp=self.path.partition('?')[0]=='/mcp'
         if not self.auth(mcp): return
         origin=self.headers.get('Origin')
         if origin and origin!=ORIGIN: self.send(403,{'error':'Origin forbidden'}); return
@@ -185,15 +185,15 @@ class Handler(BaseHTTPRequestHandler):
                     except SafeError as e: result={'isError':True,'content':[{'type':'text','text':str(e)}]}
                 else: self.send(200,{'jsonrpc':'2.0','id':i,'error':{'code':-32601,'message':'Method not found'}}); return
                 self.send(200,{'jsonrpc':'2.0','id':i,'result':result})
-            elif self.path=='/api/call': self.send(200,dispatch(p['name'],p['arguments']))
-            elif self.path=='/api/approve': self.send(200,approve(p['id']))
+            elif self.path.partition('?')[0]=='/api/call': self.send(200,dispatch(p['name'],p['arguments']))
+            elif self.path.partition('?')[0]=='/api/approve': self.send(200,approve(p['id']))
             else: self.send(404,{'error':'Not found'})
         except SafeError as e: self.send(400,{'error':str(e)})
         except Exception: self.send(400,{'error':'Invalid request or protocol error'})
 
 class Locked(Handler):
     def do_GET(self):
-        if self.path=='/health': self.send(200,{'status':'ok'})
+        if self.path.partition('?')[0]=='/health': self.send(200,{'status':'ok'})
         else: self.send(503,{'error':'Service locked. Complete server configuration in Render.'})
     def do_POST(self): self.send(503,{'error':'Service locked. Complete server configuration in Render.'})
 
