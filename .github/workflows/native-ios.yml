@@ -1,0 +1,26 @@
+name: NEXORA native iOS build
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native-ios/**'
+      - '.github/workflows/native-ios.yml'
+  pull_request:
+    paths:
+      - 'native-ios/**'
+      - '.github/workflows/native-ios.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulator-build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version
+      - run: command -v xcodegen || brew install xcodegen
+      - run: xcodegen generate
+        working-directory: native-ios
+      - run: xcodebuild -project NEXORA.xcodeproj -scheme NEXORA -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        working-directory: native-ios
