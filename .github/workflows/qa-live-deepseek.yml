@@ -1,0 +1,13 @@
+name: NEXORA one-off live DeepSeek QA
+on:
+  push:
+    branches: ['qa/deepseek-live-20261202']
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/qa-live-deepseek.mjs
