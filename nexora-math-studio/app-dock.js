@@ -5,10 +5,34 @@
  function syncTheme(){if(installed()){root.dataset.theme=systemTheme.matches?'dark':'light';root.style.colorScheme=root.dataset.theme;const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=systemTheme.matches?'#151425':'#f8f7fc';}}
  syncTheme();
  function boot(){
+ // OS overlays can interrupt touch sequences without sending a matching pointerup.
+ // Never let an interrupted gesture activate a navigation link on resume.
+ let blockedUntil=0,activePointer=null;
+ const interruptLinks=()=>{blockedUntil=performance.now()+800;activePointer=null;};
+ document.addEventListener('pointerdown',e=>{if(e.isPrimary&&document.visibilityState==='visible'){activePointer=e.pointerId;blockedUntil=0;}},true);
+ document.addEventListener('pointerup',e=>{if(e.pointerId===activePointer)activePointer=null;},true);
+ document.addEventListener('pointercancel',e=>{if(e.pointerId===activePointer)interruptLinks();},true);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)interruptLinks();});
+ window.addEventListener('blur',interruptLinks);
+ window.addEventListener('pagehide',interruptLinks);
+ document.addEventListener('click',e=>{if(e.detail!==0&&performance.now()<blockedUntil&&e.target.closest?.('a[href]')){e.preventDefault();e.stopImmediatePropagation();}},true);
+ const orbit=document.querySelector('.nx-ecosystem[data-orbit]');
+ if(orbit){
+  const button=orbit.querySelector('.nx-orbit-pause');let manuallyPaused=false,inView=true,systemPaused=document.hidden;
+  function orbitState(){orbit.toggleAttribute('data-orbit-paused',manuallyPaused||systemPaused||!inView||reduce.matches);}
+  if(button)button.addEventListener('click',()=>{manuallyPaused=!manuallyPaused;button.setAttribute('aria-pressed',String(manuallyPaused));button.textContent=manuallyPaused?'Продолжить':'Пауза';orbitState();});
+  if('IntersectionObserver' in window)new IntersectionObserver(items=>{inView=items[0].isIntersecting;orbitState();},{threshold:.05}).observe(orbit);
+  document.addEventListener('visibilitychange',()=>{systemPaused=document.hidden;orbitState();});
+  window.addEventListener('blur',()=>{systemPaused=true;orbitState();});
+  window.addEventListener('focus',()=>{systemPaused=document.hidden;orbitState();});
+  window.addEventListener('pageshow',()=>{systemPaused=document.hidden;orbitState();});
+  if(reduce.addEventListener)reduce.addEventListener('change',orbitState);else if(reduce.addListener)reduce.addListener(orbitState);
+  orbitState();
+ }
  const dock=document.querySelector('.nx-pwa-dock');
  if(!dock)return;
  const links=[...dock.querySelectorAll('a[data-tool]')],current=links.find(a=>a.hasAttribute('aria-current'))||links[3];
- let selected=current,gesture=null,navigating=false,suppressClickUntil=0,ready=false,animationFrame=0,dragFrame=0,pendingDrag=null,navTimer=0;
+ let selected=current,gesture=null,navigating=false,suppressClickUntil=0,ready=false,animationFrame=0,dragFrame=0,pendingDrag=null,navTimer=0,tapTarget=null,tapTime=0;
  const status=document.createElement('div');status.className='nx-dock-status';status.setAttribute('role','status');status.hidden=true;dock.before(status);
  function cancelDragFrame(){cancelAnimationFrame(dragFrame);dragFrame=0;pendingDrag=null;}
  function flushDrag(){dragFrame=0;const p=pendingDrag;pendingDrag=null;if(!gesture||!p)return;const target=closest(p.x);if(target){for(const a of links)a.toggleAttribute('data-pressed',a===target);move(target,{stretch:p.stretch,scale:1.02,dragX:p.x,dragY:p.y});}}
@@ -86,10 +110,12 @@
   if(installed()){layout();scheduleWarm();}else{dock.removeAttribute('data-ready');ready=false;gesture=null;}
  }
  function resetNavigation(){clearTimeout(navTimer);navigating=false;status.hidden=true;dock.removeAttribute('data-navigating');for(const a of links)a.removeAttribute('data-pending');}
- function reset(){cancelDragFrame();gesture=null;dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');move(current);}
+ function reset(){cancelDragFrame();tapTarget=null;gesture=null;dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');move(current);}
+ function withinDock(x,y){const r=dock.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;}
+ function cancelGesture(){suppressClickUntil=performance.now()+800;reset();}
  function closest(x){return links.reduce((best,a)=>{const v=Math.abs(x-(dock.getBoundingClientRect().left+dock.clientLeft+a.offsetLeft+a.offsetWidth/2));return !best||v<best.distance?{a,distance:v}:best;},null)?.a;}
  function go(target){
-  if(!installed()||!target||navigating)return;
+  if(!installed()||!target||navigating||document.hidden)return;
   cancelDragFrame();dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');
   if(target===current){move(current);return;}
   move(target);
@@ -99,7 +125,8 @@
   navTimer=setTimeout(()=>{if(navigating){resetNavigation();move(current);}},15000);
  }
  dock.addEventListener('pointerdown',e=>{
-  if(!installed()||navigating||e.button!==0||!e.isPrimary)return;
+  if(!installed()||navigating||document.hidden||e.button!==0||!e.isPrimary)return;
+  suppressClickUntil=0;tapTarget=null;
   const target=e.target.closest('a[data-tool]');if(!target)return;
   warmTarget(target);
   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,start:target,drag:false,lastX:e.clientX,lastTime:performance.now(),velocity:0};
@@ -108,8 +135,8 @@
  dock.addEventListener('pointermove',e=>{
   if(!gesture||e.pointerId!==gesture.id)return;
   const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
-  if(!gesture.drag&&Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){suppressClickUntil=performance.now()+500;reset();return;}
-  if(!gesture.drag&&Math.abs(dx)>8){gesture.drag=true;dock.setAttribute('data-dragging','');try{dock.setPointerCapture(e.pointerId);}catch{}}
+  if((Math.abs(dy)>14&&Math.abs(dy)>Math.abs(dx))||document.hidden){cancelGesture();return;}
+  if(!gesture.drag&&Math.abs(dx)>8&&Math.abs(dx)>Math.abs(dy)*1.25){gesture.drag=true;dock.setAttribute('data-dragging','');try{dock.setPointerCapture(e.pointerId);}catch{}}
   if(gesture.drag){
    const now=performance.now(),dt=Math.max(8,now-gesture.lastTime);
    gesture.velocity=.65*gesture.velocity+.35*Math.abs(e.clientX-gesture.lastX)/dt;
@@ -122,19 +149,26 @@
  dock.addEventListener('pointerup',e=>{
   if(!gesture||e.pointerId!==gesture.id)return;
   const g=gesture;cancelDragFrame();gesture=null;dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');
+  if(document.hidden||!withinDock(e.clientX,e.clientY)||Math.abs(e.clientY-g.y)>Math.max(14,Math.abs(e.clientX-g.x))){cancelGesture();return;}
   if(g.drag){suppressClickUntil=performance.now()+500;const target=closest(e.clientX);go(target);e.preventDefault();}
-  else move(g.start);
+  else if(Math.hypot(e.clientX-g.x,e.clientY-g.y)<=12&&e.target.closest('a[data-tool]')===g.start){tapTarget=g.start;tapTime=performance.now();move(g.start);}
+  else cancelGesture();
  });
- dock.addEventListener('pointercancel',reset);
- dock.addEventListener('lostpointercapture',()=>{if(gesture)reset();});
- dock.addEventListener('pointerleave',()=>{if(gesture&&!gesture.drag)reset();});
+ dock.addEventListener('pointercancel',cancelGesture);
+ dock.addEventListener('lostpointercapture',()=>{if(gesture)cancelGesture();});
+ dock.addEventListener('pointerleave',()=>{if(gesture&&!gesture.drag)cancelGesture();});
+ window.addEventListener('blur',cancelGesture);
+ window.addEventListener('pagehide',cancelGesture);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelGesture();});
  dock.addEventListener('click',e=>{
   const target=e.target.closest('a[data-tool]');if(!target||!installed()||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
-  e.preventDefault();if(performance.now()<suppressClickUntil||navigating)return;go(target);
+  e.preventDefault();if(document.hidden||navigating)return;
+  if(e.detail!==0&&(performance.now()<suppressClickUntil||tapTarget!==target||performance.now()-tapTime>1000))return;
+  tapTarget=null;go(target);
  });
  if(mode.addEventListener)mode.addEventListener('change',update);else if(mode.addListener)mode.addListener(update);
  window.addEventListener('resize',layout,{passive:true});
- window.addEventListener('pageshow',()=>{syncTheme();resetNavigation();reset();update();});
+ window.addEventListener('pageshow',()=>{syncTheme();resetNavigation();cancelGesture();update();});
  if(systemTheme.addEventListener)systemTheme.addEventListener('change',syncTheme);else if(systemTheme.addListener)systemTheme.addListener(syncTheme);
  if(typeof ResizeObserver==='function')new ResizeObserver(layout).observe(dock);
  update();
