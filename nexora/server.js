@@ -3,6 +3,8 @@ const httpGuard=createHttpGuard();
 import {createStudioTicketStore} from './studio-ticket-store.js';
 import {serviceConfig,publicHtml,boundedInt,allowStartupSmoke,createRateLimiter,clientIP} from './runtime-config.js';
 const serviceUrls=serviceConfig();
+import {createStudioGateway,unifiedNavigation} from './studio-gateway.js';
+const studioGateway=createStudioGateway(serviceUrls);
 import {readPublicFile,sendPublicAsset} from './public-performance.js';
 import {backgroundJSON} from './background-jobs.js';
 import {handleAnalytics,injectAnalytics} from './visitor-analytics.js';
@@ -728,6 +730,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   let url;
   try { url = new URL(req.url, base); } catch { return send(res, 400, 'Bad Request'); }
 
+  if(await studioGateway(req,res,url,base))return;
   if(['/api/visitors/ping','/nexora-visitors.js','/internal/visitors/ingest'].includes(url.pathname)&&await handleAnalytics(req,res,url.pathname,{site:'nexora-lobby',collector:true,registered:req=>Boolean(readSession(req)?.sessionId)}))return;
   if(serveBrand(req,res,url.pathname,"NEXORA"))return;
   // Studio artwork is served locally. A bundled SVG is always available, even
@@ -802,7 +805,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
 
   if(req.method === 'GET' && ['/chat','/chat/','/chat.html'].includes(url.pathname)){
     try{
-      const html=Buffer.from(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'chat.html')))));
+      const html=Buffer.from(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'chat.html')))),serviceUrls));
       const scriptHashes=[...html.toString('utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>"'sha256-"+crypto.createHash('sha256').update(m[1]).digest('base64')+"'").join(' ');
       return sendPublicAsset(req,res,'chat.html',html,{
         'Content-Type':'text/html; charset=utf-8',
@@ -816,7 +819,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
 
   if (req.method === 'GET' && ['/game','/game/','/game.html'].includes(url.pathname)) {
     try {
-      const html=Buffer.from(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'game.html')))));
+      const html=Buffer.from(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'game.html')))),serviceUrls));
       return sendPublicAsset(req,res,'game.html',html,{
         'Content-Type':'text/html; charset=utf-8',
         'Content-Security-Policy':"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self'",
@@ -856,7 +859,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   }
 
   if (['/image', '/image/', '/image.html'].includes(url.pathname)) {
-    return redirect(res, imageStudioUrl + '/');
+    return redirect(res, '/studio/image/');
   }
 
   if (url.pathname.startsWith('/api/auth/') && req.method === 'POST') {
@@ -1023,7 +1026,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
 
   if (url.pathname === '/' || url.pathname === '/index.html') {
     try {
-      const html=Buffer.from(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))));
+      const html=Buffer.from(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))),serviceUrls));
       return sendPublicAsset(req,res,'index.html',html,{
         'Content-Type': 'text/html; charset=utf-8',
         'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'",
