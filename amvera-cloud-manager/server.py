@@ -1,14 +1,15 @@
-import os, json, base64, hmac, secrets, time, threading, urllib.request, urllib.error, re
+import os, json, base64, hmac, secrets, time, threading, urllib.request, urllib.error, re, socket, ssl, http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-REGIONS={'msk0':'https://openmcp.msk0.amvera.ru/mcp','waw0':'https://openmcp.waw0.amvera.ru/mcp'}
+REGIONS={'msk0':'https://openmcp.msk0.amvera.ru/mcp','waw0':'https://openmcp.waw0.amvera.ru/mcp','msk1':'https://openmcp.msk1.amvera.ru/mcp'}
 if os.getenv('ENABLE_UNVERIFIED_REGIONS')=='true':
     REGIONS.update(msk1='https://openmcp.msk1.amvera.ru/mcp',mia0='https://openmcp.mia0.amvera.ru/mcp')
 READ=frozenset('listProjects getProject getBuildLogs getRunLogs getEventLogs getCommitHistory listFiles listDomains'.split())
 WRITE=frozenset('uploadFiles rebuildProject restartProject createDomain deleteDomain'.split())
 MAX=4*1024*1024
-TOKEN=os.getenv('AMVERA_TOKEN','')
+TOKEN=os.getenv('AMVERA_TOKEN','').strip()
+if TOKEN.lower().startswith('bearer '): TOKEN=TOKEN[7:].strip()
 MCP_KEY=os.getenv('MCP_ACCESS_TOKEN','')
 ADMIN=os.getenv('ADMIN_PASSWORD','')
 ORIGIN=(os.getenv('PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL') or '').rstrip('/')
@@ -51,12 +52,13 @@ class Upstream:
     def __init__(self,region):
         if region not in REGIONS: raise SafeError('Unknown or disabled region')
         if not TOKEN: raise SafeError('AMVERA_TOKEN is not configured')
+        if any(ch.isspace() for ch in TOKEN): raise SafeError('AMVERA_TOKEN содержит пробелы или переносы строк')
         self.url=REGIONS[region]; self.session=None; self.version=None; self.i=0
     def rpc(self,method,params=None,notification=False):
         self.i+=1; message={'jsonrpc':'2.0','method':method}
         if not notification: message['id']=self.i
         if params is not None: message['params']=params
-        headers={'Authorization':'Bearer '+TOKEN,'Content-Type':'application/json','Accept':'application/json, text/event-stream'}
+        headers={'Authorization':'Bearer '+TOKEN,'Content-Type':'application/json','Accept':'application/json, text/event-stream','User-Agent':'AmveraCloudManager/0.1.2'}
         if self.session: headers['Mcp-Session-Id']=self.session
         if self.version: headers['MCP-Protocol-Version']=self.version
         try:
@@ -83,7 +85,17 @@ class Upstream:
                 return obj['result']
         except urllib.error.HTTPError as e: raise SafeError(f'Amvera HTTP {e.code} ({method})'+(' — проверьте токен Amvera' if e.code in (401,403) else '')) from None
         except SafeError: raise
-        except Exception: raise SafeError('Amvera не отвечает или нарушен протокол MCP: '+method) from None
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
+            cause=e.reason if isinstance(e,urllib.error.URLError) else e
+            if isinstance(cause,socket.gaierror): detail='DNS: имя регионального сервера не разрешается'
+            elif isinstance(cause,ssl.SSLError): detail='TLS: не удалось установить защищённое соединение'
+            elif isinstance(cause,(TimeoutError,socket.timeout)): detail='тайм-аут соединения с Amvera'
+            elif isinstance(cause,ConnectionRefusedError): detail='сервер Amvera отклонил сетевое соединение'
+            elif isinstance(cause,(ConnectionResetError,http.client.RemoteDisconnected)): detail='сервер Amvera разорвал соединение'
+            else: detail='сетевая ошибка '+type(cause).__name__
+            raise SafeError('Amvera: '+detail+' ('+method+')') from None
+        except (json.JSONDecodeError,UnicodeDecodeError): raise SafeError('Amvera вернула ответ не в формате MCP JSON ('+method+')') from None
+        except Exception as e: raise SafeError('Ошибка обработки MCP: '+type(e).__name__+' ('+method+')') from None
     def connect(self):
         r=self.rpc('initialize',{'protocolVersion':'2025-03-26','capabilities':{},'clientInfo':{'name':'Amvera Cloud Manager','version':'0.1.1'}})
         self.version=r.get('protocolVersion','2025-03-26'); self.rpc('notifications/initialized',notification=True)
