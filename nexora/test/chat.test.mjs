@@ -207,7 +207,7 @@ test('minimal centered GPT-style UI avoids mislabeling the default model', async
   assert.match(page,/data-model="gpt"/);
   assert.match(page,/names=\{alice:"Стандартный",gpt:"GPT",auto:"Авто",deepseek:"DeepSeek"\}/);
   assert.doesNotMatch(page,/Алиса|Алисы|Алисой|Yandex AI/);
-  assert.match(homepage,/<h3>Чат GPT<\/h3>/);
+  assert.match(homepage,/<h3>Спросить ИИ<\/h3>/);
   assert.doesNotMatch(homepage,/<h3>Чат GPT \+ Алиса<\/h3>/);
 });
 
@@ -248,8 +248,9 @@ test('chat routes creation requests, but keeps conceptual questions in chat',asy
   const {chatRequestStudio,chatStudioReply,enforceChatReply,CHAT_GAME_URL,CHAT_IMAGE_URL}=await import('../chat-core.js');
   const route=content=>chatRequestStudio([{role:'user',content}]);
   for(const prompt of ['Напиши код на Python','Создай игру','Сделай сайт','Write a script','Исправь код'])assert.equal(route(prompt),'game',prompt);
-  for(const prompt of ['Создай картинку кота','Нарисуй собаку','Generate an image','Сгенерируй логотип'])assert.equal(route(prompt),'image',prompt);
-  for(const prompt of ['Как дела?','Что такое Python?','Объясни как работает код','Что такое фотография?'])assert.equal(route(prompt),null,prompt);
+  for(const prompt of ['Создай картинку кота','Нарисуй собаку','Generate an image','Сгенерируй логотип','Нарисуй карту мира','Пожалуйста, нарисуй космолёт','Could you draw a fox?'])assert.equal(route(prompt),'image',prompt);
+  for(const prompt of ['Как дела?','Что такое Python?','Объясни как работает код','Что такое фотография?','Напиши короткий текст для сайта','Составь описание игры','Write a brief review of the game','Напиши, как работает Python','Сгенерируй промпт для картинки'])assert.equal(route(prompt),null,prompt);
+  assert.equal(route('Объясни, как работает игра, и напиши код'), 'game');
   assert.ok(chatStudioReply('game').includes(CHAT_GAME_URL));
   assert.ok(chatStudioReply('image').includes(CHAT_IMAGE_URL));
   assert.ok(enforceChatReply('Вот код:\n'+String.fromCharCode(96).repeat(3)+'js\nconst x=1;\n'+String.fromCharCode(96).repeat(3)).includes(CHAT_GAME_URL));
@@ -285,4 +286,53 @@ test('background JSON job survives client departure and duplicate start; finishe
   await new Promise(r=>other.listen(0,'127.0.0.1',r));
   try{const r=await fetch('http://127.0.0.1:'+other.address().port,{method:'POST',headers:{'Content-Type':'application/json','X-NEXORA-Job-Poll':id},body:'{}'});assert.equal(r.status,200);assert.equal((await r.json()).answer,'Тест');}finally{await new Promise(r=>other.close(r));}
  }finally{release();await new Promise(r=>server.close(r));if(old===undefined)delete process.env.NEXORA_JOB_DIR;else process.env.NEXORA_JOB_DIR=old;await rm(dir,{recursive:true,force:true});}
+});
+
+test('chat includes a legal byte-budgeted history with the latest question intact',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {runInNewContext}=await import('node:vm');
+ const page=await readFile(new URL('../public/chat.html',import.meta.url),'utf8');
+ const fn=page.slice(page.indexOf('  function chatPayload('),page.indexOf('  async function askModel('));
+ const build=runInNewContext(fn+'\nchatPayload',{TextEncoder});
+ const latest='Последний вопрос 🪐';
+ for(const repeating of ['я','🪐','"','x']){
+  const current={model:'auto',messages:Array.from({length:15},(_,i)=>({role:i%2?'user':'assistant',content:repeating.repeat(2400)})).concat({role:'user',content:latest})};
+  const payload=build(current);
+  assert.equal(payload.messages.at(-1).content,latest);
+  assert.equal(payload.messages[0].role,'user');
+  assert.ok(new TextEncoder().encode(JSON.stringify(payload)).length<=19000);
+  assert.doesNotThrow(()=>validateChatRequest(payload));
+ }
+});
+
+test('stopping and resuming chat polls the same job without a second AI request',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {runInNewContext}=await import('node:vm');
+ const {randomUUID}=await import('node:crypto');
+ const page=await readFile(new URL('../public/chat.html',import.meta.url),'utf8');
+ const source=page.match(/<script>\s*\n\s*\(function\(\)\{\s*const ttl=[\s\S]+?window\.NXBackground=\{read,run,clear\};\s*\}\)\(\);/)?.[0]?.slice(8);
+ assert.ok(source,'missing browser job runner');
+ const map=new Map(),window={},controller=new AbortController(),calls=[];
+ let missing=false;
+ const localStorage={getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+ runInNewContext(source,{window,localStorage,AbortSignal,TextEncoder,DOMException,crypto:{randomUUID},setTimeout:fn=>queueMicrotask(fn),fetch:async(url,request)=>{
+  calls.push(request.headers);
+  if(calls.length===1){controller.abort();throw new DOMException('stopped','AbortError');}
+  return missing?new Response(JSON.stringify({error:'job_missing'}),{status:404}):new Response(JSON.stringify({answer:'Готово'}));
+ }});
+ const {run,read}=window.NXBackground;
+ await assert.rejects(run('chat','/api/nexora-chat',{messages:[]},{signal:controller.signal,context:{sessionId:'s'}}),{name:'AbortError'});
+ const pending=read('chat');
+ assert.equal(pending.id,calls[0]['X-NEXORA-Job']);
+ assert.equal(pending.context.sessionId,'s');
+ const response=await run('chat','/api/nexora-chat',null,{resume:pending});
+ assert.equal((await response.json()).answer,'Готово');
+ assert.equal(calls.length,2);
+ assert.equal(calls[1]['X-NEXORA-Job-Poll'],pending.id);
+ assert.equal(calls[1]['X-NEXORA-Job'],undefined);
+ missing=true;
+ await assert.rejects(run('chat','/api/nexora-chat',null,{resume:pending}),/Нажмите «Повторить»/);
+ assert.equal(calls.length,4);
+ assert.equal(calls.filter(h=>h['X-NEXORA-Job']).length,1);
+ assert.equal(read('chat'),null);
 });

@@ -82,10 +82,13 @@ async function generateText(req,res){
       method:'POST',
       headers:{'Content-Type':'application/json','x-nexora-text-key':key},
       body:JSON.stringify(params),
+      redirect:'error',
       signal:AbortSignal.timeout(params.images.length?210000:119000)
     });
     const answer=await upstream.json().catch(()=>null);
     if(!answer||typeof answer!=='object'||Array.isArray(answer))return respond(res,502,{message:'ИИ вернул некорректный ответ. Попробуйте ещё раз.'});
+    if(upstream.status===403)return respond(res,503,{message:'Внутреннее подключение Text Studio к ИИ недоступно.'});
+    if(upstream.ok&&(answer.ok!==true||typeof answer.text!=='string'||!answer.text.trim()))return respond(res,502,{message:'ИИ не прислал готовый текст. Попробуйте ещё раз.'});
     return respond(res,upstream.status,answer);
   }catch(error){
     console.error('Text Studio gateway failed:',error.message);

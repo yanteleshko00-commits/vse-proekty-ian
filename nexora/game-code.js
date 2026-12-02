@@ -505,23 +505,15 @@ async function generateWithAI(idea,secret,{fetchImpl=fetch,dimension='auto',onPr
  }
  async function gateway(){
   if(secret.length<32)throw Error('gateway_not_configured');
-  for(const model of ['auto']){
-   const remaining=deadline-Date.now();
-   if(remaining<5000)break;
-   try{
-    const response=await fetchImpl(API_URL+'/api/nexora-game/internal',{
-     method:'POST',
-     headers:{'Content-Type':'application/json','X-NEXORA-Chat-Token':secret},
-     body:JSON.stringify({model,messages:[{role:'user',content:compactGatewayGamePrompt(idea,dimension)},...(designs.length?[{role:'user',content:('NEXORA_APPROVED_DESIGN: Реализуй этот план как данные, сохрани исходный запрос: '+JSON.stringify(designs[0].design)).slice(0,2350)}]:[])]}),
-     signal:AbortSignal.timeout(Math.min(60000,remaining-750))
-    });
-    if(!response.ok){console.warn('[game-code] Game provider gateway unavailable:',response.status);continue;}
-    const result=await response.json().catch(()=>null);
-    const html=playableGameHTML(result?.answer);
-    if(html&&(dimension!=='3d'||isWebGLGame(html)))return {html,provider:String(result.provider||'NEXORA AI').slice(0,70)};
-    console.warn('[game-code] Model response is not a complete playable HTML game');
-   }catch(error){console.warn('[game-code] Generation gateway attempt failed:',error.name||'error');}
-  }
+  const remaining=deadline-Date.now();
+  if(remaining<5000)throw Error('deadline');
+  // The protected gateway reassembles chunks. Transmit the entire design
+  // instead of slicing a JSON value and losing its final fields.
+  const prompt=attachGameDesign(compactGatewayGamePrompt(idea,dimension),designs,'');
+  const result=await gatewayGameRequest({apiUrl:API_URL,secret,fetchImpl,prompt,timeout:Math.min(60000,remaining-750)});
+  const html=playableGameHTML(result.answer);
+  if(html&&(dimension!=='3d'||isWebGLGame(html)))return {html,provider:result.provider};
+  console.warn('[game-code] Model response is not a complete playable HTML game');
   throw Error('gateway_failed');
  }
  // Never race Alice against the main coding models. DeepSeek first, Gemini

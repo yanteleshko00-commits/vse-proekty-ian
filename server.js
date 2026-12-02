@@ -26,6 +26,7 @@ import {parseGameDesign} from './nexora/game-design.js';
 import {parseGameVerdict} from './nexora/game-review.js';
 import { validateChatRequest, validInternalToken, chatModelProviders, chatPrompt, safeChatFailure, CHAT_POLICY, chatRequestStudio, chatStudioReply, enforceChatReply } from './nexora/chat-core.js';
 import { contentSlideCount, appendProductSlide, imageFrameRatio, imageSearchQueries, imageCandidateScore, isTrustedWikimediaImageUrl } from './presentation-design.js';
+import { presentationQueryKey } from './presentation-query.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -477,7 +478,7 @@ function scoreAIJsonCandidate(parsed, payload) {
   const issues = isPresentation ? validatePresentationPlan(parsed, requestedSlides) : [];
   const slides = Array.isArray(parsed?.slides) ? parsed.slides : [];
   const titles = slides.map(slide => cleanText(slide?.title, 100).toLocaleLowerCase('ru')).filter(Boolean);
-  const queries = slides.map(slide => cleanText(slide?.imageQuery, 180).toLocaleLowerCase('en')).filter(Boolean);
+  const queries = slides.map(slide => presentationQueryKey(slide?.imageQuery)).filter(Boolean);
   const types = slides.map(slide => String(slide?.type || '')).filter(Boolean);
   const contentValues = slides.flatMap(slide => [
     slide?.subtitle, slide?.body, slide?.quote, slide?.statisticLabel,
@@ -658,8 +659,8 @@ function validatePresentationPlan(raw, requestedCount) {
     if (/^(?:источники|итоги|выводы|заключение)(?:\s|:|$)/i.test(title)) issues.push(`${prefix}: запрещён пустой финальный слайд с источниками или общим заключением`);
     const allowedTypes = ['cover', 'cards', 'comparison', 'stat', 'process', 'quote', 'image', 'table'];
     if (!allowedTypes.includes(String(slide.type || ''))) issues.push(`${prefix}: неподдерживаемый тип макета`);
-    const query = cleanText(slide.imageQuery, 180).toLocaleLowerCase('en').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!query) issues.push(`${prefix}: нет собственного imageQuery`);
+    const query = presentationQueryKey(slide.imageQuery);
+    if (!query) issues.push(`${prefix}: нужен отдельный imageQuery с конкретным объектом или сценой`);
     if (query) imageQueries.set(query, (imageQueries.get(query) || 0) + 1);
     const parts = [
       slide.subtitle, slide.body, slide.quote, slide.statistic, slide.statisticLabel,
@@ -776,10 +777,10 @@ function repairInvalidSlideLayouts(raw) {
     return repaired;
   });
 
-  // Prevent repeated titles and photo searches from causing avoidable quality-check failures.
+  // Recover a title from real content when possible. Never fabricate a photo
+  // query by appending boilerplate; invalid queries should trigger AI repair.
   const seenTitles = new Set();
-  const seenQueries = new Set();
-  for (const [index, slide] of slides.entries()) {
+  for (const slide of slides) {
     if (!slide || typeof slide !== 'object') continue;
     let title = cleanText(slide.title, 90);
     const titleKey = title.toLocaleLowerCase('ru');
@@ -787,25 +788,13 @@ function repairInvalidSlideLayouts(raw) {
       const candidate = normalizeText([
         slide.body, slide.subtitle, ...(Array.isArray(slide.bullets) ? slide.bullets : []),
         ...(Array.isArray(slide.steps) ? slide.steps : [])
-      ].map(nonEmpty).find(Boolean) || ('Дополнительный аспект темы ' + (index + 1)), 82);
-      title = seenTitles.has(candidate.toLocaleLowerCase('ru')) ? candidate.slice(0, 72) + ' ' + (index + 1) : candidate;
-      slide.title = title;
+      ].map(nonEmpty).find(Boolean) || '', 82);
+      if (candidate && !seenTitles.has(candidate.toLocaleLowerCase('ru'))) {
+        title = candidate;
+        slide.title = title;
+      }
     }
     seenTitles.add(title.toLocaleLowerCase('ru'));
-
-    let query = cleanText(slide.imageQuery, 180);
-    const normalizeQuery = value => value.toLocaleLowerCase('en').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-    let queryKey = normalizeQuery(query);
-    if (!query || seenQueries.has(queryKey)) {
-      query = [query, cleanText(slide.title, 70), 'educational editorial photography', 'slide ' + (index + 1)].filter(Boolean).join(' ');
-      slide.imageQuery = normalizeText(query, 180);
-      queryKey = normalizeQuery(slide.imageQuery);
-    }
-    if (seenQueries.has(queryKey)) {
-      slide.imageQuery = normalizeText(slide.imageQuery + ' distinct scene ' + (index + 1), 180);
-      queryKey = normalizeQuery(slide.imageQuery);
-    }
-    seenQueries.add(queryKey);
   }
   raw.slides = slides;
   return raw;

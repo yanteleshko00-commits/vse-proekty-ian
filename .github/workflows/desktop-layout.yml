@@ -1,5 +1,14 @@
 name: Desktop layout browser QA
 on:
+  pull_request:
+    paths:
+      - 'nexora/**'
+      - 'nexora-image-studio/**'
+      - 'nexora-math-studio/**'
+      - 'public/**'
+      - 'server.js'
+      - 'test/lobby-discovery.test.mjs'
+      - '.github/workflows/desktop-layout.yml'
   push:
     branches: [main]
     paths:
@@ -9,6 +18,7 @@ on:
       - 'nexora-text-studio/**'
       - 'public/**'
       - 'test/desktop-layout.test.mjs'
+      - 'test/lobby-discovery.test.mjs'
       - '.github/workflows/desktop-layout.yml'
   workflow_dispatch:
 jobs:
@@ -21,5 +31,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm --prefix nexora-math-studio ci --ignore-scripts --no-audit --no-fund
       - run: npx playwright install --with-deps chromium webkit
-      - run: node --test test/desktop-layout.test.mjs test/pwa-dock.test.mjs
+      - run: node --test test/desktop-layout.test.mjs test/pwa-dock.test.mjs test/lobby-discovery.test.mjs

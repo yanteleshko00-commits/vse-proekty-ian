@@ -70,8 +70,13 @@ export function chatRequestStudio(messages) {
   const code=/(?:\b(?:code|script|program|website|game|html|css|javascript|python|typescript|sql|java|react)\b|(?:^|[^\p{L}])(?:код(?:а|ом|ы)?|скрипт\p{L}*|программ\p{L}*|игр[ауые]|сайт\p{L}*|приложени\p{L}*|бот[ауы]?)(?=$|[^\p{L}]))/iu;
   // Keep conceptual questions in chat; only route requests for actual artifacts.
   const conceptual=/^(?:что такое|что значит|что означает|почему|зачем|как (?:работает|устроен|научиться)|объясни|расскажи|what (?:is|are)|why|how does|explain|describe)/iu;
-  if(conceptual.test(text)&&!/(?:[,;.!?]|\sи)\s*(?:напиши|создай|сгенерируй|нарисуй|write|generate|create|draw)\s/iu.test(text))return null;
-  if(/^(?:нарисуй|draw)\b/iu.test(text)||/^нарисуй(?:\s|$)/u.test(text))return 'image';
+  const explicitSecondTask=/(?:[,;.!?]|\s(?:и|and))\s*(?:напиши|создай|сгенерируй|нарисуй|исправь|write|generate|create|draw|fix)\s/iu;
+  if(conceptual.test(text)&&!explicitSecondTask.test(text))return null;
+  // A text artifact about software/images is still a valid text answer.
+  const textDeliverable=/(?:^|[^\p{L}])(?:напиши|составь|подготовь|придумай|сгенерируй|write|draft|compose|generate)\s+(?:(?:короткий|небольшой|простой|краткий|short|brief|a|an|the)\s+){0,3}(?:текст|описание|заголовок|инструкцию|отзыв|сообщение|промпт|слоган|письмо|статью|text|description|caption|slogan|email|article|prompt|review)(?=$|[^\p{L}])/iu;
+  const explanatoryWriting=/^(?:напиши|покажи|расскажи|объясни|опиши|explain|show|tell)(?:\s+мне)?[,:]?\s+(?:как\s+(?:работа\p{L}*|устро\p{L}*|науч\p{L}*|установ\p{L}*)|почему|зачем|how\s+(?:it\s+)?(?:works|to learn|to install)|why)(?=$|[^\p{L}])/iu;
+  if((textDeliverable.test(text)||explanatoryWriting.test(text))&&!explicitSecondTask.test(text))return null;
+  if(/(?:^|[^\p{L}])(?:нарисуй|draw)(?=\s|$)/iu.test(text))return 'image';
   if(create.test(text)&&image.test(text))return 'image';
   if(create.test(text)&&code.test(text))return 'game';
   if(/^(?:код|скрипт|программа|игра|сайт)\s+(?:для|на|про|с\b)/iu.test(text))return 'game';

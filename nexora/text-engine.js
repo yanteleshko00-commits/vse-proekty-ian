@@ -103,3 +103,15 @@ export function summarizeTextStats(value){
   const text=String(value||'');
   return {characters:text.length,words:(text.trim().match(/[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu)||[]).length,paragraphs:text.trim()?text.trim().split(/\n\s*\n/).length:0};
 }
+
+export function assessTextResult(text, params){
+  const stats=summarizeTextStats(text);
+  const withoutLinks=text.replace(/https?:\/\/\S+/giu,'').replace(/\x60[^\x60]*\x60/g,'');
+  const russian=(withoutLinks.match(/[А-Яа-яЁё]/gu)||[]).length;
+  const latin=(withoutLinks.match(/\p{Script=Latin}/gu)||[]).length;
+  const letters=russian+latin;
+  const wrongLanguage=letters>=48 && (params.language==='en'?russian/letters>0.85:latin/letters>0.93);
+  const target=params.action==='proofread'?null:params.targetWords;
+  const tolerance=target?Math.max(5,Math.round(target*0.1)):null;
+  return {stats,wrongLanguage,wordCountWithinTarget:target?Math.abs(stats.words-target)<=tolerance:null};
+}

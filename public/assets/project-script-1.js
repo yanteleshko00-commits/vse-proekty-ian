@@ -423,4 +423,11 @@ document.addEventListener("DOMContentLoaded",()=>{
   el.disabled=false;el.readOnly=false;el.style.color="#17231d";el.style.webkitTextFillColor="#17231d";
  });
  restoreProjectState();
+ if(location.hash!=="#example=slides")return;
+ const topic=document.getElementById("topic");
+ if(!topic||topic.value.trim())return;
+ topic.value="Солнечная система: планеты, их отличия и интересные факты";
+ document.getElementById("slides").value="8";
+ topic.dispatchEvent(new Event("input",{bubbles:true}));
+ document.getElementById("generator")?.scrollIntoView({block:"start"});
 });

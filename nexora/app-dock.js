@@ -124,6 +124,8 @@
   try{location.assign(target.href);}catch{resetNavigation();}
   navTimer=setTimeout(()=>{if(navigating){resetNavigation();move(current);}},15000);
  }
+ // Native anchor dragging cancels our pointer sequence on desktop.
+ dock.addEventListener('dragstart',e=>{if(installed())e.preventDefault();});
  dock.addEventListener('pointerdown',e=>{
   if(!installed()||navigating||document.hidden||e.button!==0||!e.isPrimary)return;
   suppressClickUntil=0;tapTarget=null;

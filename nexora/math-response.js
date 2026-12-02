@@ -1,4 +1,5 @@
 import { inferMathKind } from './math-curriculum.js';
+import { checkIntegerQuadratic } from './math-answer-check.js';
 // Normalize inconsistent chat-model output without executing model-provided content.
 const sections = /^(?:#{1,5}\s*)?(?:\*{1,2}|__)?\s*(ТИП|НАЗВАНИЕ|ДАНО|НАЙТИ|УСЛОВИЕ|РЕШЕНИЕ|ОТВЕТ|ПРОВЕРКА|ЧЕРТ[ЕЁ]Ж|ПРИМЕЧАНИЕ|УТОЧНЕНИЕ)\s*(?:\*{1,2}|__)?\s*(?:[:：–—-]\s*(.*))?$/i;
 const trimLine = v => String(v || '').replace(/^\s*(?:[-•]\s*)/, '').replace(/^\s*\*\*(.*?)\*\*\s*$/, '$1').trim();
@@ -87,13 +88,23 @@ function geometryLabels(problem, kind) {
 export function parseMathResponse(raw, hint = 'other', problem = '') {
   if (!text(raw).trim()) throw new Error('empty_ai_response');
   let obj = null;
-  const clean = text(raw).trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, '');
+  const clean = text(raw).trim().replace(/<think>[\s\S]*?<\/think>/gi,'').trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/, '');
   try { obj = JSON.parse(clean); } catch {}
   if (!obj && clean.startsWith('{')) {
     const lastBrace = clean.lastIndexOf('}');
     if (lastBrace > 0) try { obj = JSON.parse(clean.slice(0, lastBrace + 1)); } catch {}
   }
-  if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj;
+  const verify = solution => {
+    if(solution.needs_clarification===true){
+      if(!text(solution.clarification).trim())throw new Error('incomplete_ai_solution');
+      return solution;
+    }
+    const check=checkIntegerQuadratic(problem,String(solution.answer??''));
+    if(check?.valid===false)throw Object.assign(new Error('incomplete_ai_solution'),{code:'incorrect_integer_quadratic'});
+    if(check?.valid)return {...solution,verification:'Проверка подстановкой: '+check.verification};
+    return solution;
+  };
+  if (obj && typeof obj === 'object' && !Array.isArray(obj)) return verify(obj);
   const parts = readTextSections(clean);
   const kindLine = (parts['ТИП'] || []).join(' ').toLowerCase();
   const kind = kindLine.includes('geometry') || kindLine.includes('геометр') ? 'geometry'
@@ -107,7 +118,7 @@ export function parseMathResponse(raw, hint = 'other', problem = '') {
   if (!answer && !clarification) throw new Error('unstructured_ai_response');
   if (answer && !steps.length) throw new Error('incomplete_ai_solution');
   const diagramKind = kind === 'geometry' ? guessGeometryKind(problem, parts['ЧЕРТЕЖ']) : 'none';
-  return {
+  return verify({
     kind, title: max((parts['НАЗВАНИЕ'] || []).join(' '), 120) || (kind === 'geometry' ? 'Геометрическая задача' : kind === 'probability_statistics' ? 'Вероятность и статистика' : 'Решение задачи'),
     given: listItems(parts['ДАНО'] || parts['УСЛОВИЕ'] || (kind !== 'algebra' ? [problem] : []), 9),
     find: listItems(parts['НАЙТИ'], 7),
@@ -117,5 +128,5 @@ export function parseMathResponse(raw, hint = 'other', problem = '') {
     needs_clarification: !!clarification && !answer,
     clarification,
     diagram: {kind: diagramKind, labels: geometryLabels(problem, diagramKind), note: 'Схематический чертёж, не в масштабе'}
-  };
+  });
 }

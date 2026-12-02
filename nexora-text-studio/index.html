@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f8f9fd">
 <meta name="description" content="NEXORA Text Studio — создание и редактирование сочинений, статей, писем и постов с помощью ИИ.">
-<title>NEXORA Text Studio — создавайте тексты</title><script src="/nexora-app-dock.js?v=11"></script>
+<title>NEXORA Text Studio — создавайте тексты</title><script src="/nexora-app-dock.js?v=12"></script>
 <style>
 :root{color-scheme:light;--bg:#f8f9fd;--ink:#211b38;--sub:#6f6984;--muted:#9993a9;--primary:#7759e7;--primary2:#9b81ec;--line:#e8e4f1;--card:#fff;--soft:#f4f1ff;--shadow:0 22px 60px rgba(64,42,117,.055)}
 *{box-sizing:border-box}html{scroll-behavior:smooth;overflow-x:clip}body{margin:0;min-height:100vh;overflow-x:clip;background:radial-gradient(ellipse at 12% 8%,rgba(231,223,255,.65),transparent 32%),radial-gradient(ellipse at 91% 45%,rgba(250,228,245,.44),transparent 39%),var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
@@ -1223,6 +1223,7 @@ async function generate(resume=null){
     if(!response.ok||!result.ok||typeof result.text!=="string")throw Error(result.message||"Не удалось создать текст.");
     lastTargetWords=resume?.context?.targetWords??targetWords;
     render(result.text,result.provider);
+    if(result.wordCountWithinTarget===false)$("output-status").textContent="Готово · объём отличается от заданного";
   }catch(error){
     if(error.name==="AbortError"&&!timedOut){$("output-status").textContent="Отменено";toast("Генерация отменена")}
     else showError(timedOut?"Ожидание ответа ИИ заняло слишком много времени. Попробуйте текст короче.":error.message||"Ошибка сети.");

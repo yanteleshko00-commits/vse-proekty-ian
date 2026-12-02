@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import {recordDeepSeek,verifyDeepSeek,badAnswer} from './deepseek-quality.js';
 import {deepSeekProvider,museProvider} from './deepseek.js';
-import {normalizeTextRequest,buildTextPrompt,buildTextUserMessage,readTextResponse,summarizeTextStats} from './text-engine.js';
+import {normalizeTextRequest,buildTextPrompt,buildTextUserMessage,readTextResponse,assessTextResult} from './text-engine.js';
 
 const key=(process.env.TEXT_BRIDGE_TOKEN||'').trim();
 let active=0;
@@ -129,8 +129,10 @@ export async function textBridge(req,res){
     }
     let lastFailure='unknown';
     const deadline=Date.now()+95000;
+    let bestLength=null;
     const userMessage=buildTextUserMessage(params);
     for(const [index,p] of available.entries()){
+      if(bestLength && index>bestLength.index+1)break;
       const remaining=deadline-Date.now();
       if(remaining<3000)break;
       try{
@@ -161,13 +163,26 @@ export async function textBridge(req,res){
         const text=readTextResponse(answer);
         const finish=answer.choices?.[0]?.finish_reason;
         if(badAnswer(text,finish))throw Error('invalid_or_truncated_text');
+        const {stats,wrongLanguage,wordCountWithinTarget}=assessTextResult(text,params);
+        if(wrongLanguage)throw Error('wrong_output_language');
         if(p.name==='DeepSeek')await verifyDeepSeek('text',userMessage,text,{finish});
-        return respond(res,200,{ok:true,text,provider:p.name,stats:summarizeTextStats(text)});
+        const candidate={ok:true,text,provider:p.name,stats,wordCountWithinTarget};
+        const difference=Math.abs(stats.words-params.targetWords);
+        if(wordCountWithinTarget===false && difference>Math.max(10,Math.round(params.targetWords*0.25))){
+          if(bestLength){
+            if(difference<bestLength.difference)bestLength={candidate,difference,index};
+            break;
+          }
+          bestLength={candidate,difference,index};
+          continue;
+        }
+        return respond(res,200,candidate);
       }catch(error){
         lastFailure=error.message;
         console.warn('Text provider failed:',p.name,error.message);
       }
     }
+    if(bestLength)return respond(res,200,bestLength.candidate);
     console.error('Text Studio all providers failed:',lastFailure);
     return respond(res,502,{error:'providers_unavailable',message:'ИИ пока не смог написать текст. Попробуйте ещё раз или выберите меньший объём.'});
   }finally{

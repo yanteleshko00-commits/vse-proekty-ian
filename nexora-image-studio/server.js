@@ -7,6 +7,7 @@ import {backgroundJSON} from './background-jobs.js';
 import {handleAnalytics,injectAnalytics} from './visitor-analytics.js';
 import {serveBrand} from './brand.js';
 import http from 'node:http';
+import {imageResultMetadata} from './image-result.js';
 import {requestGeminiImage, requestGeminiImageRelay, firstImageProvider, DEFAULT_IMAGE_MODEL} from './gemini-image.js';
 import crypto from 'node:crypto';
 import { internalAliceTokenValid, imageStudioAliceReady, forwardAliceText } from './alice-text.js';
@@ -535,10 +536,19 @@ async function generateNexoraImage(req, res) {
   }
 
   try {
-    const winner = await firstImageProvider(providers);
+    const winner = await firstImageProvider(providers.map(provider => ({
+      ...provider,
+      async run(signal) {
+        const result = await provider.run(signal);
+        const metadata = imageResultMetadata(result?.image, ratio);
+        if (!metadata) throw providerFailure(provider.name, 502, 'invalid_image', 'Провайдер вернул повреждённое изображение.');
+        return {...result, metadata};
+      }
+    })));
     console.info('NEXORA image generated:',winner.provider,winner.model);
     return send(res, 200, JSON.stringify({
       image: winner.image,
+      metadata: winner.metadata,
       provider: winner.provider,
       model: winner.model,
       providerOrder: providers.map(provider => provider.name)
