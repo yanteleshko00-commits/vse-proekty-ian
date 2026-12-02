@@ -1,16 +1,7 @@
-name: Keep NEXORA Lobby responsive
+name: NEXORA Lobby manual health check
 
-# Render Free web services sleep after 15 minutes of inactivity.
-# IMPORTANT: Render shares 750 free instance hours among ALL services in the
-# workspace. Warming every service around the clock would exhaust that quota.
-# This job warms ONLY the main NEXORA Lobby during 11:00–22:59 UTC, leaving
-# substantial monthly free hours for Image, Math, Text and Projects services.
-# Scheduled GitHub Actions may be delayed or skipped at times; no 100% guarantee.
-
+# Manual diagnostics only. No recurring requests to keep Render awake.
 on:
-  schedule:
-    # Every 10 minutes at non-peak cron minutes, 11:00–22:59 UTC (12 hours/day).
-    - cron: '7,17,27,37,47,57 11-22 * * *'
   workflow_dispatch:
 
 permissions:
