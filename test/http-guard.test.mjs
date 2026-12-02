@@ -18,3 +18,16 @@ test('bounded rate identities, retry after window, health exempt',()=>{
  now=60001;assert.ok(g.admit(req(),res()));
  assert.ok(g.admit({...req('GET'),url:'/health'},res()));
 });
+
+test('client poll header cannot bypass write concurrency',()=>{
+ const g=createHttpGuard({maxActive:3,maxWrites:1});
+ const first=res();assert.ok(g.admit(req(),first));
+ const second=res();assert.equal(g.admit(req('POST',{'x-nexora-job-poll':'1'}),second),false);assert.equal(second.statusCode,503);first.end();
+});
+test('expired individual rate window resets between global sweeps',()=>{
+ let now=0;const g=createHttpGuard({clock:()=>now});
+ let r=res();assert.ok(g.admit(req('GET',{},'1.1.1.1'),r));r.end();
+ now=1000;for(let i=0;i<60;i++){r=res();assert.ok(g.admit(req(),r));r.end();}
+ now=60000;r=res();assert.ok(g.admit(req('GET',{},'1.1.1.1'),r));r.end();
+ now=61001;r=res();assert.ok(g.admit(req(),r));r.end();
+});
