@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f8f9fd">
 <meta name="description" content="NEXORA Text Studio — создание и редактирование сочинений, статей, писем и постов с помощью ИИ.">
-<title>NEXORA Text Studio — создавайте тексты</title>
+<title>NEXORA Text Studio — создавайте тексты</title><script src="/nexora-app-dock.js?v=10"></script>
 <style>
 :root{color-scheme:light;--bg:#f8f9fd;--ink:#211b38;--sub:#6f6984;--muted:#9993a9;--primary:#7759e7;--primary2:#9b81ec;--line:#e8e4f1;--card:#fff;--soft:#f4f1ff;--shadow:0 22px 60px rgba(64,42,117,.055)}
 *{box-sizing:border-box}html{scroll-behavior:smooth;overflow-x:clip}body{margin:0;min-height:100vh;overflow-x:clip;background:radial-gradient(ellipse at 12% 8%,rgba(231,223,255,.65),transparent 32%),radial-gradient(ellipse at 91% 45%,rgba(250,228,245,.44),transparent 39%),var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
@@ -631,7 +631,24 @@ html[data-nx-installed] .nx-pwa-dock>a{z-index:2}
  html[data-nx-installed] .nx-pwa-dock::before{background:#25252a}
  html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{background:#42424d}
 }
-</style><script src="/nexora-app-dock.js?v=9" defer></script><style id="nx-plate-spacing-v1">
+
+/* Liquid Glass v10: one mobile backdrop, stable geometry and navigation feedback. */
+.nx-dock-status{display:none}
+html[data-nx-installed] .nx-dock-status:not([hidden]){display:block;position:fixed;z-index:71;left:50%;bottom:calc(var(--nx-dock-space) + 2px);transform:translateX(-50%);max-width:calc(100% - 32px);width:max-content;padding:8px 14px;border:1px solid var(--nx-line,#ddd);border-radius:999px;background:var(--nx-surface,#fff);color:var(--nx-ink,#202124);font:600 12px/1.3 system-ui;box-shadow:0 3px 12px #0001;pointer-events:none}
+html[data-nx-installed] .nx-pwa-dock>a,html[data-nx-installed] .nx-pwa-dock[data-ready]>a[data-preview]{font-weight:550;transition:color 120ms ease,transform 160ms ease}
+html[data-nx-installed] .nx-pwa-dock>a svg{transition:transform 160ms ease}
+html[data-nx-installed] .nx-pwa-dock::after{transition:transform 240ms cubic-bezier(.22,.75,.25,1),opacity 120ms;width:var(--nx-pill-w);height:var(--nx-pill-h)}
+html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{transition:none}
+@media(pointer:coarse){
+ html[data-nx-installed] .nx-pwa-dock{background:var(--nx-material);-webkit-backdrop-filter:blur(8px) saturate(145%);backdrop-filter:blur(8px) saturate(145%)}
+ html[data-nx-installed] .nx-pwa-dock::before{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:inset 0 1px 1px var(--nx-rim);border-radius:inherit}
+ html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{background:linear-gradient(150deg,#ffffff32,transparent 58%),var(--nx-lens-fill);box-shadow:inset 0 1px 2px var(--nx-rim),0 1px 4px #0001;-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media(prefers-reduced-transparency:reduce){html[data-nx-installed] .nx-pwa-dock{background:#f4f4f7;backdrop-filter:none;-webkit-backdrop-filter:none}}
+@media(prefers-reduced-transparency:reduce) and (prefers-color-scheme:dark){html[data-nx-installed] .nx-pwa-dock{background:#25252a}}
+@media(max-width:740px){.nx-argosha-greeting,.argosha-greeting{display:none!important}}
+@media(prefers-reduced-motion:reduce){html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock>a,html[data-nx-installed] .nx-pwa-dock>a svg{transition:none!important}}
+</style><style id="nx-plate-spacing-v1">
 /* Preserve readable insets on rounded surfaces in browser and installed modes. */
 body.nx-redesign .hero{box-sizing:border-box;min-width:0;padding:clamp(24px,3.8vw,48px)}
 body.nx-redesign .hero>div{min-width:0;max-width:100%;box-sizing:border-box}
@@ -1239,7 +1256,7 @@ body:has(#nxq-project:not([hidden])) .nx-argosha-host,body:has(#nxq-project:not(
  }
  close.addEventListener("click",dismiss);
  host.addEventListener("toggle",()=>{if(host.open)dismiss()});
- if(!seen&&!host.open)greeting.hidden=false;
+ if(!seen&&!host.open&&matchMedia('(hover: hover) and (pointer: fine) and (min-width: 741px)').matches)greeting.hidden=false;
  // Avoid covering the page once users have seen the introduction.
  if(!seen)setTimeout(dismiss,11500);
 })();

@@ -1,10 +1,18 @@
 (()=>{'use strict';
  const root=document.documentElement,mode=window.matchMedia('(display-mode: standalone)'),reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
+ const systemTheme=window.matchMedia('(prefers-color-scheme: dark)');
+ const installed=()=>window.top===window&&(mode.matches||navigator.standalone===true);
+ function syncTheme(){if(installed()){root.dataset.theme=systemTheme.matches?'dark':'light';root.style.colorScheme=root.dataset.theme;const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=systemTheme.matches?'#151425':'#f8f7fc';}}
+ syncTheme();
+ function boot(){
  const dock=document.querySelector('.nx-pwa-dock');
  if(!dock)return;
  const links=[...dock.querySelectorAll('a[data-tool]')],current=links.find(a=>a.hasAttribute('aria-current'))||links[3];
- let selected=current,gesture=null,navigating=false,suppressClickUntil=0,ready=false,animationFrame=0;
- const installed=()=>window.top===window&&(mode.matches||navigator.standalone===true);
+ let selected=current,gesture=null,navigating=false,suppressClickUntil=0,ready=false,animationFrame=0,dragFrame=0,pendingDrag=null,navTimer=0;
+ const status=document.createElement('div');status.className='nx-dock-status';status.setAttribute('role','status');status.hidden=true;dock.before(status);
+ function cancelDragFrame(){cancelAnimationFrame(dragFrame);dragFrame=0;pendingDrag=null;}
+ function flushDrag(){dragFrame=0;const p=pendingDrag;pendingDrag=null;if(!gesture||!p)return;const target=closest(p.x);if(target){for(const a of links)a.toggleAttribute('data-pressed',a===target);move(target,{stretch:p.stretch,scale:1.02,dragX:p.x,dragY:p.y});}}
+ function queueDrag(p){pendingDrag=p;if(!dragFrame)dragFrame=requestAnimationFrame(flushDrag);}
  const set=(name,value)=>dock.style.setProperty('--nx-pill-'+name,value);
  function move(target,{stretch=1,scale=1,dragX=null,dragY=null}={}){
   if(!target||!installed())return;
@@ -29,7 +37,7 @@
  const mayWarm=()=>installed()&&document.visibilityState!=='hidden'&&navigator.onLine!==false&&!navigator.connection?.saveData&&!/^(slow-2g|2g)$/.test(navigator.connection?.effectiveType||'');
  function warmTarget(target){
   if(!target||!mayWarm())return;
-  const url=new URL(target.href,location.href);if(!/^https?:$/.test(url.protocol))return;
+  const url=new URL(target.href,location.href);if(!/^https?:$/.test(url.protocol)||navigating)return;
   if(url.origin===location.origin){
    if(target===current||warmLinks.has(url.href))return;
    warmLinks.add(url.href);const hint=document.createElement('link');
@@ -43,8 +51,8 @@
   drainWarm();
  }
  function drainWarm(){
-  if(!mayWarm())return;
-  while(warmActive<2&&warmQueue.length){
+  if(!mayWarm()||navigating)return;
+  while(warmActive<1&&warmQueue.length){
    const job=warmQueue.shift();warmActive++;
    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),45000);
    fetch(job.url.href,{method:'GET',mode:'no-cors',credentials:'omit',cache:'no-store',signal:controller.signal})
@@ -74,20 +82,21 @@
   animationFrame=requestAnimationFrame(()=>{move(selected);if(!ready){ready=true;dock.setAttribute('data-ready','');}});
  }
  function update(){
-  root.toggleAttribute('data-nx-installed',installed());
+  syncTheme();root.toggleAttribute('data-nx-installed',installed());
   if(installed()){layout();scheduleWarm();}else{dock.removeAttribute('data-ready');ready=false;gesture=null;}
  }
- function resetNavigation(){navigating=false;dock.removeAttribute('data-navigating');for(const a of links)a.removeAttribute('data-pending');}
- function reset(){gesture=null;dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');move(current);}
- function closest(x){return links.reduce((best,a)=>{const b=a.getBoundingClientRect(),v=Math.abs(x-b.left-b.width/2);return !best||v<best.distance?{a,distance:v}:best;},null)?.a;}
+ function resetNavigation(){clearTimeout(navTimer);navigating=false;status.hidden=true;dock.removeAttribute('data-navigating');for(const a of links)a.removeAttribute('data-pending');}
+ function reset(){cancelDragFrame();gesture=null;dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');move(current);}
+ function closest(x){return links.reduce((best,a)=>{const v=Math.abs(x-(dock.getBoundingClientRect().left+dock.clientLeft+a.offsetLeft+a.offsetWidth/2));return !best||v<best.distance?{a,distance:v}:best;},null)?.a;}
  function go(target){
   if(!installed()||!target||navigating)return;
-  dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');move(current);
-  if(target===current)return;
-  navigating=true;dock.setAttribute('data-navigating','');target.setAttribute('data-pending','');
-  // Keep the actual page selected until the new document commits. No artificial navigation delay.
+  cancelDragFrame();dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');
+  if(target===current){move(current);return;}
+  move(target);
+  navigating=true;dock.setAttribute('data-navigating','');target.setAttribute('data-pending','');status.textContent='Открываем: '+(target.getAttribute('aria-label')||target.textContent.trim())+'…';status.hidden=false;
+  // Keep aria-current on the actual page; the glass preview and label show the pending destination.
   try{location.assign(target.href);}catch{resetNavigation();}
-  setTimeout(()=>{if(navigating&&document.visibilityState==='visible')resetNavigation();},15000);
+  navTimer=setTimeout(()=>{if(navigating){resetNavigation();move(current);}},15000);
  }
  dock.addEventListener('pointerdown',e=>{
   if(!installed()||navigating||e.button!==0||!e.isPrimary)return;
@@ -106,14 +115,13 @@
    gesture.velocity=.65*gesture.velocity+.35*Math.abs(e.clientX-gesture.lastX)/dt;
    gesture.lastX=e.clientX;gesture.lastTime=now;
    const stretch=1+Math.min(.15,.025+gesture.velocity*.055);
-   const target=closest(e.clientX);
-   if(target){for(const a of links)a.toggleAttribute('data-pressed',a===target);move(target,{stretch,scale:1.03,dragX:e.clientX,dragY:e.clientY});}
+   queueDrag({x:e.clientX,y:e.clientY,stretch});
    e.preventDefault();
   }
  });
  dock.addEventListener('pointerup',e=>{
   if(!gesture||e.pointerId!==gesture.id)return;
-  const g=gesture;gesture=null;dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');
+  const g=gesture;cancelDragFrame();gesture=null;dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');
   if(g.drag){suppressClickUntil=performance.now()+500;const target=closest(e.clientX);go(target);e.preventDefault();}
   else move(g.start);
  });
@@ -126,7 +134,10 @@
  });
  if(mode.addEventListener)mode.addEventListener('change',update);else if(mode.addListener)mode.addListener(update);
  window.addEventListener('resize',layout,{passive:true});
- window.addEventListener('pageshow',()=>{resetNavigation();reset();update();});
+ window.addEventListener('pageshow',()=>{syncTheme();resetNavigation();reset();update();});
+ if(systemTheme.addEventListener)systemTheme.addEventListener('change',syncTheme);else if(systemTheme.addListener)systemTheme.addListener(syncTheme);
  if(typeof ResizeObserver==='function')new ResizeObserver(layout).observe(dock);
  update();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();

@@ -26,7 +26,7 @@ test('dock only in standalone, seven links, center lobby, viewport fit', {timeou
    await picker.getByRole('button',{name:'Буклет',exact:true}).click();
    assert.equal(await page.locator('#productType').inputValue(),'Буклет');
    assert.equal(await picker.getByRole('button',{name:'Буклет',exact:true}).getAttribute('aria-pressed'),'true');
-   await page.locator('#productType').selectOption({label:'Памятка'});
+   await page.locator('#productType').evaluate(el=>{el.value='Памятка';el.dispatchEvent(new Event('change',{bubbles:true}));});
    assert.equal(await picker.getByRole('button',{name:'Памятка',exact:true}).getAttribute('aria-pressed'),'true');
   }
  }
@@ -38,9 +38,9 @@ test('dock only in standalone, seven links, center lobby, viewport fit', {timeou
 });
 test('dock scripts identical for standalone deployments',async()=>{const reference=await readFile('nexora/app-dock.js','utf8');for(const dir of ['nexora-image-studio','nexora-math-studio','nexora-text-studio'])assert.equal(await readFile(dir+'/app-dock.js','utf8'),reference);});
 
-test('v9 startup warming and light glass remain scoped to installed dock',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/const mayWarm=\(\)=>installed\(\)/);assert.match(js,/warmActive<2/);assert.match(js,/credentials:'omit'/);assert.match(js,/method:'GET'/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/Liquid Glass v9/);assert.match(html,/nexora-app-dock\.js\?v=9/);}});
+test('v10 startup warming and light glass remain scoped to installed dock',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/const mayWarm=\(\)=>installed\(\)/);assert.match(js,/warmActive<1/);assert.match(js,/credentials:'omit'/);assert.match(js,/method:'GET'/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/Liquid Glass v10/);assert.match(html,/nexora-app-dock\.js\?v=10/);}});
 
-test('drag lens follows the pointer continuously',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/dragX:e\.clientX/);assert.match(js,/--nx-light-x/);assert.match(js,/location\.assign\(target\.href\)/);assert.doesNotMatch(js,/setTimeout\(finish,100\)/);});
+test('drag lens follows the pointer continuously',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/dragX:p\.x/);assert.match(js,/--nx-light-x/);assert.match(js,/location\.assign\(target\.href\)/);assert.doesNotMatch(js,/setTimeout\(finish,100\)/);});
 
 
 test('static PNG displacement and CSS fallbacks, without runtime graphics',async()=>{
@@ -57,3 +57,5 @@ test('static PNG displacement and CSS fallbacks, without runtime graphics',async
   assert.match(html,/prefers-color-scheme:dark/);assert.doesNotMatch(html,/nx-dock-webgl/);
  }
 });
+
+test('navigation feedback and touch updates are bounded',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/requestAnimationFrame\(flushDrag\)/);assert.match(js,/cancelDragFrame\(\)/);assert.match(js,/status\.textContent/);assert.match(js,/syncTheme\(\)/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/nx-dock-status/);assert.match(html,/pointer:coarse/);}});

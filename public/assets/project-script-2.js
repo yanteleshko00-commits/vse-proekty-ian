@@ -11,7 +11,7 @@
   function setTheme(theme){
     const dark=theme==="dark";
     root.setAttribute("data-theme",dark?"dark":"light");
-    try{localStorage.setItem("vseProektyTheme",dark?"dark":"light")}catch(e){}
+    if(!isInstalledApp)try{localStorage.setItem("vseProektyTheme",dark?"dark":"light")}catch(e){}
     const icon=document.getElementById("themeIcon");
     const btn=document.getElementById("themeToggle");
     if(icon)icon.textContent=dark?"☀️":"🌙";
@@ -19,8 +19,8 @@
     const meta=document.querySelector('meta[name="theme-color"]');
     if(meta)meta.setAttribute("content",dark?"#10141b":"#f5f6f7");
   }
-  let saved="light";
-  try{saved=localStorage.getItem("vseProektyTheme")||"light"}catch(e){}
+  let saved=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";
+  if(!isInstalledApp)try{saved=localStorage.getItem("vseProektyTheme")||saved}catch(e){}
   setTheme(saved);
   document.addEventListener("DOMContentLoaded",function(){
     const btn=document.getElementById("themeToggle");

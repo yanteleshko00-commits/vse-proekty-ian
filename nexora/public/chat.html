@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#11192e">
 <meta name="description" content="NEXORA Chat — удобный чат с ИИ, историей диалогов и поддержкой GPT.">
-<title>NEXORA Chat — чат с ИИ</title>
+<title>NEXORA Chat — чат с ИИ</title><script src="/nexora-app-dock.js?v=10"></script>
 
 <style>
 :root{color-scheme:light;--bg:#f7f9fd;--paper:#fff;--paper2:#f1f5fc;--text:#19243a;--muted:#77839b;--line:#e7edf7;--blue:#4169ed;--blue-soft:#eaf0ff;--shadow:0 16px 60px rgba(27,55,109,.07);--side:#11192e;--side-muted:#8391b1}
@@ -603,7 +603,24 @@ html[data-nx-installed] .nx-pwa-dock>a{z-index:2}
  html[data-nx-installed] .nx-pwa-dock::before{background:#25252a}
  html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{background:#42424d}
 }
-</style><script src="/nexora-app-dock.js?v=9" defer></script><style id="nx-chat-smooth-sidebar">
+
+/* Liquid Glass v10: one mobile backdrop, stable geometry and navigation feedback. */
+.nx-dock-status{display:none}
+html[data-nx-installed] .nx-dock-status:not([hidden]){display:block;position:fixed;z-index:71;left:50%;bottom:calc(var(--nx-dock-space) + 2px);transform:translateX(-50%);max-width:calc(100% - 32px);width:max-content;padding:8px 14px;border:1px solid var(--nx-line,#ddd);border-radius:999px;background:var(--nx-surface,#fff);color:var(--nx-ink,#202124);font:600 12px/1.3 system-ui;box-shadow:0 3px 12px #0001;pointer-events:none}
+html[data-nx-installed] .nx-pwa-dock>a,html[data-nx-installed] .nx-pwa-dock[data-ready]>a[data-preview]{font-weight:550;transition:color 120ms ease,transform 160ms ease}
+html[data-nx-installed] .nx-pwa-dock>a svg{transition:transform 160ms ease}
+html[data-nx-installed] .nx-pwa-dock::after{transition:transform 240ms cubic-bezier(.22,.75,.25,1),opacity 120ms;width:var(--nx-pill-w);height:var(--nx-pill-h)}
+html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{transition:none}
+@media(pointer:coarse){
+ html[data-nx-installed] .nx-pwa-dock{background:var(--nx-material);-webkit-backdrop-filter:blur(8px) saturate(145%);backdrop-filter:blur(8px) saturate(145%)}
+ html[data-nx-installed] .nx-pwa-dock::before{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:inset 0 1px 1px var(--nx-rim);border-radius:inherit}
+ html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock[data-dragging]::after{background:linear-gradient(150deg,#ffffff32,transparent 58%),var(--nx-lens-fill);box-shadow:inset 0 1px 2px var(--nx-rim),0 1px 4px #0001;-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media(prefers-reduced-transparency:reduce){html[data-nx-installed] .nx-pwa-dock{background:#f4f4f7;backdrop-filter:none;-webkit-backdrop-filter:none}}
+@media(prefers-reduced-transparency:reduce) and (prefers-color-scheme:dark){html[data-nx-installed] .nx-pwa-dock{background:#25252a}}
+@media(max-width:740px){.nx-argosha-greeting,.argosha-greeting{display:none!important}}
+@media(prefers-reduced-motion:reduce){html[data-nx-installed] .nx-pwa-dock::after,html[data-nx-installed] .nx-pwa-dock>a,html[data-nx-installed] .nx-pwa-dock>a svg{transition:none!important}}
+</style><style id="nx-chat-smooth-sidebar">
 @media(max-width:740px){
  .sidebar{transition:transform 280ms cubic-bezier(.22,.75,.25,1),visibility 0s linear 280ms!important}
  .sidebar.open{transition:transform 280ms cubic-bezier(.22,.75,.25,1),visibility 0s!important}
@@ -763,7 +780,7 @@ html[data-nx-installed] .nx-pwa-dock>a{z-index:2}
         defaultModel=names[parsed.defaultModel]?parsed.defaultModel:"alice";
       }
     }catch{}
-    try{document.documentElement.dataset.theme=localStorage.getItem(THEME)==="dark"?"dark":"light";}catch{}
+    try{document.documentElement.dataset.theme=(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches)?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):(localStorage.getItem(THEME)||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));}catch{}
   }
   function save(){
     try{
