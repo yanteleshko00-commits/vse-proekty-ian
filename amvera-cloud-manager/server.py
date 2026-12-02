@@ -13,7 +13,7 @@ MCP_KEY=os.getenv('MCP_ACCESS_TOKEN','')
 ADMIN=os.getenv('ADMIN_PASSWORD','')
 ORIGIN=(os.getenv('PUBLIC_ORIGIN') or os.getenv('RENDER_EXTERNAL_URL') or '').rstrip('/')
 WRITES=os.getenv('ENABLE_WRITES')=='true'
-CSRF=secrets.token_urlsafe(32)
+CSRF=hmac.digest(ADMIN.encode(),b'amvera-dashboard-csrf-v2','sha256').hex() if ADMIN else secrets.token_urlsafe(32)
 PENDING={}
 LOCK=threading.Lock()
 class SafeError(Exception): pass
@@ -144,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
         self.connection.settimeout(35)
     def send(self,status,data,ctype='application/json',headers=None):
         raw=json.dumps(clean(data),ensure_ascii=False).encode() if ctype=='application/json' else data.encode()
-        self.send_response(status); self.send_header('Content-Type',ctype); self.send_header('Content-Length',str(len(raw))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('X-Frame-Options','DENY'); self.send_header('Referrer-Policy','no-referrer'); self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+        self.send_response(status); self.send_header('Content-Type',ctype); self.send_header('Content-Length',str(len(raw))); self.send_header('Cache-Control','no-store'); self.send_header('X-Content-Type-Options','nosniff'); self.send_header('X-Frame-Options','DENY'); self.send_header('Referrer-Policy','same-origin'); self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         for k,v in (headers or {}).items(): self.send_header(k,v)
         self.end_headers(); self.wfile.write(raw)
     def auth(self,mcp=False):
@@ -166,9 +166,19 @@ class Handler(BaseHTTPRequestHandler):
         mcp=self.path.partition('?')[0]=='/mcp'
         if not self.auth(mcp): return
         origin=self.headers.get('Origin')
-        if origin and origin!=ORIGIN: self.send(403,{'error':'Origin forbidden'}); return
-        if not mcp and (not ORIGIN or origin!=ORIGIN or not hmac.compare_digest(self.headers.get('X-CSRF-Token',''),CSRF)):
-            self.send(403,{'error':'CSRF check failed'}); return
+        if mcp:
+            if origin and origin!=ORIGIN: self.send(403,{'error':'Origin forbidden'}); return
+        else:
+            fetch_site=self.headers.get('Sec-Fetch-Site','')
+            # Safari may omit Origin or send null when the previous page used no-referrer.
+            # Only accept that case with the browser's same-origin signal and a valid CSRF token.
+            same_origin=bool(ORIGIN) and (origin==ORIGIN or (origin in (None,'null') and fetch_site=='same-origin'))
+            if fetch_site in ('cross-site','same-site') or not same_origin:
+                self.send(403,{'error':'Origin forbidden','code':'ORIGIN_FORBIDDEN'}); return
+            if not hmac.compare_digest(self.headers.get('X-CSRF-Token',''),CSRF):
+                self.send(403,{'error':'CSRF check failed','code':'CSRF_REFRESH_REQUIRED'}); return
+            if self.headers.get('Content-Type','').split(';',1)[0].strip().lower()!='application/json':
+                self.send(415,{'error':'JSON content type required'}); return
         try:
             n=int(self.headers.get('Content-Length','0'))
             if not 0<n<=MAX: raise SafeError('Invalid request size')
