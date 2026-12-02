@@ -99,18 +99,19 @@ async function solveMath(req,res){
         'Content-Type': 'application/json', 'x-nexora-math-key': bridgeToken
       },
       body: JSON.stringify({ problem: combinedProblem, kind, grade, level, textbook, images: attachments.images }),
-      signal: AbortSignal.timeout(attachments.images.length ? 165000 : 102000)
+      signal: AbortSignal.timeout(attachments.images.length ? 225000 : 140000), redirect:'error'
     });
     const json = await upstream.json().catch(() => null);
     if(!json||typeof json!=='object'||Array.isArray(json))return respond(res,502,{message:'ИИ вернул некорректный ответ. Попробуйте ещё раз.'});
+    if(upstream.status===403){console.error('Math bridge authorization rejected');return respond(res,503,{error:'bridge_unavailable',message:'Внутреннее подключение Math Studio к ИИ недоступно.'});}
     return respond(res, upstream.status, json);
   } catch (error) {
     console.error('Math Studio gateway failed:', error.message);
-    return respond(res, 502, { message: 'Не удалось связаться с ИИ. Попробуйте ещё раз.' });
+    return respond(res, 502, { error: 'math_gateway_unavailable', message: error.name==='TimeoutError'?'Нейросети не успели ответить. Повторите решение.':'Не удалось связаться с ИИ. Повторите решение.' });
   }
   } finally { active--; }
 }
-server.requestTimeout = 190000;
+server.requestTimeout = 240000;
 server.headersTimeout=15000;
 server.keepAliveTimeout=5000;
 server.maxHeadersCount=80;
