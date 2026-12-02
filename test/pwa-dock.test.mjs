@@ -26,6 +26,8 @@ test('dock only in standalone, seven links, center lobby, viewport fit', {timeou
 });
 test('dock scripts identical for standalone deployments',async()=>{const reference=await readFile('nexora/app-dock.js','utf8');for(const dir of ['nexora-image-studio','nexora-math-studio','nexora-text-studio'])assert.equal(await readFile(dir+'/app-dock.js','utf8'),reference);});
 
-test('v4 startup warming and light glass remain scoped to installed dock',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/const mayWarm=\(\)=>installed\(\)/);assert.match(js,/warmActive<2/);assert.match(js,/credentials:'omit'/);assert.match(js,/method:'GET'/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/Liquid Glass v4/);assert.match(html,/nexora-app-dock\.js\?v=4/);}});
+test('v5 startup warming and light glass remain scoped to installed dock',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/const mayWarm=\(\)=>installed\(\)/);assert.match(js,/warmActive<2/);assert.match(js,/credentials:'omit'/);assert.match(js,/method:'GET'/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/Liquid Glass v5/);assert.match(html,/nexora-app-dock\.js\?v=5/);}});
 
 test('drag lens follows the pointer continuously',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/dragX:e\.clientX/);assert.match(js,/--nx-light-x/);assert.match(js,/setTimeout\(finish,100\)/);});
+
+test('v5 optical layers have theme and accessibility fallbacks',async()=>{const js=await readFile('nexora/app-dock.js','utf8');assert.match(js,/feDisplacementMap/);assert.match(js,/--nx-light-y/);assert.match(js,/--nx-lens-y/);for(const [,path] of pages){const html=await readFile(path,'utf8');assert.match(html,/nx-dock-refraction/);assert.match(html,/prefers-color-scheme:dark/);assert.match(html,/prefers-reduced-transparency:reduce/);}});

@@ -6,7 +6,7 @@
  let selected=current,gesture=null,navigating=false,suppressClickUntil=0,ready=false,animationFrame=0;
  const installed=()=>window.top===window&&(mode.matches||navigator.standalone===true);
  const set=(name,value)=>dock.style.setProperty('--nx-pill-'+name,value);
- function move(target,{stretch=1,scale=1,dragX=null}={}){
+ function move(target,{stretch=1,scale=1,dragX=null,dragY=null}={}){
   if(!target||!installed())return;
   selected=target;
   for(const a of links)a.toggleAttribute('data-preview',a===target);
@@ -14,6 +14,11 @@
   const center=dragX===null?target.offsetLeft+target.offsetWidth/2:dragX-bounds.left-dock.clientLeft;
   const x=dragX===null?target.offsetLeft:Math.max(links[0].offsetLeft,Math.min(links[links.length-1].offsetLeft+links[links.length-1].offsetWidth-target.offsetWidth,center-target.offsetWidth/2));
   dock.style.setProperty('--nx-light-x',Math.max(0,Math.min(100,center/Math.max(1,dock.clientWidth)*100))+'%');
+  const pct=(v)=>Math.max(0,Math.min(100,v))+'%';
+  const localY=dragY===null?20:(dragY-bounds.top-target.offsetTop-dock.clientTop)/Math.max(1,target.offsetHeight)*100;
+  dock.style.setProperty('--nx-light-y',pct(dragY===null?18:(dragY-bounds.top)/Math.max(1,bounds.height)*100));
+  dock.style.setProperty('--nx-lens-x',pct((center-x)/Math.max(1,target.offsetWidth)*100));
+  dock.style.setProperty('--nx-lens-y',pct(localY));
   set('x',x+'px');set('y',target.offsetTop+'px');set('w',target.offsetWidth+'px');set('h',target.offsetHeight+'px');set('stretch',String(stretch));set('scale',String(scale));
  }
 
@@ -67,9 +72,24 @@
   if(!installed())return;
   animationFrame=requestAnimationFrame(()=>{move(selected);if(!ready){ready=true;dock.setAttribute('data-ready','');}});
  }
+ // SVG backdrop displacement is progressive enhancement: WebKit and Firefox use layered CSS glass.
+ function setupRefraction(){
+  if(!installed()||reduce.matches||!window.CSS?.supports('backdrop-filter','url("#nx-dock-refraction")')||!/Chrom(e|ium)\//.test(navigator.userAgent)||/Mobile|Android|iPhone|iPad/.test(navigator.userAgent))return;
+  if(window.matchMedia('(prefers-reduced-transparency: reduce)').matches)return;
+  if(!document.getElementById('nx-dock-refraction')){
+   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+   svg.setAttribute('width','0');svg.setAttribute('height','0');svg.setAttribute('aria-hidden','true');svg.style.position='absolute';svg.style.pointerEvents='none';
+   const defs=document.createElementNS(ns,'defs'),filter=document.createElementNS(ns,'filter');
+   filter.setAttribute('id','nx-dock-refraction');filter.setAttribute('color-interpolation-filters','sRGB');
+   const noise=document.createElementNS(ns,'feTurbulence');noise.setAttribute('type','fractalNoise');noise.setAttribute('baseFrequency','.009 .024');noise.setAttribute('numOctaves','1');noise.setAttribute('seed','8');noise.setAttribute('result','glassMap');
+   const bend=document.createElementNS(ns,'feDisplacementMap');bend.setAttribute('in','SourceGraphic');bend.setAttribute('in2','glassMap');bend.setAttribute('scale','9');bend.setAttribute('xChannelSelector','R');bend.setAttribute('yChannelSelector','G');
+   filter.append(noise,bend);defs.append(filter);svg.append(defs);document.body.append(svg);
+  }
+  dock.setAttribute('data-nx-refraction','');
+ }
  function update(){
   root.toggleAttribute('data-nx-installed',installed());
-  if(installed()){layout();scheduleWarm();}else{dock.removeAttribute('data-ready');ready=false;gesture=null;}
+  if(installed()){setupRefraction();layout();scheduleWarm();}else{dock.removeAttribute('data-ready');dock.removeAttribute('data-nx-refraction');ready=false;gesture=null;}
  }
  function reset(){gesture=null;dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');move(current);}
  function closest(x){return links.reduce((best,a)=>{const b=a.getBoundingClientRect(),v=Math.abs(x-b.left-b.width/2);return !best||v<best.distance?{a,distance:v}:best;},null)?.a;}
@@ -86,14 +106,14 @@
   const target=e.target.closest('a[data-tool]');if(!target)return;
   warmTarget(target);
   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,start:target,drag:false};
-  target.setAttribute('data-pressed','');move(target,{stretch:1.055,scale:1.04});
+  target.setAttribute('data-pressed','');move(target,{stretch:1.055,scale:1.04,dragY:e.clientY});
  });
  dock.addEventListener('pointermove',e=>{
   if(!gesture||e.pointerId!==gesture.id)return;
   const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
   if(!gesture.drag&&Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){reset();return;}
   if(!gesture.drag&&Math.abs(dx)>8){gesture.drag=true;dock.setAttribute('data-dragging','');try{dock.setPointerCapture(e.pointerId);}catch{}}
-  if(gesture.drag){for(const a of links)a.removeAttribute('data-pressed');const target=closest(e.clientX);if(target){target.setAttribute('data-pressed','');move(target,{stretch:1.075,scale:1.04,dragX:e.clientX});}e.preventDefault();}
+  if(gesture.drag){for(const a of links)a.removeAttribute('data-pressed');const target=closest(e.clientX);if(target){target.setAttribute('data-pressed','');move(target,{stretch:1.075,scale:1.04,dragX:e.clientX,dragY:e.clientY});}e.preventDefault();}
  });
  dock.addEventListener('pointerup',e=>{
   if(!gesture||e.pointerId!==gesture.id)return;
