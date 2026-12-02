@@ -1,5 +1,6 @@
 import {recordDeepSeek,badAnswer} from './deepseek-quality.js';
 import crypto from 'node:crypto';
+import {serviceConfig} from './runtime-config.js';
 import {requestGameDesign,gameDesignPrompt,parseGameDesign,attachGameDesign,designForProvider} from './game-design.js';
 import {GAME_VISUAL_QA} from './game-visual-qa.js';
 import { reviewAndRepairGame, gatewayGameRequest, gameProviderTier, prioritizeGameProviders, requestGameVerdict } from './game-review.js';
@@ -28,7 +29,7 @@ const availableGameProviders=(providers,fetchImpl)=>providers.filter(p=>fetchImp
 function coolGameProvider(p,error,fetchImpl){if(fetchImpl!==fetch)return;const s=error.httpStatus;if(s===401||s===403)providerCooldown.set(providerId(p),Date.now()+300000);else if(gameProviderRetryable(s)||error.name==='TimeoutError'||s===404)providerCooldown.set(providerId(p),Date.now()+60000);}
 export function gameProviderRetryable(status){return [408,429,500,502,503,504].includes(status);}
 
-const API_URL=(process.env.PROJECT_GENERATOR_URL||'https://vse-proekty-ian.onrender.com').replace(/\/+$/,'');
+const API_URL=serviceConfig().project;
 function send(res,status,data){
  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
  res.end(JSON.stringify(data));
@@ -434,12 +435,13 @@ async function generateWithAI(idea,secret,{fetchImpl=fetch,dimension='auto',onPr
  if(!designers.length&&direct.length)designers.push(direct[0]);
  const designs=[];
  onProgress?.({provider:designers.map(p=>p.name).join(' + ')||'NEXORA AI',phase:'designing',source:'',attempt:'design'});
- const planned=await Promise.allSettled(designers.map(p=>requestGameDesign(p,{idea,dimension,fetchImpl,onUsage:(data,status)=>{if(p.kind==='deepseek')recordDeepSeek('games',data,status);}})));
+ const planned=await Promise.allSettled(designers.map(async p=>{try{return await requestGameDesign(p,{idea,dimension,fetchImpl,onUsage:(data,status)=>{if(p.kind==='deepseek')recordDeepSeek('games',data,status);}});}catch(error){console.warn('[game-design] Provider unavailable:',p.name,error.httpStatus||error.name);coolGameProvider(p,error,fetchImpl);throw error;}})));
  for(const value of planned)if(value.status==='fulfilled')designs.push(value.value);
  if(!designs.length&&secret.length>=32){try{const r=await gatewayGameRequest({apiUrl:API_URL,secret,fetchImpl,prompt:gameDesignPrompt(idea,dimension),timeout:35000});const design=parseGameDesign(r.answer);if(design)designs.push({provider:r.provider,design});}catch{}}
  onProgress?.({provider:designs.map(p=>p.provider).join(' + ')||'NEXORA AI',phase:designs.length?'designed':'design_fallback',source:designs.map(p=>p.provider+'\n'+JSON.stringify(p.design,null,2)).join('\n\n'),attempt:'design-result'});
  const withDesign=result=>({...result,designs,design:designForProvider(designs,result.provider)?.design||null});
- const failures=new Set();let attemptNumber=0,visibleAttempt=0;
+ const failures=new Set();for(const result of planned)if(result.status==='rejected'){const status=result.reason?.httpStatus;if(status===401||status===403)failures.add('auth');else if(gameProviderRetryable(status)||result.reason?.name==='TimeoutError')failures.add('temporary');}
+ let attemptNumber=0,visibleAttempt=0;
  const publish=(provider,phase,source='',attempt=0)=>{
   if(!onProgress)return;
   if(phase==='failed'){if(visibleAttempt===attempt){visibleAttempt=0;onProgress({provider,phase:'requesting',source:'',attempt});}return;}
@@ -449,18 +451,18 @@ async function generateWithAI(idea,secret,{fetchImpl=fetch,dimension='auto',onPr
  };
  async function attempt(provider,first=false){
   const id=providerId(provider),live=fetchImpl===fetch,prompt=attachGameDesign(basePrompt,designs,provider.name);
-  if(live&&(providerCooldown.get(id)||0)>Date.now()){failures.add('auth');throw Error('provider_cooldown');}
+  if(live&&(providerCooldown.get(id)||0)>Date.now())throw Error('provider_cooldown');
   for(let n=0;n<2;n++){
    const remaining=deadline-Date.now()-(secret.length>=32?40000:0);
    if(remaining<5000)throw Error('deadline');
    const attempt=++attemptNumber;
    publish(provider.name,'requesting','',attempt);
    try{
-    const timeout=Math.min(first||dimension==='3d'?150000:100000,remaining-750);
+    const timeout=Math.min(provider.url.includes('openrouter.ai')?45000:first||dimension==='3d'?150000:100000,remaining-750);
     try{return await requestDirectGameProvider(provider,prompt,timeout,fetchImpl,dimension,onProgress?(source=>publish(provider.name,'writing',source,attempt)):null);}
     catch(error){
      // If a provider rejects streaming, preserve the existing JSON path.
-     if(!onProgress||![400,404,405,415,422,501].includes(error.httpStatus))throw error;
+     if(!onProgress||![400,405,415,422,501].includes(error.httpStatus))throw error;
      const left=deadline-Date.now()-(secret.length>=32?40000:0);if(left<5000)throw error;
      return await requestDirectGameProvider(provider,prompt,Math.min(timeout,left-750),fetchImpl,dimension,null);
     }
@@ -509,7 +511,7 @@ async function generateWithAI(idea,secret,{fetchImpl=fetch,dimension='auto',onPr
  // next, then optional coding backups. Reserve time for the protected gateway.
  const directDeadline=deadline-(secret.length>=32?40000:0);
  // At most two independent primary code generations, one per provider. Backups remain sequential.
- const primary=['deepseek','gemini'].map(kind=>direct.find(p=>p.kind===kind)).filter(Boolean);
+ const primary=['deepseek','gemini'].map(kind=>availableGameProviders(direct,fetchImpl).find(p=>p.kind===kind)).filter(Boolean);
  const tried=new Set();
  if(primary.length===2){
   primary.forEach(p=>tried.add(p));
@@ -519,18 +521,18 @@ async function generateWithAI(idea,secret,{fetchImpl=fetch,dimension='auto',onPr
   if(candidates.length)return withDesign({...candidates[0],alternatives:candidates.slice(1),parallel:true});
  }
  for(let i=0;i<direct.length;i++){
-  if(tried.has(direct[i]))continue;
+  if(tried.has(direct[i])||!availableGameProviders([direct[i]],fetchImpl).length)continue;
   if(Date.now()+5000>=directDeadline)break;
   try{return withDesign(await attempt(direct[i],i===0));}catch{}
  }
  if(secret.length>=32){try{return withDesign(await gateway());}catch{}}
 
  const err=new Error(
-  direct.length||secret.length>=32
+  gameTextProviders().length||secret.length>=32
    ?('Не удалось получить рабочий код игры от ИИ. '+(failures.has('temporary')?'Часть нейросетей временно недоступна. ':'')+(failures.has('auth')?'Есть ошибка авторизации API. ':'')+'Описание сохранено — можно повторить генерацию.')
    :'Ни один ИИ-провайдер не настроен на сервере Game Studio.'
  );
- err.status=503;throw err;
+ err.status=503;err.providerFailures=[...failures];throw err;
 }
 
 async function parseBody(req){
@@ -567,7 +569,7 @@ export async function makeCodeGame(req,res,{fetchImpl=fetch,input:providedInput}
   return send(res,503,{ok:false,error:'server_busy',message:'Сейчас создаётся много игр. Попробуйте немного позже.'});
  used.push(now);recent.set(ip,used);
  if(recent.size>2000)for(const [key,times] of recent)if(times.every(t=>now-t>3600000))recent.delete(key);
- if(asyncMode&&gameJobs.size>=MAX_GAME_JOBS)return send(res,503,{ok:false,error:'job_capacity',message:'Хранилище заданий заполнено. Попробуйте позже.'});
+ if(asyncMode&&gameJobs.size>=MAX_GAME_JOBS){for(const [id,job] of gameJobs){if(job.result)gameJobs.delete(id);if(gameJobs.size<MAX_GAME_JOBS)break;}if(gameJobs.size>=MAX_GAME_JOBS)return send(res,503,{ok:false,error:'job_capacity',message:'Хранилище заданий заполнено. Попробуйте позже.'});}
  activeGameGenerations++;
  const generate=async(onProgress=null)=>{
   try{
@@ -600,7 +602,7 @@ export async function makeCodeGame(req,res,{fetchImpl=fetch,input:providedInput}
   }catch(error){
    const status=error.status===503?503:502;
    console.warn('[game-code] No AI game delivered:',error.name||'error');
-   return {status,data:{ok:false,error:'generation_unavailable',message:error.status===503?error.message:'ИИ не удалось завершить создание игры. Попробуйте ещё раз.'}};
+   return {status,data:{ok:false,error:'generation_unavailable',message:error.status===503?error.message:'ИИ не удалось завершить создание игры. Попробуйте ещё раз.',providerFailures:error.providerFailures||[]}};
   }finally{activeGameGenerations--;}
  };
  if(asyncMode){
@@ -656,7 +658,7 @@ export async function repairGameRuntime(req,res,{fetchImpl=fetch}={}){
    try{const result=await requestDirectGameProvider(p,prompt,28000,fetchImpl,dimension);return send(res,200,{ok:true,html:result.html,provider:result.provider});}
    catch(error){console.warn('[game-runtime] repair failed',p.name,error.httpStatus||error.name);}
   }
-  if(secret.length>=32&&prompt.length<=13000){try{const result=await gatewayGameRequest({apiUrl:API_URL,secret,fetchImpl,prompt,timeout:28000});const html=playableGameHTML(result.answer);if(html&&(dimension!=='3d'||isWebGLGame(html)))return send(res,200,{ok:true,html,provider:result.provider});}catch{}}
+  if(secret.length>=32&&prompt.length<=65000){try{const result=await gatewayGameRequest({apiUrl:API_URL,secret,fetchImpl,prompt,timeout:28000});const html=playableGameHTML(result.answer);if(html&&(dimension!=='3d'||isWebGLGame(html)))return send(res,200,{ok:true,html,provider:result.provider});}catch{}}
   return send(res,503,{ok:false,message:'ИИ не смог исправить ошибку запуска. Исходный код сохранён для редактирования.'});
  }finally{activeRuntimeRepairs--;}
 }

@@ -203,7 +203,7 @@
     method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({jobId:pending.id}),signal:AbortSignal.timeout(15000)
    });
-   let response,data,needsStart=!saved,missing=0;
+   let response,data,needsStart=!saved,missing=0,unreachable=0;
    // If the tab is suspended, wall-clock time is not a generation timeout.
    // The server is authoritative; transient offline errors retain the same ID.
    while(true){
@@ -215,19 +215,22 @@
     }catch{
      setStatus("Связь с сервером прервана. Продолжу проверку после восстановления соединения…");
      needsStart=false;
+     if(++unreachable>=8)throw Error('Не удаётся связаться с сервером. Задание сохранено: нажмите «Создать игру», чтобы восстановить его.');
      await new Promise(resolve=>setTimeout(resolve,4000));continue;
     }
     if(response.status===202&&data.pending){
-     needsStart=false;missing=0;
+     needsStart=false;missing=0;unreachable=0;
      if(data.jobId&&data.jobId!==pending.id){pending.id=data.jobId;savePending(pending);}
      showLive(data.progress);setStatus("ИИ продолжает генерацию. Сайт можно закрыть.");
     }else if(response.status===404&&data.error==="job_missing"){
      // Missing after a server restart or a start that never reached the server.
      // Retry with the original id; the live server deduplicates repeated starts.
      needsStart=++missing>=2;
+     if(missing>=6){terminal=true;throw Error("Сервер потерял задание после перезапуска. Описание сохранено, создайте игру заново.");}
      setStatus("Восстанавливаю задание на сервере…");
     }else if((response.status===429&&data.error==="rate_limited")||([502,503,504].includes(response.status)&&data.error!=="generation_unavailable")){
      if(data.error==="job_capacity"){terminal=true;throw Error(data.message);}
+     if(++unreachable>=8)throw Error(data.message||"Сервер временно занят. Задание сохранено, попробуйте восстановить его.");
      setStatus("Сервер временно занят. Задание сохранено…");
      needsStart=starting;
      await new Promise(resolve=>setTimeout(resolve,7500));
