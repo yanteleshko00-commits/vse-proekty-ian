@@ -450,6 +450,9 @@ async function mathBridgeSolve(req, res) {
   const providers = [];
   const deepseek=deepSeekProvider(process.env,process.env.MATH_DEEPSEEK_MODEL);
   if(deepseek)providers.push(deepseek);
+  const geminiKey=[process.env.GEMINI_API_KEY,process.env.GAME_GEMINI_API_KEY,process.env.GOOGLE_API_KEY,process.env.GOOGLE_GEMINI_API_KEY,process.env.GOOGLE_GENERATIVE_AI_API_KEY].map(v=>v?.trim()).find(Boolean);
+  const geminiModel=process.env.MATH_GEMINI_MODEL?.trim()||'gemini-flash-latest';
+  if(geminiKey)providers.push({name:'Gemini',url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:geminiKey,model:geminiModel});
   if (process.env.OPENROUTER_API_KEY?.trim()) providers.push({
     name: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions',
     key: process.env.OPENROUTER_API_KEY.trim(), model: process.env.MATH_OPENROUTER_MODEL || process.env.ARGOSHA_OPENROUTER_MODEL || 'openrouter/free'
@@ -467,11 +470,14 @@ async function mathBridgeSolve(req, res) {
     name: 'Groq', url: 'https://api.groq.com/openai/v1/chat/completions',
     key: process.env.GROQ_API_KEY.trim(), model: process.env.MATH_GROQ_MODEL || process.env.ARGOSHA_GROQ_MODEL || 'openai/gpt-oss-20b'
   });
+  if(process.env.OPENAI_API_KEY?.trim())providers.push({name:'OpenAI',url:'https://api.openai.com/v1/chat/completions',key:process.env.OPENAI_API_KEY.trim(),model:process.env.MATH_OPENAI_MODEL?.trim()||'gpt-4.1-mini'});
   if (!providers.length) return mathJson(res, 503, { error: 'not_configured', message: 'Нейросети ещё не настроены в NEXORA Lobby.' });
 
 
   if (images.length) {
     const visionProviders = [];
+    if(geminiKey)visionProviders.push({name:'Gemini Vision',url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:geminiKey,model:process.env.MATH_GEMINI_VISION_MODEL?.trim()||geminiModel});
+    if(process.env.OPENAI_API_KEY?.trim())visionProviders.push({name:'OpenAI Vision',url:'https://api.openai.com/v1/chat/completions',key:process.env.OPENAI_API_KEY.trim(),model:process.env.MATH_OPENAI_VISION_MODEL?.trim()||'gpt-4.1-mini'});
     if (process.env.OPENROUTER_API_KEY?.trim()) visionProviders.push({
       name:'OpenRouter Vision', url:'https://openrouter.ai/api/v1/chat/completions',
       key:process.env.OPENROUTER_API_KEY.trim(),
@@ -485,7 +491,9 @@ async function mathBridgeSolve(req, res) {
     if (!visionProviders.length) return mathJson(res, 503, {error:'vision_not_configured',message:'Для распознавания фотографий не подключена модель зрения.'});
     const imageParts = images.map(img => ({type:'image_url',image_url:{url:img.data}}));
     let extracted = '';
+    const visionDeadline=Date.now()+85000;
     for (const provider of visionProviders) {
+      if(visionDeadline-Date.now()<3000)break;
       try {
         const response = await fetch(provider.url,{
           method:'POST',
@@ -497,7 +505,7 @@ async function mathBridgeSolve(req, res) {
               ...imageParts
             ]}]
           }),
-          signal:AbortSignal.timeout(55000)
+          signal:AbortSignal.timeout(Math.min(30000,Math.max(1,visionDeadline-Date.now())))
         });
         const body = await response.json().catch(()=>({}));
         if (!response.ok) throw new Error('HTTP '+response.status);
@@ -521,23 +529,25 @@ async function mathBridgeSolve(req, res) {
   }) + '\nШкольная программа: ' + studyContext.split('\n').slice(0, 3).join(' ').slice(0, 480);
   let partialSolution = null;
   let lastFailure = 'Провайдеры ИИ не ответили.';
+  const solveDeadline=Date.now()+110000;
   for (const provider of providers) {
     const maxAttempts = provider.name === 'OpenRouter' ? 2 : 1;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if(solveDeadline-Date.now()<3000)break;
     try {
       const response = await fetch(provider.url, {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + provider.key, 'Content-Type': 'application/json', 'HTTP-Referer': appUrl(req), 'X-Title': 'NEXORA Math Studio' },
         body: JSON.stringify({
-          model: provider.model, temperature: 0.12, max_tokens: 3200,
-          ...(provider.name==='DeepSeek'?{thinking:{type:'disabled'}}:{}),
+          model: provider.model, temperature: 0.12, max_tokens: attempt ? 10000 : 6500,
+          ...(provider.name==='DeepSeek'?{thinking:{type:'disabled'},response_format:{type:'json_object'}}:{}),
           ...(provider.name.startsWith('OpenRouter') ? {reasoning:{effort:'minimal'}} : {}),
           messages: [
             { role: 'system', content: instructions },
             { role: 'user', content: JSON.stringify({ problem, requested_kind: solvedKind, grade, level: studyLevel, textbook_reference: textbook }) }
           ]
         }),
-        signal: AbortSignal.timeout(provider.name === 'OpenRouter' ? 32000 : 30000)
+        signal: AbortSignal.timeout(Math.min(attempt ? 32000 : 24000,Math.max(1,solveDeadline-Date.now())))
       });
       const payload = await response.json().catch(() => ({}));
       if(provider.name==='DeepSeek')recordDeepSeek('math',payload,response.status);
@@ -566,7 +576,7 @@ async function mathBridgeSolve(req, res) {
     } catch (error) {
       lastFailure = error.message;
       console.error('Math Studio provider failed:', provider.name, 'attempt', attempt + 1, error.message);
-      const mayRetry = ['empty_provider_response','missing_expanded_formula','unstructured_ai_response','incomplete_ai_solution'].includes(error.message);
+      const mayRetry = ['empty_provider_response','missing_expanded_formula','unstructured_ai_response','incomplete_ai_solution','invalid_or_truncated_math','incomplete_solution'].includes(error.message);
       if (!mayRetry || attempt + 1 >= maxAttempts) break;
     }
     }
@@ -576,7 +586,7 @@ async function mathBridgeSolve(req, res) {
     return mathJson(res, 200, {ok:true,solution:partialSolution.solution,provider:partialSolution.provider});
   }
   console.error('Math Studio all providers failed:', lastFailure);
-  const message = lastFailure.includes('HTTP 429') ? 'Сервис ИИ временно достиг лимита запросов. Попробуйте позднее.'
+  const message = lastFailure.includes('HTTP 429') ? 'Резервная модель ИИ достигла лимита запросов. Повторите решение позднее.'
     : 'Модель пока не смогла подготовить читаемое решение. Попробуйте повторить запрос или уточнить условие.';
   return mathJson(res, 502, { error: 'providers_unavailable', message });
 }
