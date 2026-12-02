@@ -776,36 +776,37 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
 <script>
 
 (function(){
- const ttl=24*60*60*1000,prefix='nexora-bg-v1:';
+ const ttl=24*60*60*1000,prefix='nexora-bg-v1:',memory=new Map();
  const delay=ms=>new Promise(r=>setTimeout(r,ms));
  const key=scope=>prefix+scope;
- function read(scope){try{const p=JSON.parse(localStorage.getItem(key(scope))||'null');if(p&&typeof p.id==='string'&&Date.now()-p.createdAt<ttl)return p;}catch{}return null;}
- function save(scope,p){try{localStorage.setItem(key(scope),JSON.stringify(p));return true;}catch{return false;}}
- function clear(scope,id){try{if(read(scope)?.id===id)localStorage.removeItem(key(scope));}catch{}void dbOp('delete',id).catch(()=>{});}
- function dbOp(op,id,value){return new Promise((resolve,reject)=>{
-  if(!globalThis.indexedDB)return reject(Error('storage unavailable'));
-  const req=indexedDB.open('nexora-background-v1',1);req.onupgradeneeded=()=>req.result.createObjectStore('payloads');
-  req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result;try{const tx=db.transaction('payloads',op==='get'?'readonly':'readwrite'),store=tx.objectStore('payloads'),r=op==='get'?store.get(id):op==='delete'?store.delete(id):store.put(value,id);let result;r.onsuccess=()=>{result=r.result;};tx.oncomplete=()=>{db.close();resolve(result);};tx.onabort=tx.onerror=()=>{db.close();reject(tx.error);};}catch(e){db.close();reject(e);}};
- });}
+ const fresh=p=>p&&typeof p.id==='string'&&Date.now()-p.createdAt<ttl;
+ function read(scope){
+  try{const p=JSON.parse(localStorage.getItem(key(scope))||'null');if(fresh(p))return p;}catch{}
+  const p=memory.get(scope);return fresh(p)?p:null;
+ }
+ function save(scope,p){memory.set(scope,p);try{localStorage.setItem(key(scope),JSON.stringify(p));}catch{}}
+ function clear(scope,id){
+  if(memory.get(scope)?.id===id)memory.delete(scope);
+  try{if(JSON.parse(localStorage.getItem(key(scope))||'null')?.id===id)localStorage.removeItem(key(scope));}catch{}
+ }
  function uuid(){return crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),(v,i)=>((i===6?(v&15)|64:i===8?(v&63)|128:v).toString(16).padStart(2,'0'))).join('').replace(/^(........)(....)(....)(....)/,'$1-$2-$3-$4-');}
- async function run(scope,url,payload,{resume=null,signal,context={},onStatus=()=>{}}={}){
-  let p=resume||{id:uuid(),createdAt:Date.now(),context},body=payload;
-  if(!resume){const old=read(scope);if(old)clear(scope,old.id);save(scope,p);try{await dbOp('put',p.id,{body,at:p.createdAt});}catch{}}
-  else if(!body){try{body=(await dbOp('get',p.id))?.body;}catch{}}
+ async function run(scope,url,payload,{resume=null,signal,context={},onStatus=()=>{},onJob=()=>{}}={}){
+  const p=resume||{id:uuid(),createdAt:Date.now(),context};
+  onJob(p);
+  if(!resume)save(scope,p);
   let start=!resume,misses=0;
   while(Date.now()-p.createdAt<ttl){
-   if(signal?.aborted){clear(scope,p.id);throw new DOMException('Ожидание остановлено','AbortError');}
+   if(signal?.aborted){throw new DOMException('Ожидание остановлено','AbortError');}
    try{
-    const text=start?JSON.stringify(body):'{}';
-    if(start&&!body)throw Object.assign(Error('Сервер потерял задание. Исходные данные недоступны.'),{terminal:true});
+    const text=start?JSON.stringify(payload):'{}';
     const timeout=AbortSignal.timeout(25000),r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',[start?'X-NEXORA-Job':'X-NEXORA-Job-Poll']:p.id},body:text,keepalive:start&&new TextEncoder().encode(text).length<60000,signal:signal?AbortSignal.any([signal,timeout]):timeout});
     const data=await r.clone().json().catch(()=>({}));
     if(r.status===202&&data.pending){start=false;misses=0;onStatus('ИИ продолжает работу. Можно закрыть сайт.');}
-    else if(r.status===404&&data.error==='job_missing'){if(++misses>=2){if(!body)throw Object.assign(Error('Задание не найдено. Повторите запрос.'),{terminal:true});start=true;}onStatus('Восстанавливаем задание…');}
+    else if(r.status===404&&data.error==='job_missing'){start=false;if(++misses>=2)throw Object.assign(Error('Сервер не нашёл прежний запрос. Нажмите «Повторить», чтобы отправить его заново.'),{terminal:true});onStatus('Восстанавливаем задание…');}
     else if(data.error==='job_busy'||[502,503,504].includes(r.status)&&!data.message){onStatus('Сервер временно занят. Повторяем проверку…');}
-    else{if(!r.ok)clear(scope,p.id);else{try{await dbOp('delete',p.id);}catch{}}
+    else{if(!r.ok)clear(scope,p.id);
      return r;}
-   }catch(e){if(signal?.aborted){clear(scope,p.id);throw new DOMException('Ожидание остановлено','AbortError');}if(e.terminal){clear(scope,p.id);throw e;}start=false;onStatus('Связь потеряна. Восстанавливаем соединение…');}
+   }catch(e){if(signal?.aborted){throw new DOMException('Ожидание остановлено','AbortError');}if(e.terminal){clear(scope,p.id);throw e;}start=false;onStatus('Связь потеряна. Восстанавливаем соединение…');}
    await delay(2500);
   }
   clear(scope,p.id);throw Error('Срок хранения задания истёк.');
@@ -886,7 +887,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
       open.append(ico,name);
       open.addEventListener("click",()=>{
         if(pending){toast("Остановите ответ перед сменой диалога");return;}
-        activeId=item.id;defaultModel=item.model;lastError="";save();renderAll();closeMenu();
+        activeId=item.id;defaultModel=item.model;lastError=NXBackground.read("chat")?.context?.sessionId===item.id?"Ответ на предыдущий запрос ещё можно получить.":"";save();renderAll();closeMenu();
       });
       const tools=document.createElement("span");tools.className="history-tools";
       const rename=document.createElement("button");rename.type="button";rename.className="history-tool";rename.textContent="✎";rename.title="Переименовать диалог";rename.setAttribute("aria-label","Переименовать "+item.title);
@@ -898,6 +899,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
       del.addEventListener("click",()=>{
         if(pending){toast("Остановите ответ перед удалением");return;}
         if(!confirm("Удалить диалог «"+item.title+"» на этом устройстве?"))return;
+        const saved=NXBackground.read("chat");if(saved?.context?.sessionId===item.id)NXBackground.clear("chat",saved.id);
         sessions=sessions.filter(s=>s.id!==item.id);if(activeId===item.id)activeId=null;
         lastError="";save();renderAll();
       });
@@ -962,7 +964,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
     if(lastError){
       const err=document.createElement("div");err.className="error-message";err.setAttribute("role","alert");
       const p=document.createElement("div");p.textContent=lastError;
-      const retry=document.createElement("button");retry.type="button";retry.textContent="↻ Повторить";retry.addEventListener("click",retryLast);
+      const retry=document.createElement("button");retry.type="button";retry.textContent=NXBackground.read("chat")?.context?.sessionId===current?.id?"↻ Возобновить":"↻ Повторить";retry.addEventListener("click",retryLast);
       err.append(p,retry);box.append(err);
     }
     requestAnimationFrame(()=>$("scroll").scrollTo({top:$("scroll").scrollHeight,behavior:"auto"}));
@@ -980,37 +982,52 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
     pending=on;$("send").hidden=on;$("stop").hidden=!on;$("message-input").disabled=on;
     if(on)$("send").disabled=true;else $("send").disabled=false;
   }
-  async function askModel(current,resume=null){
-    const latest=[];let total=0;
+  function chatPayload(current){
+    const messages=[],encoder=new TextEncoder(),model=current.model;
+    let total=0;
     for(const m of current.messages.slice(-16).reverse()){
-      const content=m.content.slice(0,2400);
-      if(total+content.length>12500)break;
-      latest.unshift({role:m.role,content});total+=content.length;
+      const content=m.content.slice(0,2400).trim();
+      if(!content)continue;
+      const next=[{role:m.role,content},...messages];
+      // The lobby limit is bytes, not characters: Cyrillic and emoji use
+      // more than one byte and quotes/backslashes expand when serialized.
+      if(total+content.length>12500||encoder.encode(JSON.stringify({model,messages:next})).length>19000)break;
+      messages.unshift(next[0]);total+=content.length;
     }
+    // A clipped history should not start with the answer to an omitted question.
+    if(messages[0]?.role==="assistant")messages.shift();
+    return {model,messages};
+  }
+  async function askModel(current,resume=null){
     controller=new AbortController();
-    let timedOut=false;const timeout=null;
+    let jobId;
     try{
-      const response=await NXBackground.run('chat','/api/nexora-chat',resume?null:{model:current.model,messages:latest},{resume,context:{sessionId:current.id},signal:controller.signal});
+      const response=await NXBackground.run('chat','/api/nexora-chat',resume?null:chatPayload(current),{resume,context:{sessionId:current.id},signal:controller.signal,onJob:job=>{jobId=job.id;}});
       const data=await response.json().catch(()=>({}));
       if(!response.ok){
         if(response.status===401){signedIn=false;updateAccount();}
         throw new Error(String(data.message||"Не удалось получить ответ.").slice(0,350));
       }
-      if(typeof data.answer!=="string"||!data.answer.trim())throw new Error("Нейросеть вернула пустой ответ.");
+      if(typeof data.answer!=="string"||!data.answer.trim()){
+        if(jobId)NXBackground.clear('chat',jobId);
+        throw new Error("Нейросеть вернула пустой ответ. Запрос можно повторить.");
+      }
       current.messages.push({role:"assistant",content:data.answer.slice(0,9000),provider:String(data.provider||"NEXORA AI")});
       current.updated=Date.now();lastError="";save();
-      const finished=NXBackground.read('chat');if(finished)NXBackground.clear('chat',finished.id);
+      if(jobId)NXBackground.clear('chat',jobId);
     }catch(error){
       if(error.name!=="AbortError")lastError=error.message||"Не удалось отправить сообщение.";
-      else lastError=timedOut?"ИИ не успел ответить. Можно повторить запрос.":"Ожидание остановлено. Сервер может продолжать работу; восстановите прежний запрос, чтобы избежать повторного расхода."
+      else lastError="Ожидание остановлено. Сервер может продолжать работу. Нажмите «Возобновить», чтобы получить ответ на тот же запрос.";
     }finally{
-      clearTimeout(timeout);controller=null;setPending(false);renderAll();if(!matchMedia("(pointer:coarse)").matches)$("message-input").focus({preventScroll:true});
+      controller=null;setPending(false);renderAll();if(!matchMedia("(pointer:coarse)").matches)$("message-input").focus({preventScroll:true});
     }
   }
   function retryLast(){
     const current=getCurrent();if(!current||pending||!current.messages.length)return;
     if(current.messages.at(-1).role!=="user")return;
-    lastError="";setPending(true);renderAll();askModel(current);
+    const saved=NXBackground.read("chat");
+    if(saved&&saved.context?.sessionId!==current.id){toast("Сначала возобновите ожидающий ответ в другом диалоге");return;}
+    lastError="";setPending(true);renderAll();void askModel(current,saved);
   }
   function showSignInNotice(promptText){
     const value=String(promptText||"").slice(0,2400);
@@ -1022,6 +1039,16 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
   async function submit(text){
     const value=String(text||"").trim();
     if(pending||!value)return;
+    const saved=NXBackground.read("chat");
+    if(saved){
+      const waiting=sessions.find(item=>item.id===saved.context?.sessionId);
+      if(waiting?.messages.at(-1)?.role==="user"){
+        activeId=waiting.id;lastError="";setPending(true);renderAll();
+        toast("Сначала восстанавливаю предыдущий ответ. Новый текст не отправлен.");
+        await askModel(waiting,saved);return;
+      }
+      NXBackground.clear("chat",saved.id);
+    }
     if(value.length>2400){toast("Максимум 2400 символов");return;}
     
     const current=getOrCreate();

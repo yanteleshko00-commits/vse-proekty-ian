@@ -234,6 +234,8 @@ test('Unauthenticated players can create an original game through the protected 
  const {createServer}=await import('node:http');
  const secret='m'.repeat(48);
  const resultHtml='<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>AI Game</title><style>canvas{display:block;width:100%;background:black}body{margin:0}</style></head><body><canvas width="720" height="420"></canvas><script>const canvas=document.querySelector("canvas");const context=canvas.getContext("2d");let t=0;document.addEventListener("keydown",event=>{t+=event.key==="ArrowLeft"?1:2});function loop(){t++;context.fillRect(t%720,0,10,10);requestAnimationFrame(loop)}loop();</script></body></html>';
+ const longDesign={...JSON.parse(designFixture),visual:'Визуальный стиль '.repeat(30),mechanics:'Прыжки и сбор монет '.repeat(35),controls:'Клавиши и сенсорные жесты '.repeat(18),progression:'Раунды и препятствия '.repeat(20),technical:'Сцена и коллизии '.repeat(35),checks:'Проверить перезапуск после победы, SEEN_LAST_FIELD'};
+ assert.ok(JSON.stringify(longDesign).length>2350);
  let calls=0;
  const mock=createServer(async(req,res)=>{
   calls++;
@@ -242,9 +244,15 @@ test('Unauthenticated players can create an original game through the protected 
   const parts=[];for await(const chunk of req)parts.push(chunk);
   const input=JSON.parse(Buffer.concat(parts).toString('utf8'));
   assert.equal(input.model,'auto');
-  if(input.messages[0].content.includes('NEXORA_GAME_DESIGN')){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({answer:designFixture,provider:'Alice AI LLM'}));}
+  if(input.messages[0].content.includes('NEXORA_GAME_DESIGN')){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({answer:JSON.stringify(longDesign),provider:'Alice AI LLM'}));}
   if(input.messages[0].content.includes('NEXORA_GAME_REVIEW')){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({answer:'{"ok":true,"issues":[]}',provider:'Alice AI LLM'}));}
-  assert.match(input.messages[0].content,/ОПИСАНИЕ ИГРЫ: Платформер с монетами/);
+  assert.ok(input.messages.every(m=>m.content.length<=2400));
+  const merged=input.messages.map(m=>m.content).join('');
+  assert.match(merged,/ОПИСАНИЕ ИГРЫ: Платформер с монетами/);
+  assert.match(merged,/SEEN_LAST_FIELD/);
+  const design=JSON.parse(merged.slice(merged.indexOf('{"main":')));
+  assert.equal(design.main.checks,longDesign.checks);
+  assert.equal(design.main.technical,longDesign.technical.trim());
   assert.match(input.messages[0].content,/любому названию или описанию/i);
   assert.match(input.messages[0].content,/именно запрошенную механику/);
   assert.match(input.messages[0].content,/не готовый шаблон/i);
@@ -310,7 +318,7 @@ test('Game Studio requests AI for arbitrary names and custom mechanics, never se
  assert.doesNotMatch(backend,/if\(!authenticated\)return send\(res,401/);
  assert.match(backend,/activeGameGenerations/);
  assert.match(backend,/used\.filter\(t=>now-t<60000\)\.length>=3/);
- assert.match(backend,/\/api\/nexora-game\/internal/);
+ assert.match(await readFile(join(root,'game-review.js'),'utf8'),/\/api\/nexora-game\/internal/);
  assert.doesNotMatch(backend,/Promise\.any\(alternatives\)/);
  const route=backend.split('export async function makeCodeGame(')[1].split('export async function prepareGamePreview(')[0];
  assert.doesNotMatch(route,/fallbackGameHTML|arcadeGameHTML|miniGameHTML|blockSandboxHTML/);

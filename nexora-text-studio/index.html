@@ -1223,6 +1223,7 @@ async function generate(resume=null){
     if(!response.ok||!result.ok||typeof result.text!=="string")throw Error(result.message||"Не удалось создать текст.");
     lastTargetWords=resume?.context?.targetWords??targetWords;
     render(result.text,result.provider);
+    if(result.wordCountWithinTarget===false)$("output-status").textContent="Готово · объём отличается от заданного";
   }catch(error){
     if(error.name==="AbortError"&&!timedOut){$("output-status").textContent="Отменено";toast("Генерация отменена")}
     else showError(timedOut?"Ожидание ответа ИИ заняло слишком много времени. Попробуйте текст короче.":error.message||"Ошибка сети.");
