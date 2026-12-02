@@ -1,5 +1,5 @@
 import {badAnswer} from './nexora/deepseek-quality.js';
-import {deepSeekProvider} from './nexora/deepseek.js';
+import {deepSeekProvider,museProvider} from './nexora/deepseek.js';
 import {createHttpGuard} from './nexora/http-guard.js';
 import {serviceConfig,publicHtml,boundedInt} from './nexora/runtime-config.js';
 import {readPublicFile,sendPublicAsset} from './nexora/public-performance.js';
@@ -390,6 +390,9 @@ function configuredAIProviders() {
   if (process.env.GROQ_API_KEY) providers.push({ name: 'Groq', type: 'openai-compatible', key: process.env.GROQ_API_KEY, baseURL: 'https://api.groq.com/openai/v1', model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b' });
   if(String(process.env.NEXORA_CHAT_INTERNAL_TOKEN||'').length>=32)providers.unshift({name:'DeepSeek',type:'deepseek-proxy',model:'deepseek-flash'});
   else {const ds=deepSeekProvider();if(ds)providers.unshift({...ds,type:'openai-compatible',baseURL:ds.url.replace(/\/chat\/completions$/,'')});}
+  const muse=museProvider();
+  const museRoute=String(process.env.NEXORA_CHAT_INTERNAL_TOKEN||'').length>=32&&process.env.MUSE_RELAY_ENABLED==='1'?{name:'Muse AI',type:'muse-proxy',model:'configured-on-lobby'}:muse?{...muse,type:'openai-compatible',baseURL:muse.url.replace(/\/chat\/completions$/,'')}:null;
+  if(museRoute)providers.splice(providers[0]?.name==='DeepSeek'?1:0,0,museRoute);
   if (process.env.MISTRAL_API_KEY) providers.push({ name: 'Mistral', type: 'openai-compatible', key: process.env.MISTRAL_API_KEY, baseURL: 'https://api.mistral.ai/v1', model: process.env.MISTRAL_MODEL || 'mistral-small-latest' });
   if (process.env.ANTHROPIC_API_KEY) providers.push({ name: 'Anthropic Claude', type: 'anthropic', key: process.env.ANTHROPIC_API_KEY, model: process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5' });
   if (process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN) providers.push({ name: 'Cloudflare Workers AI', type: 'cloudflare', accountId: process.env.CLOUDFLARE_ACCOUNT_ID, key: process.env.CLOUDFLARE_API_TOKEN, model: process.env.CLOUDFLARE_AI_MODEL || '@cf/openai/gpt-oss-120b' });
@@ -402,10 +405,10 @@ function providerErrorMessage(data, status) {
 async function callAIProvider(provider, instructions, input, jsonMode, timeout) {
   const requestTimeout = Math.min(timeout, 55000);
   const signal = AbortSignal.timeout(requestTimeout);
-  if(provider.type==='deepseek-proxy'){
-    const response=await fetch(serviceConfig().lobby.replace(/\/$/,'')+'/internal/deepseek/text',{method:'POST',signal,headers:{'Content-Type':'application/json','X-NEXORA-Chat-Token':process.env.NEXORA_CHAT_INTERNAL_TOKEN},body:JSON.stringify({instructions,input,jsonMode})});
+  if(provider.type==='deepseek-proxy'||provider.type==='muse-proxy'){
+    const response=await fetch(serviceConfig().lobby.replace(/\/$/,'')+(provider.type==='muse-proxy'?'/internal/muse/text':'/internal/deepseek/text'),{method:'POST',redirect:'error',signal,headers:{'Content-Type':'application/json','X-NEXORA-Chat-Token':process.env.NEXORA_CHAT_INTERNAL_TOKEN},body:JSON.stringify({instructions,input,jsonMode})});
     const data=await response.json().catch(()=>({}));
-    if(!response.ok||typeof data.output!=='string'||!data.output.trim())throw Object.assign(new Error('DeepSeek relay HTTP '+response.status),{status:response.status});
+    if(!response.ok||typeof data.output!=='string'||!data.output.trim())throw Object.assign(new Error(provider.name+' relay HTTP '+response.status),{status:response.status});
     return data.output;
   }
   if (provider.type === 'alice') {
@@ -474,7 +477,7 @@ async function callAIProvider(provider, instructions, input, jsonMode, timeout) 
       ...(provider.name === 'OpenRouter Free' ? { 'HTTP-Referer': 'https://vse-proekty-ian.onrender.com', 'X-Title': 'Vse Proekty Ian' } : {}) };
     const requestBody = { model: provider.model, messages: [{ role: 'system', content: instructions }, { role: 'user', content: input }], max_tokens: 10000,
       ...(provider.name==='DeepSeek'&&!provider.aethel?{thinking:{type:'disabled'}}:{}),
-      ...(jsonMode&&!provider.aethel ? { response_format: { type: 'json_object' } } : {}) };
+      ...(jsonMode&&!provider.aethel&&provider.name!=='Muse AI' ? { response_format: { type: 'json_object' } } : {}) };
     let response = await fetch(provider.baseURL + '/chat/completions', {
       method: 'POST', signal, headers, body: JSON.stringify(requestBody)
     });
@@ -648,7 +651,7 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
   };
   const attempts = [];
   // Keep DeepSeek first, then Alice/Gemini, then the remaining configured services.
-  const rank = p => p.taskPriority === 0 ? 0 : p.name === 'DeepSeek' ? 1 : p.type === 'gemini' ? 2 : p.name === 'OpenAI' ? 3 : p.type.startsWith('alice') ? 4 : 5;
+  const rank = p => p.taskPriority === 0 ? 0 : p.name === 'DeepSeek' ? 1 : p.name==='Muse AI'?2:p.type === 'gemini' ? 3 : p.name === 'OpenAI' ? 4 : p.type.startsWith('alice') ? 4 : 5;
   const ordered = [...providers].sort((a,b) => rank(a)-rank(b)).slice(0,4);
   for (const [index, provider] of ordered.entries()) {
     const remaining = budget - (Date.now() - waveStartedAt);
@@ -671,7 +674,7 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
       || 'Провайдеры не успели ответить в отведённое время.';
     const safeReasons = failures.map(attempt => {
       let detail = cleanText(attempt.error || 'неизвестная ошибка', 180);
-      for (const secret of [process.env.OPENAI_API_KEY, process.env.GEMINI_API_KEY, process.env.OPENROUTER_API_KEY, process.env.GROQ_API_KEY, process.env.DEEPSEEK_API_KEY, process.env.MISTRAL_API_KEY, process.env.ANTHROPIC_API_KEY, process.env.CLOUDFLARE_API_TOKEN, process.env.ALICE_INTERNAL_TOKEN].filter(Boolean)) {
+      for (const secret of [process.env.OPENAI_API_KEY, process.env.GEMINI_API_KEY, process.env.OPENROUTER_API_KEY, process.env.GROQ_API_KEY, process.env.DEEPSEEK_API_KEY, process.env.MUSE_API_KEY, process.env.MISTRAL_API_KEY, process.env.ANTHROPIC_API_KEY, process.env.CLOUDFLARE_API_TOKEN, process.env.ALICE_INTERNAL_TOKEN].filter(Boolean)) {
         detail = detail.split(secret).join('[ключ скрыт]');
       }
       return attempt.provider + ': ' + detail;

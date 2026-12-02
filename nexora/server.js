@@ -14,7 +14,7 @@ import http from 'node:http';
 import {developerRoute,activeMaintenance} from './developer-console.js';
 import {recordDeepSeek,verifyDeepSeek,deepSeekUsage,isUsageAdmin,badAnswer} from './deepseek-quality.js';
 import {passwordConfigured,checkAdminPassword,createAdminSession,validAdminSession,allowAdminAttempt,adminSessionSeconds,adminLoginPage} from './admin-auth.js';
-import {deepSeekProvider,deepSeekText,deepSeekRelay} from './deepseek.js';
+import {deepSeekProvider,deepSeekText,deepSeekRelay,museProvider,museText} from './deepseek.js';
 import {handleGeminiImageRelay} from './gemini-image-relay.js';
 import crypto from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -317,6 +317,7 @@ async function argoshaReply(req, res) {
   const providers=[];
   const deepseek=deepSeekProvider(process.env,process.env.ARGOSHA_DEEPSEEK_MODEL);
   if(deepseek)providers.push(deepseek);
+  const muse=museProvider();if(muse)providers.push(muse);
   if(process.env.OPENROUTER_API_KEY?.trim()){
     const key=process.env.OPENROUTER_API_KEY.trim();
     const first=process.env.ARGOSHA_OPENROUTER_MODEL||'openrouter/free';
@@ -341,7 +342,7 @@ async function argoshaReply(req, res) {
           ...(provider.name.startsWith('OpenRouter')?{reasoning:{effort:'minimal'}}:{}),
           messages:[{role:'system',content:system},...clean]
         }),
-        signal:AbortSignal.timeout(22000)
+        redirect:'error',signal:AbortSignal.timeout(22000)
       });
       const data=await response.json().catch(()=>({}));
       if(provider.name==='DeepSeek')recordDeepSeek('argosha',data,response.status);
@@ -450,6 +451,7 @@ async function mathBridgeSolve(req, res) {
   const providers = [];
   const deepseek=deepSeekProvider(process.env,process.env.MATH_DEEPSEEK_MODEL);
   if(deepseek)providers.push(deepseek);
+  const muse=museProvider();if(muse)providers.push(muse);
   const geminiKey=[process.env.GEMINI_API_KEY,process.env.GAME_GEMINI_API_KEY,process.env.GOOGLE_API_KEY,process.env.GOOGLE_GEMINI_API_KEY,process.env.GOOGLE_GENERATIVE_AI_API_KEY].map(v=>v?.trim()).find(Boolean);
   const geminiModel=process.env.MATH_GEMINI_MODEL?.trim()||'gemini-flash-latest';
   if(geminiKey)providers.push({name:'Gemini',url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:geminiKey,model:geminiModel});
@@ -547,7 +549,7 @@ async function mathBridgeSolve(req, res) {
             { role: 'user', content: JSON.stringify({ problem, requested_kind: solvedKind, grade, level: studyLevel, textbook_reference: textbook }) }
           ]
         }),
-        signal: AbortSignal.timeout(Math.min(attempt ? 32000 : 24000,Math.max(1,solveDeadline-Date.now())))
+        redirect:'error',signal: AbortSignal.timeout(Math.min(attempt ? 32000 : 24000,Math.max(1,solveDeadline-Date.now())))
       });
       const payload = await response.json().catch(() => ({}));
       if(provider.name==='DeepSeek')recordDeepSeek('math',payload,response.status);
@@ -635,7 +637,7 @@ async function nexoraChatReply(req, res) {
     catch(error){return send(res,error.status===401?401:503,JSON.stringify({error:'session_unavailable',message:'Не удалось подтвердить NEXORA ID.'}),jsonHeaders);}
   }else if(!allowArgosha(req))return send(res,429,JSON.stringify({error:'rate_limited',message:'Гостевой лимит запросов. Попробуйте позже.'}),jsonHeaders);
   const secret = process.env.NEXORA_CHAT_INTERNAL_TOKEN || '';
-  if (secret.length < 32 && !deepSeekProvider()) return send(res, 503, JSON.stringify({
+  if (secret.length < 32 && !deepSeekProvider() && !museProvider()) return send(res, 503, JSON.stringify({
     error: 'chat_unavailable', message: 'Чат ещё подключается. Попробуйте позднее.'
   }), jsonHeaders);
   const origin = String(req.headers.origin || '');
@@ -697,6 +699,11 @@ async function nexoraChatReply(req, res) {
           return send(res,200,JSON.stringify({ok:true,answer:enforceChatReply(answer).slice(0,9000),provider:'DeepSeek',model:input.model}),jsonHeaders);
         }catch(error){console.warn('[nexora-chat] DeepSeek failed:',error.status||error.name);}
       }
+      const muse=museProvider();
+      if(muse){try{
+        const answer=await museText({provider:muse,messages:[{role:'system',content:CHAT_POLICY+' Отвечай ясно на языке пользователя.'},{role:'user',content:chatPrompt(input.messages)}],maxTokens:4000,timeout:30000});
+        return send(res,200,JSON.stringify({ok:true,answer:enforceChatReply(answer).slice(0,9000),provider:'Muse AI',model:input.model}),jsonHeaders);
+      }catch(error){console.warn('[nexora-chat] Muse failed:',error.status||error.name);}}
       if(input.model==='deepseek')input={...input,model:'auto'};
     }
     const response=await fetch(PROJECT_GENERATOR_BASE+'/api/nexora-chat/internal',{
@@ -797,6 +804,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     return send(res,200,await readFile(join(publicDir,'deepseek-admin.html'),'utf8'),adminHeaders);
   }
   if (req.method === 'POST' && url.pathname === '/internal/deepseek/text') return deepSeekRelay(req,res);
+  if (req.method === 'POST' && url.pathname === '/internal/muse/text') return deepSeekRelay(req,res,{useMuse:true});
   if (req.method === 'POST' && url.pathname === '/internal/gemini/image') return handleGeminiImageRelay(req,res);
   if (url.pathname === '/health') {
     const ready = Boolean(clientSecret.length >= 32 && sessionSecret.length >= 32 && (process.env.APP_URL || process.env.RENDER_EXTERNAL_URL || req.headers.host));
@@ -807,6 +815,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
       oauthConfigured: ready,
       argoshaConfigured: Boolean(process.env.DEEPSEEK_API_KEY || process.env.OPENROUTER_API_KEY || process.env.GROQ_API_KEY),
       deepSeekConfigured: Boolean(process.env.DEEPSEEK_API_KEY?.trim()),
+      museConfigured:Boolean(museProvider()),
       chatConfigured: (process.env.NEXORA_CHAT_INTERNAL_TOKEN || '').length >= 32 || Boolean(process.env.DEEPSEEK_API_KEY?.trim()),
       imageStudio: imageStudioUrl,
       authService: authBase

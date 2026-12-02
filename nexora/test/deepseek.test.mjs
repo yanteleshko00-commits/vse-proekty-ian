@@ -20,3 +20,18 @@ test('Aethel key uses only its supplied gateway and exact model, not old service
   return new Response(JSON.stringify({choices:[{message:{content:'ok'}}]}));
  }});assert.equal(answer,'ok');
 });
+
+import {museProvider,museText} from '../deepseek.js';
+test('Muse stays disabled without exact seller configuration and rejects wrong host for Aethel key',async()=>{
+ const env={MUSE_API_KEY:'sk-ahub-test-only',MUSE_MODEL:'test-model'};
+ assert.equal(museProvider(env),null);
+ assert.equal(museProvider({...env,MUSE_BASE_URL:'https://api.meta.ai/v1'}),null);
+ assert.equal(museProvider({...env,MUSE_BASE_URL:'https://aethel-store.com/balance/'}),null);
+ const provider=museProvider({...env,MUSE_BASE_URL:'https://aethel-store.com/v1'});
+ assert.equal(provider.url,'https://aethel-store.com/v1/chat/completions');
+ assert.equal(provider.model,'test-model');
+ const answer=await museText({provider,messages:[{role:'user',content:'test'}],fetchImpl:async(url,opts)=>{
+  assert.equal(url,provider.url);assert.equal(opts.redirect,'error');assert.equal(JSON.parse(opts.body).model,'test-model');
+  return new Response(JSON.stringify({choices:[{message:{content:'ok'}}]}));
+ }});assert.equal(answer,'ok');
+});

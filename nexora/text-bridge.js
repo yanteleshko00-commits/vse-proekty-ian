@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {recordDeepSeek,verifyDeepSeek,badAnswer} from './deepseek-quality.js';
-import {deepSeekProvider} from './deepseek.js';
+import {deepSeekProvider,museProvider} from './deepseek.js';
 import {normalizeTextRequest,buildTextPrompt,buildTextUserMessage,readTextResponse,summarizeTextStats} from './text-engine.js';
 
 const key=(process.env.TEXT_BRIDGE_TOKEN||'').trim();
@@ -30,6 +30,7 @@ function providers(){
   const result=[],openrouter=process.env.OPENROUTER_API_KEY?.trim(),groq=process.env.GROQ_API_KEY?.trim();
   const deepseek=deepSeekProvider(process.env,process.env.TEXT_DEEPSEEK_MODEL);
   if(deepseek)result.push(deepseek);
+  const muse=museProvider();if(muse)result.push(muse);
   if(openrouter){
     const url='https://openrouter.ai/api/v1/chat/completions';
     const model=process.env.TEXT_OPENROUTER_MODEL||process.env.ARGOSHA_OPENROUTER_MODEL||'openrouter/free';
@@ -134,7 +135,7 @@ export async function textBridge(req,res){
       if(remaining<3000)break;
       try{
         const reply=await fetch(p.url,{
-          method:'POST',
+          method:'POST',redirect:'error',
           headers:{'Authorization':'Bearer '+p.key,'Content-Type':'application/json','HTTP-Referer':process.env.APP_URL||'https://nexora-lobby.onrender.com','X-Title':'NEXORA Text Studio'},
           body:JSON.stringify({
             model:p.model,temperature:params.action==='proofread'?0.15:0.65,

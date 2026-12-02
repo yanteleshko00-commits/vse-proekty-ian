@@ -1,5 +1,5 @@
 import {recordDeepSeek,badAnswer} from './deepseek-quality.js';
-import {deepSeekProvider} from './deepseek.js';
+import {deepSeekProvider,museProvider} from './deepseek.js';
 import crypto from 'node:crypto';
 import {serviceConfig} from './runtime-config.js';
 import {requestGameDesign,gameDesignPrompt,parseGameDesign,attachGameDesign,designForProvider} from './game-design.js';
@@ -321,6 +321,7 @@ export function gameTextProviders(){
   if(!providers.some(p=>p.kind==='gemini'&&p.model===model))providers.push({name:'Gemini резервный',kind:'gemini',key:geminiKey,model,url:'https://generativelanguage.googleapis.com/v1beta/models/'});
  }
 
+ const muse=museProvider();if(muse)providers.push(muse);
  if(process.env.GROQ_API_KEY?.trim())providers.push({
   name:'Groq',key:process.env.GROQ_API_KEY.trim(),
   url:'https://api.groq.com/openai/v1/chat/completions',
@@ -386,7 +387,7 @@ async function requestDirectGameProvider(provider,prompt,timeout,fetchImpl,dimen
   }),
   signal:AbortSignal.timeout(timeout)
  }):await fetchImpl(provider.url,{
-  method:'POST',
+  method:'POST',redirect:'error',
   headers:{'Content-Type':'application/json','Authorization':'Bearer '+provider.key,'X-Title':'NEXORA Game Studio'},
   body:JSON.stringify({
    model:provider.model,temperature:0.2,max_tokens:provider.kind==='deepseek'?32768:12288,
