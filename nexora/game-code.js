@@ -226,7 +226,7 @@ export function gameCodePrompt(idea,{dimension='auto'}={}){
   'Для анимации используй requestAnimationFrame. Для 2D — canvas 2D или DOM; для настоящего 3D — WebGL/WebGL2 со встроенными шейдерами GLSL и матрицей перспективы/камерой (без библиотек). Для canvas ширина 720 высота 420, CSS width:100%; поддерживай экраны телефонов и viewport. Без внешнего доступа в сеть.',
   'На ВСЕХ играх сделай мобильное управление. Слушай document.addEventListener("keydown"/"keyup") со стрелками и WASD; для действия используй пробел и/или pointerdown на canvas. NEXORA переводит свайпы и экранные кнопки в стрелки и пробел. Для 3D-поворота камеры дополнительно слушай document.addEventListener("nexora-game-look",e=>{const {dx,dy}=e.detail; ...}) и меняй yaw/pitch, ограничивая угол pitch. Для игр с тапами сделай касания целей. Не зависни без управления на телефоне.',
   'На компьютере используй event.code для WASD независимо от раскладки; для камеры только nexora-game-look (свайп или перетаскивание мышью/трекпадом), без двойного поворота. Очищай клавиши при blur.',
-   'После нажатия Играть проверяй, что дорога/машина/персонажи и окружение остаются видимыми в течение всей игры. Для WebGL используй корректную перспективу, near/far, обновление камеры, gl.viewport при resize, gl.clearColor и gl.clear каждый кадр, проверку шейдеров, depth test и правильный порядок отрисовки. Не показывай лишь счётчик на пустом холсте. Не создавай свои экранные стрелки, если доступны стандартные стрелки NEXORA: используй клавиатурный мост и свайпы.',
+   'После нажатия Играть сцена должна оставаться видимой. Для WebGL используй корректную перспективу, near/far, обновление камеры, gl.viewport при resize, очистку кадров, depth test и проверки компиляции и линковки шейдеров. Объявляй uniform в каждом шейдере, который его читает. Передавай значения из vertex shader во fragment shader через согласованные varying или in/out. Не показывай лишь счётчик на пустом холсте. Используй клавиатурный мост и свайпы NEXORA.',
   'Код исполняется в iframe с непрозрачным origin: не используй localStorage, sessionStorage, parent/top, requestPointerLock, requestFullscreen, внешние ресурсы или сетевые запросы. Обрабатывай отсутствие WebGL и ошибки компиляции шейдеров. Инициализируй DOM после его создания.',
   'При первом запуске, если возможно, сделай короткое (до 1.2 секунды) появление реальных объектов своей игровой сцены по очереди: например, дорога, кузов автомобиля, колёса. Используй собственный рендер игры, а не отдельный ролик. Не блокируй управление и отключай эффект при prefers-reduced-motion.',
   'Показывай короткую инструкцию, понятные элементы интерфейса, хорошие контрастные цвета. Язык игры — русский. Если запрос можно выполнить только в ограниченной 2D-версии, реализуй наиболее важную механику, не выдавай её за полноценную коммерческую игру.',
@@ -256,6 +256,20 @@ export function compactGatewayGamePrompt(idea,dimension='auto'){
 }
 export function isWebGLGame(html){
  return /<canvas[\s>]/i.test(html)&&/getContext\s*\(\s*['"](?:webgl2?|experimental-webgl)['"]/i.test(html);
+}
+
+function repairEmissiveVarying(code){
+ // A vertex shader may pass the emissive color to the fragment shader as a
+ // varying. The fragment must read that varying, not the vertex-only uniform.
+ const declarations=[...code.matchAll(/\bvarying\s+vec3\s+vEmissive\s*;/g)];
+ const uniforms=[...code.matchAll(/\buniform\s+vec3\s+uEmissive\s*;/g)];
+ const assignment=code.search(/\bvEmissive\s*=\s*uEmissive\s*;/);
+ if(declarations.length!==2||uniforms.length!==1||assignment<declarations[0].index||
+    assignment>=declarations[1].index||uniforms[0].index>=declarations[1].index)return code;
+ const mix=/\bmix\(\s*\w+\s*,\s*uEmissive\s*,\s*uEmissiveMix\s*\)/g;
+ const uses=[...code.matchAll(mix)];
+ if(uses.length!==1||uses[0].index<declarations[1].index)return code;
+ return code.replace(mix,value=>value.replace(/\buEmissive\b/,'vEmissive'));
 }
 // Models sometimes return JSON, a fenced HTML block, or a complete body
 // without the outer document. Recover only closed scripts; never invent JS.
@@ -291,8 +305,12 @@ export function recoverGameDocument(response){
  return normalizeGameHTML(raw);
 }
 export function playableGameHTML(response){
- const html=normalizeGameHTML(response)||recoverGameDocument(response);
+ let html=normalizeGameHTML(response)||recoverGameDocument(response);
  if(!html||html.length>52000)return null;
+ if(isWebGLGame(html)){
+  html=html.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,
+   (_,open,code,close)=>open+repairEmissiveVarying(code)+close);
+ }
  // Syntax-check AI scripts without running them. A broken script must not
  // be presented as a playable game.
  const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(match=>match[1]);
@@ -632,7 +650,8 @@ export async function prepareGamePreview(req,res){
     for(const [token,entry] of previews)if(Date.now()-entry.createdAt>1800000)previews.delete(token);
     while(previews.size>250)previews.delete(previews.keys().next().value);
   }
-  return send(res,200,{ok:true,url:'/game/preview/'+id,html});
+  const source=valid!==body.html.trim()?valid:undefined;
+  return send(res,200,{ok:true,url:'/game/preview/'+id,html,source});
  }catch(error){return send(res,400,{ok:false,message:error.message||'Ошибка в HTML-коде игры.'});}
 }
 

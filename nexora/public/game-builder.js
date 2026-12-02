@@ -106,6 +106,7 @@
   // Only the server-sanitized, expiring same-origin URL is loaded, and it is
   // rendered with a unique opaque origin thanks to iframe[sandbox=allow-scripts].
   if(!/^\/game\/preview\/[0-9a-f-]{36}$/.test(data.url))throw Error("Некорректный адрес предпросмотра.");
+  if(typeof data.source==='string'){raw=data.source;code.value=raw;}
   testing=true;ready=false;previewUrl=data.url;previewCreatedAt=Date.now();runtimeQA=null;
   // Give the test document a real viewport even while the result is hidden.
   // Keep it inside the viewport behind the page so browsers do not throttle animation frames.

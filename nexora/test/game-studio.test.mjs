@@ -819,3 +819,16 @@ test('existing game job polling bypasses account generation reservations',async(
 test('design JSON is bounded and malformed plans cannot be treated as completed designs',async()=>{const {parseGameDesign,attachGameDesign}=await import('../game-design.js');const design=parseGameDesign(designFixture);assert.ok(design);assert.equal(parseGameDesign('not JSON'),null);assert.equal(parseGameDesign('{"title":"only"}'),null);assert.equal(parseGameDesign(JSON.stringify({...design,visual:'x'.repeat(1000)})).visual.length,650);assert.match(attachGameDesign('base',[{provider:'A',design}],'B'),/NEXORA_APPROVED_DESIGN/);assert.doesNotMatch(attachGameDesign('base',[],'A'),/NEXORA_APPROVED_DESIGN/);});
 
 test('failed design providers cool down and gateway accepts long protected QA input',async()=>{const src=await readFile(join(root,'game-code.js'),'utf8'),qa=await readFile(join(root,'game-review.js'),'utf8'),gateway=await readFile(join(root,'../server.js'),'utf8');assert.match(src,/\[game-design\] Provider unavailable/);assert.match(src,/availableGameProviders\(direct,fetchImpl\)\.find/);assert.match(qa,/prompt.length>65000/);assert.match(gateway,/messages.length>32/);assert.match(gateway,/available.filter\(providerAvailable\)/);assert.match(gateway,/invalid_game_html/);});
+
+test('WebGL fragment reads the emissive varying when the uniform is vertex-only',async()=>{
+ const {playableGameHTML}=await import('../game-code.js');
+ const html=`<!doctype html><html><body><canvas></canvas><script>
+ const gl=document.querySelector('canvas').getContext('webgl');
+ const vertex="uniform vec3 uEmissive; varying vec3 vEmissive; void main(){vEmissive=uEmissive;}";
+ const fragment="varying vec3 vEmissive; uniform float uEmissiveMix; void main(){vec3 col=mix(lit,uEmissive,uEmissiveMix);}";
+ requestAnimationFrame(()=>gl.clear(gl.COLOR_BUFFER_BIT));
+ </script></body></html>`;
+ assert.equal(playableGameHTML(html),html.replace('mix(lit,uEmissive,','mix(lit,vEmissive,'));
+ const declared=html.replace('const fragment="','const fragment="uniform vec3 uEmissive; ');
+ assert.equal(playableGameHTML(declared),declared);
+});
