@@ -23,7 +23,8 @@ for(const id of ["nxquiz","nxq-next","nxq-back","nxq-skip","nxq-question","nxq-p
  assert.ok(html.includes('id="'+id+'"'),'Missing quiz item '+id);
 assert.match(html,/role="dialog" aria-modal="true"/);
 assert.match(html,/Шаг 1 из 5/);
-assert.match(html,/solve\.addEventListener\("click",nxqOpenMath\)/);
+assert.match(html,/solve\.addEventListener\("click",\(\)=>void run\(\)\)/);
+assert.match(html,/\$\("math-questions"\)\.addEventListener\("click",nxqOpenMath\)/);
 assert.match(html,/nxqEl\("nxquiz"\)\.hidden=true;/);
 assert.match(html,/void run\(\)/);
 assert.match(html,/Какой раздел математики\?/);
