@@ -17,10 +17,10 @@ export function appendProductSlide(plan, product, totalSlides) {
   }
   plan.slides.push({
     type: 'image',
-    title: 'Практический результат: ' + product.title,
+    title: product.title,
     subtitle: product.format,
-    body: 'Итоговый продукт проекта — готовый материал по теме исследования.',
-    bullets: [product.takeaway, ...(product.checklist || []).slice(0, 2)].filter(Boolean),
+    body: product.subtitle,
+    bullets: [product.takeaway, product.steps?.[0] || product.checklist?.[0]].filter(Boolean),
     imageBytes: product.imageBytes,
     imageMime: 'image/png',
     imageCredit: 'Итоговый продукт проекта',

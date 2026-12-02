@@ -22,3 +22,57 @@ test('PDF generation creates a real PDF with the expected number of pages',async
  assert.equal((source.match(/\/Type\s*\/Page\b/g)||[]).length,3);
  assert.ok(source.includes('%%EOF'));
 });
+
+test('provider failure after project foundation still produces a booklet and a truthful slide count',async t=>{
+ const previousToken=process.env.NEXORA_CHAT_INTERNAL_TOKEN;
+ process.env.NEXORA_CHAT_INTERNAL_TOKEN='local-presentation-fixture'.repeat(2);
+ t.after(()=>{
+  if(previousToken===undefined)delete process.env.NEXORA_CHAT_INTERNAL_TOKEN;
+  else process.env.NEXORA_CHAT_INTERNAL_TOKEN=previousToken;
+ });
+ const topic='Как экономить воду дома';
+ const foundation={
+  problem:'Как измерить бытовой расход воды и понять, где его можно сократить?',
+  goal:'Составить и проверить план экономии воды для повседневных домашних дел.',
+  tasks:['Выбрать одну бытовую привычку','Замерить расход воды мерной ёмкостью','Сопоставить результаты измерений'],
+  relevance:'Домашнее потребление воды зависит от повседневных действий и состояния кранов.',
+  theory:[
+   {heading:'Расход воды за минуту',text:'Измерьте, сколько воды набирается за минуту при одном и том же положении крана.'},
+   {heading:'Сравнение расходов',text:'Сопоставляйте расход для одной и той же процедуры и записывайте условия замера.'}
+  ],
+  practice:{method:'Собрать воду в мерную ёмкость за фиксированное время и сравнить два способа.',
+   steps:['Подготовить мерную ёмкость','Записать время и объём'],
+   limitations:'Сопоставимые замеры требуют одинакового напора и длительности процедуры.'},
+  conclusion:'Изменения расхода можно оценить только после сопоставимых измерений.'
+ };
+ let calls=0;
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
+  assert.match(String(url),/\/internal\/deepseek\/text$/);
+  calls++;
+  const {instructions}=JSON.parse(options.body);
+  if(instructions.includes('автор школьных проектов')){
+   return Response.json({output:JSON.stringify(foundation)});
+  }
+  return Response.json({error:'provider quota'}, {status:429});
+ });
+ const {generateProject}=await import('../server.js');
+ const result=await generateProject({topic,productType:'Буклет',slidesCount:40});
+ assert.ok(calls>=2);
+ assert.equal(result.project.product.format,'Буклет');
+ assert.match(result.project.presentationWarning,/из 40 запрошенных/);
+ assert.equal(result.project.slides.length,result.project.slideCount);
+ assert.equal(result.project.slides.at(-1).title,topic);
+ assert.equal(result.project.slides.at(-1).isProductSlide,true);
+ assert.ok(result.project.slides.some(slide=>slide.title==='Сравнение расходов'));
+ const file=name=>Buffer.from(result.files.find(f=>f.name===name).base64,'base64');
+ const png=file('Итоговый_продукт.png');
+ assert.equal(png.readUInt32BE(16),1754);
+ assert.equal(png.readUInt32BE(20),1240);
+ const productPdf=file('Итоговый_продукт.pdf').toString('latin1');
+ assert.match(productPdf,/\/MediaBox \[0 0 841\.89 595\.28\]/);
+ const pdf=file('Презентация_проекта.pdf').toString('latin1');
+ assert.equal((pdf.match(/\/Type\s*\/Page\b/g)||[]).length,result.project.slideCount);
+ const pptx=file('Презентация_проекта.pptx');
+ assert.ok(pptx.includes(Buffer.from('ppt/slides/slide'+result.project.slideCount+'.xml')));
+ assert.ok(!pptx.includes(Buffer.from('ppt/slides/slide'+(result.project.slideCount+1)+'.xml')));
+});

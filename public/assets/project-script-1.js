@@ -86,15 +86,19 @@ async function restoreFilesFromIDB(){
   }catch(e){return null;}
 }
 
+function projectCompletionStatus(project,notice){
+  const issues=[project.ai?.presentationWarning];
+  if(project.fileErrors?.length)issues.push("Не удалось подготовить: "+project.fileErrors.map(x=>x.name).join(", "));
+  return issues.filter(Boolean).join(" ")||notice||"✅ Проект готов!";
+}
+
 function showRestoredProject(){
   if(!projectData?.ai)return;
   const result=document.getElementById("projectResult");
   document.getElementById("progressBox").style.display="block";
   document.getElementById("progressBar").style.width="100%";
   setThinkingState("Готово",true);
-  document.getElementById("status").textContent=Array.isArray(projectData.fileErrors)&&projectData.fileErrors.length
-    ? "⚠️ Проект создан. Не удалось подготовить: "+projectData.fileErrors.map(x=>x.name).join(", ")
-    : "✅ Проект готов!";
+  document.getElementById("status").textContent=projectCompletionStatus(projectData);
   document.getElementById("readyTopic").textContent="«"+projectData.topic+"»";
   document.getElementById("resultName").textContent=([projectData.firstName,projectData.lastName].filter(Boolean).join(" ")||"Не указано");
   document.getElementById("resultClass").textContent=projectData.className||"Не указан";
@@ -233,9 +237,7 @@ try{
   projectData.fileErrors=Array.isArray(data.fileErrors)?data.fileErrors:[];
   saveProjectState();
   stopProgress();
-  bar.style.transition="width .7s ease";bar.style.width="100%";setThinkingState("Готово",true);status.textContent=projectData.fileErrors.length
-    ? "⚠️ Проект создан. Не удалось подготовить: "+projectData.fileErrors.map(x=>x.name).join(", ")
-    : (data.notice ? "✅ "+data.notice : "✅ Проект готов!");
+  bar.style.transition="width .7s ease";bar.style.width="100%";setThinkingState("Готово",true);status.textContent=projectCompletionStatus(projectData,data.notice);
   document.getElementById("readyTopic").textContent="«"+projectData.topic+"»";
   document.getElementById("resultName").textContent=([projectData.firstName,projectData.lastName].filter(Boolean).join(" ")||"Не указано");
   document.getElementById("resultClass").textContent=projectData.className||"Не указан";
@@ -406,7 +408,7 @@ async function resumeBackgroundJob(){
     let state;
     try{state=await pollProjectStatus(saved.jobId);}catch(e){if(!e.terminal||!saved.payload)throw e;const response=await fetch("/api/generate-project/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(saved.payload),keepalive:true});const started=await response.json().catch(()=>({}));if(!response.ok||!started.jobId)throw e;saved.jobId=started.jobId;localStorage.setItem("vseProektyActiveJob",JSON.stringify(saved));continue;}
     setGenerationProgress(state.progress||3,state.message||"⚙️ Проект создаётся на сервере...");
-    if(state.status==="completed"){const data=state.result;projectData={...saved.project,ai:data.project,files:data.files||[],fileErrors:data.fileErrors||[]};saveProjectState();localStorage.removeItem("vseProektyActiveJob");showRestoredProject();return;}
+    if(state.status==="completed"){const data=state.result;projectData={...saved.project,ai:data.project,slides:data.project?.slideCount||saved.project.slides,files:data.files||[],fileErrors:data.fileErrors||[]};saveProjectState();localStorage.removeItem("vseProektyActiveJob");showRestoredProject();return;}
     if(["failed","interrupted"].includes(state.status)){localStorage.removeItem("vseProektyActiveJob");throw new Error(state.error||"Не удалось создать проект.");}
     status.textContent="⚙️ Проект создаётся на сервере — можно пока пользоваться телефоном.";await new Promise(resolve=>setTimeout(resolve,2500));
   }}catch(e){if(e.terminal)try{localStorage.removeItem("vseProektyActiveJob");}catch{}status.textContent="⚠️ "+e.message;}finally{activeProjectPoll=null;createButton.disabled=false;}

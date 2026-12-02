@@ -18,7 +18,8 @@ import {createGenerationJobStore} from './generation-job-store.js';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
-import { designProduct } from './productDesigner.js';
+import { productIsBooklet, productPageSize, renderProductImageFallback } from './project-product-layout.js';
+import { presentationFromProject, productFromProject, supportedProductFormat } from './project-recovery.js';
 import { aliceProviderFromEnv, requestAliceAIText, requestAliceTextViaImageStudio } from './alice-provider.js';
 import {playableGameHTML,isWebGLGame} from './nexora/game-code.js';
 import {parseGameDesign} from './nexora/game-design.js';
@@ -127,7 +128,7 @@ function inferTheme(topic, requested = '') {
   if (/эколог|природ|климат|переработ|зелён|зелен|биолог|растен/.test(t)) return COLORS.eco;
   if (/it\b|айти|программ|нейросет|искусственн.*интеллект|робот|цифров|кибер/.test(t)) return COLORS.it;
   if (/бизнес|эконом|финанс|маркетинг|предприним|менеджмент/.test(t)) return COLORS.business;
-  if (/физик|хими|космос|астроном|наук|технолог/.test(t)) return COLORS.science;
+  if (/физик|хими|космос|астроном|гравитац|планет|тяжест|наук|технолог/.test(t)) return COLORS.science;
   if (/образован|школ|обучен|истори|литератур|общество/.test(t)) return COLORS.education;
   return COLORS.blue;
 }
@@ -153,17 +154,8 @@ function normalizeSlideType(type, index) {
   return allowed.includes(type) ? type : (index === 0 ? 'cover' : 'cards');
 }
 
-const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных проектов. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, theory [{heading,text}], practice {method,materials,steps,result,limitations}, mainPoints, conclusion, sources [{title,url}], defenseQuestions [{question,answer}]. Пиши по-русски на уровне 9 класса. Не выдумывай опросы, эксперименты, статистику, источники и ссылки. Если данных практики нет, предложи выполнимую работу и обозначь результат как планируемый.';
+const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных проектов. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, theory [{heading,text}], practice {method,materials,steps,result,limitations}, mainPoints, conclusion, sources [{title,url}], defenseQuestions [{question,answer}]. Пиши по-русски на уровне 9 класса. Для сравнения используй конкретные данные из переданных материалов, один показатель и одинаковые единицы. Не выдумывай опросы, эксперименты, статистику, источники и ссылки. Если данных практики нет, предложи выполнимую работу и обозначь результат как планируемый.';
 const PRODUCT_INSTRUCTIONS = 'Ты — дизайнер учебных проектных продуктов. Создай самостоятельный готовый материал, который можно использовать отдельно от презентации. Верни только JSON: format, title, subtitle, audience, sections [{heading,body}], steps, checklist, takeaway. Выбери подходящий формат: памятка, буклет, чек-лист, мини-гайд, карточки, инструкция. Материал должен целиком помещаться на ОДИН лист A4 и быть красивым и читаемым: ровно 3 коротких раздела, в каждом текст не длиннее 160 символов; до 3 коротких steps и до 3 коротких checklist по 85 символов; takeaway до 125 символов. Не выдумывай факты. Всё опирай на projectContent.';
-function xmlEscape(value) {
-  return String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
-}
-function wrapProductText(value, maxChars, maxLines) {
-  const words=cleanText(value,900).split(/\s+/).filter(Boolean), lines=[]; let line='';
-  for(const word of words){const next=line?line+' '+word:word;if(next.length>maxChars&&line){lines.push(line);line=word;}else line=next;if(lines.length>=maxLines)break;}
-  if(line&&lines.length<maxLines)lines.push(line);
-  return lines;
-}
 async function generateProjectContent(topic, body) {
   const raw=await aiJson(PROJECT_CONTENT_INSTRUCTIONS,{topic,student:{className:cleanText(body.className,30),school:cleanText(body.school,100)},requirements:cleanText(body.extraRequirements||body.requirements,1200)},55000);
   const practice=raw.practice&&typeof raw.practice==='object'?raw.practice:{};
@@ -182,122 +174,35 @@ async function generateProjectContent(topic, body) {
   return result;
 }
 async function generateFinalProduct(topic, projectContent, requestedFormat='') {
-  const raw=await aiJson(PRODUCT_INSTRUCTIONS,{topic,requestedFormat:cleanText(requestedFormat,60),projectContent,outputRules:'Создай полезный самостоятельный продукт с конкретными рекомендациями и практическими пунктами.'},50000);
+  const format = supportedProductFormat(requestedFormat);
+  let raw;
+  try {
+    raw=await aiJson(PRODUCT_INSTRUCTIONS,{topic,requestedFormat:format||'',projectContent,
+      outputRules:'Создай готовый самостоятельный материал. Если указан формат, используй именно его. Сохрани условия и ограничения из projectContent.'},50000);
+  } catch (error) {
+    console.warn('[product] Using available project content:', error.code || error.name);
+    raw=productFromProject(topic, projectContent);
+  }
+  const material = values => (Array.isArray(values)?values:[]).filter(x=>typeof x==='string')
+    .map(x=>normalizeText(x,85)).filter(Boolean).slice(0,3);
   const product={
-    format:normalizeText(raw.format||requestedFormat||'Памятка',40),title:normalizeText(raw.title||topic,80),
-    subtitle:normalizeText(raw.subtitle||'Практический материал по теме проекта',110),audience:normalizeText(raw.audience||'Для учащихся',60),
-    sections:(Array.isArray(raw.sections)?raw.sections:[]).map(x=>({heading:normalizeText(x?.heading||'',55),body:normalizeText(x?.body||'',160)})).filter(x=>x.heading&&x.body).slice(0,3),
-    steps:(Array.isArray(raw.steps)?raw.steps:[]).map(x=>normalizeText(x,85)).filter(Boolean).slice(0,3),
-    checklist:(Array.isArray(raw.checklist)?raw.checklist:[]).map(x=>normalizeText(x,85)).filter(Boolean).slice(0,3),
+    format:format||supportedProductFormat(raw.format)||'Памятка',title:normalizeText(raw.title||topic,80),
+    subtitle:normalizeText(raw.subtitle||'Практический материал по теме проекта',110),
+    audience:normalizeText(raw.audience||'Для учащихся',60),
+    sections:(Array.isArray(raw.sections)?raw.sections:[]).map(x=>({heading:normalizeText(x?.heading||'',55),
+      body:normalizeText(x?.body||'',160)})).filter(x=>x.heading&&x.body).slice(0,3),
+    steps:material(raw.steps),checklist:material(raw.checklist),
     takeaway:normalizeText(raw.takeaway||projectContent.conclusion,125)
   };
-  if(product.sections.length<2||(!product.steps.length&&!product.checklist.length))throw new Error('Итоговый продукт неполный: нужны разделы и практические пункты.');
+  if(product.sections.length<2||(!product.steps.length&&!product.checklist.length))throw new Error('В материалах проекта недостаточно сведений для практического продукта.');
   return product;
-}
-async function renderProductImage(product,theme) {
-  try {
-    return await designProduct(product, theme, aiJson, critiqueProductScreenshot);
-  } catch (error) {
-    console.warn('[product-design] Используется резервный SVG-шаблон:', cleanText(error?.message || error, 300));
-    return renderProductImageFallback(product, theme);
-  }
-}
-async function renderProductImageFallback(product, theme) {
-  // A usable, attractive local print layout when the AI designer is rate-limited.
-  // All supplied product text stays in the image (unlike the old clipped SVG).
-  const color = (value, fallback) => /^[0-9a-fA-F]{6}$/.test(String(value || '')) ? '#' + value : fallback;
-  const bg = color(theme?.bg, '#F3F6FB');
-  const ink = color(theme?.ink, '#15243B');
-  const muted = color(theme?.muted, '#63758D');
-  const accent = color(theme?.accent, '#315EDB');
-  const accent2 = color(theme?.accent2, '#8ECFE5');
-  const surface = color(theme?.surface, '#FFFFFF');
-  const parts = [];
-  const rect = (x, y, w, h, r, fill, extra = '') =>
-    '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h +
-    '" rx="' + r + '" fill="' + fill + '" ' + extra + '/>';
-  const label = (text, x, y, size = 26, fill = ink, bold = false) =>
-    '<text x="' + x + '" y="' + y + '" font-family="Arial,sans-serif" font-size="' + size +
-    '" font-weight="' + (bold ? 700 : 400) + '" fill="' + fill + '">' + xmlEscape(text) + '</text>';
-  const wrap = (value, limit) => {
-    const words = String(value || '').trim().split(/\s+/).filter(Boolean);
-    const lines = []; let current = '';
-    for (const word of words) {
-      const candidate = current ? current + ' ' + word : word;
-      if (current && candidate.length > limit) { lines.push(current); current = word; }
-      else current = candidate;
-    }
-    if (current) lines.push(current);
-    return lines;
-  };
-  const paragraph = (value, x, y, width, size, fill, lineHeight, cap) => {
-    const lines = wrap(value, cap);
-    lines.forEach((line, i) => parts.push(label(line, x, y + i * lineHeight, size, fill)));
-    return lines.length * lineHeight;
-  };
-  parts.push('<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="1754" viewBox="0 0 1240 1754">');
-  parts.push(rect(0, 0, 1240, 1754, 0, bg));
-  parts.push(rect(0, 0, 1240, 310, 0, '#13253D'));
-  parts.push(rect(0, 0, 1240, 12, 0, accent));
-  parts.push('<circle cx="1180" cy="42" r="180" fill="' + accent + '" fill-opacity=".19"/>');
-  parts.push('<circle cx="1040" cy="260" r="125" fill="' + accent2 + '" fill-opacity=".12"/>');
-  parts.push(label(String(product.format || 'Памятка').toUpperCase() + '  /  ИТОГОВЫЙ ПРОДУКТ', 74, 68, 24, '#C9E0F3', true));
-  let titleY = 132;
-  for (const line of wrap(product.title, 45).slice(0, 2)) {
-    parts.push(label(line, 74, titleY, 48, '#FFFFFF', true)); titleY += 55;
-  }
-  const subtitleY = Math.max(231, titleY + 6);
-  paragraph(product.subtitle, 76, subtitleY, 1060, 24, '#C9E0F3', 30, 78);
-
-  const leftX = 72, rightX = 632, cardWidth = 536;
-  let leftY = 352, rightY = 352;
-  const sectionList = Array.isArray(product.sections) ? product.sections.slice(0, 3) : [];
-  sectionList.forEach((section, i) => {
-    const headline = wrap(section.heading, 29);
-    const details = wrap(section.body, 40);
-    const h = 70 + headline.length * 36 + details.length * 33 + 28;
-    parts.push(rect(leftX, leftY, cardWidth, h, 25, surface));
-    parts.push(rect(leftX, leftY, 8, h, 4, accent));
-    parts.push(label(('0' + (i + 1)).slice(-2), leftX + 30, leftY + 47, 22, accent, true));
-    let y = leftY + 47;
-    headline.forEach(line => { parts.push(label(line, leftX + 87, y, 29, ink, true)); y += 36; });
-    y += 16;
-    details.forEach(line => { parts.push(label(line, leftX + 30, y, 24, ink)); y += 33; });
-    leftY += h + 17;
-  });
-  const listBlock = (heading, items, fallbackIcon) => {
-    if (!items.length) return;
-    const linesPerItem = items.map(item => wrap(item, 39));
-    const h = 86 + linesPerItem.reduce((sum, lines) => sum + Math.max(1, lines.length) * 32 + 20, 0) + 12;
-    parts.push(rect(rightX, rightY, cardWidth, h, 25, surface));
-    parts.push(rect(rightX, rightY, cardWidth, 8, 4, accent2));
-    parts.push(label(heading, rightX + 30, rightY + 53, 30, ink, true));
-    let y = rightY + 96;
-    linesPerItem.forEach((lines, i) => {
-      parts.push('<circle cx="' + (rightX + 42) + '" cy="' + (y - 8) + '" r="13" fill="' + accent + '"/>');
-      parts.push(label(fallbackIcon === 'number' ? String(i + 1) : '✓', rightX + 34, y - 2, 19, '#FFFFFF', true));
-      lines.forEach(line => { parts.push(label(line, rightX + 67, y, 23, ink)); y += 32; });
-      y += 20;
-    });
-    rightY += h + 18;
-  };
-  listBlock('КАК ПРИМЕНЯТЬ', (product.steps || []).slice(0, 3), 'number');
-  listBlock('ПРОВЕРОЧНЫЙ СПИСОК', (product.checklist || []).slice(0, 3), 'check');
-  const takeawayY = Math.min(1540, Math.max(leftY, rightY, 1430) + 16);
-  const footerY = Math.min(1515, takeawayY);
-  parts.push(rect(72, footerY, 1096, 174, 28, '#13253D'));
-  parts.push(rect(72, footerY, 10, 174, 4, accent2));
-  parts.push(label('ГЛАВНЫЙ ВЫВОД', 110, footerY + 44, 21, '#BBD6EB', true));
-  paragraph(product.takeaway, 110, footerY + 85, 1030, 26, '#FFFFFF', 32, 77);
-  parts.push(label('NEXORA  •  ' + String(product.audience || 'Учебный проект'), 75, 1740, 20, muted));
-  parts.push('</svg>');
-  return sharp(Buffer.from(parts.join(''))).png().toBuffer();
 }
 function createProductPdfBuffer(plan) {
   return new Promise((resolve,reject)=>{
-    const doc=new PDFDocument({size:'A4',margin:0,info:{Title:plan.product.title,Author:'Все проекты #Ian'}}),chunks=[];
+    const layout=productIsBooklet(plan.product)?'landscape':'portrait';
+    const doc=new PDFDocument({size:'A4',layout,margin:0,info:{Title:plan.product.title,Author:'Все проекты #Ian'}}),chunks=[];
     doc.on('data',x=>chunks.push(x));doc.on('end',()=>resolve(Buffer.concat(chunks)));doc.on('error',reject);
-    doc.image(plan.product.imageBytes,0,0,{fit:[595.28,841.89],align:'center',valign:'center'});doc.end();
+    doc.image(plan.product.imageBytes,0,0,{fit:[doc.page.width,doc.page.height],align:'center',valign:'center'});doc.end();
   });
 }
 
@@ -306,7 +211,7 @@ const DEFENSE_INSTRUCTIONS = 'Ты — методист, который гото
 async function generateDefenseMaterial(topic,projectContent,plan,product) {
   const raw=await aiJson(DEFENSE_INSTRUCTIONS,{
     topic,projectContent,
-    slides:plan.slides.filter(s=>!s.isProductSlide).map((s,i)=>({number:i+1,title:s.title,summary:s.body||s.subtitle,bullets:s.bullets})),
+    slides:plan.slides.map((s,i)=>({number:i+1,title:s.title,summary:s.body||s.subtitle,bullets:s.bullets})),
     finalProduct:{format:product.format,title:product.title,sections:product.sections,takeaway:product.takeaway}
   },50000);
   const speech=cleanText(raw.speech,9000);
@@ -315,7 +220,7 @@ async function generateDefenseMaterial(topic,projectContent,plan,product) {
   return {speech,questions};
 }
 
-function normalizePlan(raw, topic, requestedCount, theme) {
+function normalizePlan(raw, topic, requestedCount, theme, diagramsOnly=false) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('ИИ вернул неверную структуру презентации.');
   if (containsCorruptedText(raw) || containsCorruptedText(topic)) {
     const error = new Error('ИИ вернул текст с ошибкой кодировки. Презентация не создана, чтобы не выдавать испорченный текст за готовую работу.');
@@ -347,7 +252,7 @@ function normalizePlan(raw, topic, requestedCount, theme) {
     imageQuery: normalizeText(s.imageQuery || '', 180),
     imageUrl: '', imageCredit: '', notes: normalizeText(s.notes || '', 300)
   }));
-  if (slides.some(s => !s.title || !s.imageQuery)) throw new Error('В презентации есть слайд без заголовка или описания изображения.');
+  if (slides.some(s => !s.title || (!diagramsOnly && !s.imageQuery))) throw new Error('В презентации есть слайд без заголовка или описания изображения.');
   slides[0].type = 'cover';
   const sources = (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 10)
     .map(source => typeof source === 'string'
@@ -705,79 +610,6 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
     + '/' + providers.length + ', общая длительность=' + (Date.now() - waveStartedAt) + 'ms.');
   return winner.parsed;
 }
-async function critiqueProductScreenshot(png, product) {
-  if (process.env.PRODUCT_ENABLE_GEMINI_CRITIC !== 'true') return null;
-  const provider = configuredAIProviders().find(item => item.type === 'gemini' && item.key);
-  if (!provider) return null;
-
-  try {
-    const jpeg = await sharp(png)
-      .resize({ width: 900, withoutEnlargement: true })
-      .jpeg({ quality: 78 })
-      .toBuffer();
-
-    const system = 'Ты строгий арт-директор печатных учебных материалов. Оцени скриншот A4-страницы: читаемость, типографическую иерархию, визуальный баланс, композицию, свободное пространство, соответствие теме и аккуратность. Оценивается дизайн, а не фактология. Верни только JSON формата {"score":число от 1 до 10,"issues":[{"where":"область макета","fix":"конкретная визуальная правка"}]}. Не хвали. До 4 важных правок. Если серьёзных проблем нет, верни пустой issues. Это учебный материал для печати, не веб-страница.';
-    const user = 'Оцени итоговый продукт "' + cleanText(product?.title || 'Учебный материал', 100) +
-      '" в формате "' + cleanText(product?.format || 'памятка', 40) +
-      '". Предложи только конкретные улучшения макета.';
-
-    const response = await fetch(
-      'https://generativelanguage.googleapis.com/v1beta/models/' +
-        encodeURIComponent(provider.model || 'gemini-3.8-flash') + ':generateContent',
-      {
-        method: 'POST',
-        signal: AbortSignal.timeout(8000),
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': provider.key
-        },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: [{
-            role: 'user',
-            parts: [
-              { text: user },
-              { inlineData: { mimeType: 'image/jpeg', data: jpeg.toString('base64') } }
-            ]
-          }],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 1400,
-            responseMimeType: 'application/json'
-          }
-        })
-      }
-    );
-
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data?.error?.message || 'Gemini HTTP ' + response.status);
-
-    const output = (data.candidates?.[0]?.content?.parts || [])
-      .map(part => part.text || '').join('').trim();
-    if (!output) return null;
-
-    const parsed = extractJson(output);
-    const score = Number(parsed.score);
-    if (!Number.isFinite(score)) return null;
-
-    const issues = (Array.isArray(parsed.issues) ? parsed.issues : [])
-      .slice(0, 4)
-      .map(item => {
-        if (typeof item === 'string') return cleanText(item, 300);
-        return {
-          where: cleanText(item?.where || 'макет', 100),
-          fix: cleanText(item?.fix || '', 300)
-        };
-      })
-      .filter(item => typeof item === 'string' ? item.length > 0 : item.fix.length > 0);
-
-    return { score: Math.max(1, Math.min(10, score)), issues };
-  } catch (error) {
-    console.warn('[product-design] Gemini-критик недоступен:', cleanText(error?.message || error, 220));
-    return null;
-  }
-}
-
 const PLANNER_INSTRUCTIONS = `
 Ты — редактор школьных презентаций, исследователь и профессиональный арт-директор. Верни только один валидный JSON-объект, без Markdown и комментариев.
 ЦЕЛЬ: подготовить содержательную презентацию, которую ученик сможет понять и защитить. Это не набор карточек с общими словами. Сначала продумай сюжетную линию, затем напиши каждый слайд как отдельный законченный смысловой шаг.
@@ -1102,6 +934,7 @@ async function attachImages(plan) {
   const workers = Array.from({ length: workerCount }, async () => {
     while (nextSlide < plan.slides.length && Date.now() < deadline) {
       const slide = plan.slides[nextSlide++];
+      if (slide.isProductSlide) continue;
       try {
         const query = cleanText(slide.imageQuery, 180).toLocaleLowerCase('en');
         const found = await commonsImage(query, used, [slide.title, plan.title], Math.min(deadline, Date.now() + 12000));
@@ -1125,7 +958,7 @@ async function attachImages(plan) {
     // One short AI-image fallback per deck: internet images cover the remaining slides.
     // This prevents sequential image requests from exhausting the whole generation timeout.
     for (const slide of plan.slides) {
-      if (slide.imageBytes || attempted) continue;
+      if (slide.isProductSlide || slide.imageBytes || attempted) continue;
       attempted = true;
       try {
         const generated = await generateImageBuffer(slide.imageQuery || slide.title);
@@ -1149,14 +982,14 @@ async function preparePhotosForDeck(plan) {
     while (next < plan.slides.length) {
       const index = next++;
       const slide = plan.slides[index];
-      if (!slide.imageBytes) continue;
+      if (slide.isProductSlide || !slide.imageBytes) continue;
       const ratio = imageFrameRatio(slide, index);
       const width = index === 0 ? 1600 : 1100;
       const height = Math.max(320, Math.round(width / ratio));
       try {
         slide.imageBytes = await sharp(slide.imageBytes).rotate()
           .resize(width, height, {
-            fit: slide.isProductSlide ? 'contain' : 'cover',
+            fit: 'cover',
             position: sharp.strategy.attention,
             background: { r: 255, g: 255, b: 255, alpha: 1 }
           })
@@ -1302,7 +1135,20 @@ function buildPptx(plan) {
     addText(slide, title, 0.72, 0.38, 11.6, 0.88, { fontSize: title.length > 90 ? 19 : title.length > 60 ? 23 : 28, bold: true, color: theme.ink, valign: 'mid' });
     slide.addShape('line', { x: 0.72, y: 1.29, w: 11.88, h: 0, line: { color: theme.accent2, transparency: 18, width: 1.1 } });
 
-    if (type === 'cards') {
+    if (s.isProductSlide && s.imageBytes) {
+      const wide = productIsBooklet(plan.product);
+      const frameWidth = wide ? 7.8 : 5.85;
+      const x = .75 + frameWidth + .45;
+      const data = `data:${s.imageMime};base64,${s.imageBytes.toString('base64')}`;
+      slide.addShape('roundRect', {x:.74,y:1.55,w:frameWidth,h:4.97,fill:{color:panelColor},line:{color:theme.accent2,transparency:25}});
+      const {width,height}=productPageSize(plan.product);
+      const scale=Math.min((frameWidth-.23)/width,4.75/height);
+      const w=width*scale,h=height*scale;
+      slide.addImage({data,x:.74+(frameWidth-w)/2,y:1.55+(4.97-h)/2,w,h});
+      addText(slide,s.subtitle,x,1.82,12.4-x,.42,{fontSize:12,bold:true,color:theme.ink});
+      addText(slide,s.body,x,2.38,12.4-x,1.22,{fontSize:18,color:theme.ink,valign:'top'});
+      addBullets(slide,s.bullets,x,3.8,12.4-x,theme,2);
+    } else if (type === 'cards') {
       const cards = (s.cards || []).slice(0, 4);
       const columns = cards.length <= 2 ? Math.max(1, cards.length) : 2;
       const cardW = 8.45 / columns - 0.14;
@@ -1351,7 +1197,7 @@ function buildPptx(plan) {
       if (s.subtitle) addText(slide, s.subtitle, 0.9, 5.5, 6.8, 0.62, { fontSize: 14, color: theme.muted, valign: 'top' });
       addImageOrPlaceholder(slide, s, 8.15, 1.55, 4.42, 4.9, theme);
     } else if (type === 'table') {
-      const rows = (s.table || []).slice(0, 6), columns = Math.max(1, Math.min(4, ...rows.map(row => row.length)));
+      const rows = (s.table || []).slice(0, 6), columns = Math.max(1, Math.min(4, Math.max(...rows.map(row => row.length))));
       const tableX = 0.72, tableY = 1.58, tableW = 8.45, colW = tableW / columns, rowH = 0.74;
       rows.forEach((row, rowIndex) => row.slice(0, 4).forEach((cell, colIndex) => {
         const x = tableX + colIndex * colW, y = tableY + rowIndex * rowH;
@@ -1359,6 +1205,9 @@ function buildPptx(plan) {
         addText(slide, cell, x + 0.08, y + 0.07, colW - 0.16, rowH - 0.14, { fontSize: rowIndex === 0 ? 12.5 : 11.5, bold: rowIndex === 0 || colIndex === 0, color: rowIndex === 0 ? 'FFFFFF' : theme.ink, valign: 'mid' });
       }));
       addImageOrPlaceholder(slide, s, 9.58, 1.58, 2.95, 4.7, theme);
+    } else if (type === 'image' && !s.imageBytes) {
+      addText(slide, s.body || s.subtitle, .82, 1.68, 11.6, 1.8, {fontSize:24,color:theme.ink,valign:'top'});
+      addBullets(slide,s.bullets,.86,3.62,11.55,theme,4);
     } else if (type === 'image') {
       addImageOrPlaceholder(slide, s, 0.75, 1.55, 5.75, 4.85, theme);
       addText(slide, s.body || s.subtitle, 6.85, 1.68, 5.3, 1.52, { fontSize: 19, color: theme.ink, valign: 'top' });
@@ -1458,6 +1307,30 @@ function createPresentationPdfBuffer(plan) {
           height: 100,
           ellipsis: true
         });
+      } else if (slide.isProductSlide && slide.imageBytes) {
+        const w = productIsBooklet(plan.product) ? 550 : 430;
+        const x = 68+w;
+        doc.fontSize(27).fillColor(color(theme.ink)).text(slide.title,48,30,{width:860,height:62,ellipsis:true});
+        doc.roundedRect(48,112,w,350,12).fill(color(theme.surface||'FFFFFF'));
+        doc.image(slide.imageBytes,56,120,{fit:[w-16,334],align:'center',valign:'center'});
+        doc.fontSize(11).fillColor(color(theme.muted)).text(slide.subtitle||'',x,132,{width:912-x});
+        doc.fontSize(17).fillColor(color(theme.ink)).text(slide.body||'',x,165,{width:912-x,height:110,ellipsis:true});
+        for(const [index,item] of (slide.bullets||[]).slice(0,2).entries()){
+          doc.fontSize(13).fillColor(color(theme.ink)).text(item,x,280+index*68,{width:912-x,height:66,ellipsis:true});
+        }
+      } else if (slide.type === 'comparison') {
+        doc.fontSize(27).fillColor(color(theme.ink)).text(slide.title,48,33,{width:865,height:62,ellipsis:true});
+        const panelWidth=slide.imageBytes?259:422;
+        for(const [index,items] of [slide.leftItems||[],slide.rightItems||[]].entries()){
+          const x=48+index*(panelWidth+16);
+          doc.roundedRect(x,120,panelWidth,330,12).fill(color(theme.surface||'FFFFFF'));
+          doc.fontSize(16).fillColor(color(theme.ink)).text(index?slide.rightTitle||'':slide.leftTitle||'',x+18,138,{width:panelWidth-36,height:55,ellipsis:true});
+          items.slice(0,4).forEach((item,row)=>{
+            const y=204+row*58;
+            doc.circle(x+20,y+7,3).fill(color(theme.accent));
+            doc.fontSize(13).fillColor(color(theme.ink)).text(item,x+32,y,{width:panelWidth-48,height:52,ellipsis:true});
+          });
+        }
       } else if (slide.type === 'quote') {
         doc.fontSize(12).fillColor(color(theme.ink)).text('КЛЮЧЕВАЯ МЫСЛЬ', 48, 55, { width: 800 });
         doc.fontSize(28).fillColor(color(theme.ink)).text(normalizeText(slide.quote || slide.body || slide.title, 250), 48, 125, {
@@ -1489,11 +1362,9 @@ function createPresentationPdfBuffer(plan) {
           y += 105;
         }
 
-        const bulletItems = slide.type === 'comparison'
-          ? [...(slide.leftItems || []).slice(0, 2), ...(slide.rightItems || []).slice(0, 2)]
-          : slide.type === 'process'
-            ? (slide.steps || []).slice(0, 4)
-            : (slide.bullets || []).slice(0, 4);
+        const bulletItems = slide.type === 'process'
+          ? (slide.steps?.length?slide.steps:slide.bullets||[]).slice(0,5)
+          : (slide.bullets || []).slice(0,4);
         for (const item of bulletItems) {
           if (y > 440 || slide.type === 'table') break;
           doc.circle(54, y + 8, 4).fill(color(theme.accent));
@@ -1516,7 +1387,7 @@ function createPresentationPdfBuffer(plan) {
         }
         if (slide.type === 'table' && Array.isArray(slide.table) && slide.table.length) {
           const rows = slide.table.slice(0, 6).filter(row => Array.isArray(row));
-          const columns = Math.max(1, Math.min(4, ...rows.map(row => row.length)));
+          const columns = Math.max(1, Math.min(4, Math.max(...rows.map(row => row.length))));
           const tableWidth = slide.imageBytes ? 540 : 855;
           const colWidth = tableWidth / columns;
           const rowHeight = Math.min(52, Math.max(27, (465 - y) / Math.max(rows.length, 1)));
@@ -1536,7 +1407,7 @@ function createPresentationPdfBuffer(plan) {
         }
       }
 
-      if (slide.imageBytes && !isCover) {
+      if (slide.imageBytes && !isCover && !slide.isProductSlide) {
         try {
           const x = isCover ? 605 : 625;
           const y = isCover ? 95 : 130;
@@ -1547,16 +1418,6 @@ function createPresentationPdfBuffer(plan) {
         } catch (error) {
           console.warn('PDF image embed failed:', error.message);
         }
-      } else if (!isCover && slide.type !== 'quote') {
-        // Topic-oriented editorial illustration fallback when a real photo could not be fetched.
-        doc.save();
-        doc.roundedRect(625, 135, 280, 255, 26).fill(color('FFFFFF'));
-        doc.circle(770, 245, 82).fill(color(theme.accent2));
-        doc.circle(810, 210, 37).fill(color(theme.accent));
-        doc.roundedRect(665, 310, 190, 18, 9).fill(color(theme.bg));
-        doc.roundedRect(665, 341, 145, 12, 6).fill(color(theme.accent2));
-        doc.roundedRect(665, 365, 165, 10, 5).fill(color(theme.accent));
-        doc.restore();
       }
 
       doc.fontSize(9).fillColor(color(isCover ? 'FFFFFF' : theme.muted)).text(
@@ -1807,7 +1668,8 @@ function publicProject(plan) {
     practicalPart: plan.practicalPart,
     defense: plan.defense,
     sources: plan.sources,
-    slideCount: plan.slides.length
+    slideCount: plan.slides.length,
+    ...(plan.presentationWarning ? {presentationWarning:plan.presentationWarning} : {})
   };
 }
 async function generateProject(body, onProgress = () => {}, onCheckpoint = async () => {}, onFileReady = async () => {}) {
@@ -1825,7 +1687,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   // Stage 2: create and render the actual project product BEFORE planning the slides.
   onProgress(22, 'product', '🧩 Создаём итоговый продукт проекта...');
   const product = await generateFinalProduct(topic, projectContent, body.productType);
-  product.imageBytes = await renderProductImage(product, theme);
+  product.imageBytes = await renderProductImageFallback(product, theme);
   if (!Buffer.isBuffer(product.imageBytes) || !product.imageBytes.length) {
     throw new Error('Не удалось сохранить изображение итогового продукта. Презентация не будет собрана без него.');
   }
@@ -1854,16 +1716,29 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
       school: cleanText(body.school, 100)
     },
     extraRequirements: cleanText(body.extraRequirements || body.requirements, 1200),
-    requiredStructure: ['обложка и введение', 'исследовательский вопрос или проблема', 'факты и объяснения', 'практическая часть', 'демонстрация готового итогового продукта', 'содержательное раскрытие темы на последнем слайде'],
+    requiredStructure: ['обложка и введение', 'исследовательский вопрос или проблема', 'факты и объяснения', 'практическая часть', 'содержательное раскрытие темы на последнем слайде'],
     outputRules: 'Верни ровно requestedSlides слайдов, каждый с конкретным содержанием и собственным imageQuery. Свяжи практическую часть с finalProduct. Не добавляй фиктивную статистику, результаты, шаблоны или вымышленные ссылки.'
   };
-  const raw = await generateValidatedPresentation(
-    topic, contentCount, payload,
-    PLANNER_INSTRUCTIONS + '\nОБЯЗАТЕЛЬНО опирайся на projectContent и finalProduct. Итоговый продукт уже создан: отрази его реальное название, назначение и содержание. Не выдумывай результаты практики.'
-  );
-  const plan = normalizePlan(raw, topic, contentCount, theme);
+  let plan;
+  try {
+    const raw = await generateValidatedPresentation(
+      topic, contentCount, payload,
+      PLANNER_INSTRUCTIONS + '\nОБЯЗАТЕЛЬНО опирайся на projectContent и finalProduct. Не добавляй отдельный слайд с продуктом: генератор вставит его сам. Не выдумывай результаты практики.'
+    );
+    plan = normalizePlan(raw, topic, contentCount, theme);
+  } catch (error) {
+    const recovered = presentationFromProject(topic, projectContent, contentCount);
+    if (!recovered) throw error;
+    console.warn('[presentation] Building slides from available project content:', error.code || error.name);
+    plan = normalizePlan(recovered, topic, recovered.slides.length, theme, true);
+    const total = plan.slides.length+1;
+    plan.presentationWarning = total===count
+      ? 'Презентация собрана из подготовленного текста проекта после сбоя ИИ.'
+      : `Презентация собрана из подготовленного текста проекта. Доступно ${total} из ${count} запрошенных слайдов.`;
+  }
   plan.projectContent = projectContent;
   plan.product = product;
+  appendProductSlide(plan, product, plan.slides.length+1);
   await onCheckpoint({ stage: 'presentation-plan', project: publicProject(plan) });
 
   // Stage 4: write a defense speech against the final slide order and the real product.
@@ -1882,8 +1757,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
 
   // Stage 5: fetch slide-specific photos, then add the exact saved product image.
   onProgress(78, 'images', '🖼️ Подбираем фотографии для слайдов...');
-  await attachImages(plan);
-  appendProductSlide(plan, product, count);
+  if (!plan.presentationWarning) await attachImages(plan);
   await preparePhotosForDeck(plan);
   await onCheckpoint({ stage: 'images-ready', project: publicProject(plan) });
 
@@ -2106,10 +1980,17 @@ app.post('/api/edit-project', metered(async (req, res) => {
   const plan = normalizePlan(raw, editTopic, contentCount, inferTheme(project.title || '', ''));
   plan.projectContent = project.projectContent || null;
   plan.product = await generateFinalProduct(editTopic, plan.projectContent || { conclusion: plan.summary }, project.product?.format || 'памятка');
-  plan.product.imageBytes = await renderProductImage(plan.product, plan.theme);
-  const defenseMaterial = await generateDefenseMaterial(editTopic, plan.projectContent || { conclusion: plan.summary }, plan, plan.product);
-  plan.defense = defenseMaterial.speech;
-  if (plan.projectContent) plan.projectContent.defenseQuestions = defenseMaterial.questions;
+  plan.product.imageBytes = await renderProductImageFallback(plan.product, plan.theme);
+  appendProductSlide(plan, plan.product, count);
+  try {
+    const defenseMaterial = await generateDefenseMaterial(editTopic, plan.projectContent || { conclusion: plan.summary }, plan, plan.product);
+    plan.defense = defenseMaterial.speech;
+    if (plan.projectContent) plan.projectContent.defenseQuestions = defenseMaterial.questions;
+  } catch (error) {
+    console.warn('[defense] Edited presentation kept after speech generation error:', error.code || error.name);
+    plan.defenseWarning = 'Не удалось подготовить новую речь для защиты. Презентация и остальные материалы сохранены.';
+    plan.defense = '';
+  }
   const prior = new Set();
   oldSlides.forEach((slide, index) => {
     if (plan.slides[index] && slide.imageUrl && !prior.has(slide.imageUrl)) {
@@ -2118,7 +1999,6 @@ app.post('/api/edit-project', metered(async (req, res) => {
     }
   });
   await attachImages(plan);
-  appendProductSlide(plan, plan.product, count);
   await preparePhotosForDeck(plan);
   const built = await withTimeout(buildFiles(plan), 55000, 'Сборка файлов');
   res.json({ project: publicProject(plan), files: built.files, fileErrors: built.fileErrors });
@@ -2380,4 +2260,4 @@ if (process.env.NODE_ENV !== 'test') {
     if (!process.env.OPENAI_API_KEY) console.warn('OPENAI_API_KEY is not configured.');
   });
 }
-export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback };
+export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject };
