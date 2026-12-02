@@ -60,7 +60,7 @@
   if(progress.attempt!==lastAttempt){lastAttempt=progress.attempt;lastSource="";}
   $("nx-live-provider").textContent=String(progress.provider||"NEXORA AI").slice(0,80);
   $("nx-live-count").textContent=source.length.toLocaleString("ru-RU")+" символов";
-  $("nx-live-phase").textContent=progress.phase==="reviewing"?"ИИ проверяет код и игровые механики":progress.phase==="repairing"?"ИИ исправляет обнаруженные ошибки":progress.phase==="writing"?"Получаю реальный HTML / CSS / JS":"Ожидаю ответ модели";
+  $("nx-live-phase").textContent=progress.phase==="parallel"?"DeepSeek и Gemini создают варианты одновременно":progress.phase==="reviewing"?"ИИ проверяет код и игровые механики":progress.phase==="repairing"?"ИИ исправляет обнаруженные ошибки":progress.phase==="writing"?"Получаю реальный HTML / CSS / JS":"Ожидаю ответ модели";
   if(source!==lastSource||!source){pre.textContent=source||"Ожидаю первые строки кода…";pre.scrollTop=pre.scrollHeight;lastSource=source;}
  }
  function revealGame(){
@@ -225,10 +225,11 @@
      // Retry with the original id; the live server deduplicates repeated starts.
      needsStart=++missing>=2;
      setStatus("Восстанавливаю задание на сервере…");
-    }else if([502,503,504].includes(response.status)&&data.error!=="generation_unavailable"){
+    }else if((response.status===429&&data.error==="rate_limited")||([502,503,504].includes(response.status)&&data.error!=="generation_unavailable")){
      if(data.error==="job_capacity"){terminal=true;throw Error(data.message);}
-     setStatus("Сервер временно недоступен. Задание сохранено…");
+     setStatus("Сервер временно занят. Задание сохранено…");
      needsStart=starting;
+     await new Promise(resolve=>setTimeout(resolve,7500));
     }else{
      terminal=true;break;
     }
@@ -259,7 +260,18 @@
     :"На телефоне проводите пальцем по игровому полю или держите стрелки. Нажмите «Действие» для прыжка/выстрела. Компьютер: WASD, стрелки, пробел, мышь; Esc — выход.";
    setStatus("Проверяю начало игры, движение и видимость сцены…");
    $("nx-live-phase").textContent="Проверка игровых кадров и управления";
-   await compileGame(raw,true);showReady();
+   const alternative=data.alternative;
+   if(alternative&&typeof alternative.html==="string"&&alternative.html!==raw){
+    try{await compileGame(raw,false);}
+    catch(firstError){
+     if(!firstError.runtime)throw firstError;
+     setStatus("Первый вариант не запустился. Проверяю код второй модели…");
+     raw=alternative.html;code.value=raw;currentReview=alternative.review||{status:"needs_review",issues:[]};
+     showLive({provider:alternative.provider,phase:"writing",source:raw,attempt:"alternative"});
+     await compileGame(raw,true);
+    }
+   }else await compileGame(raw,true);
+   showReady();
    reportReview();persistGame();
    setStatus(currentReview.status==="passed"?"Игра готова к запуску.":"Черновик сохранён. Можно проверить его лично.");
   }catch(e){

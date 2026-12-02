@@ -28,14 +28,14 @@ export async function gatewayGameRequest({apiUrl,secret,fetchImpl,prompt,timeout
  if(!r.ok)throw Error('game_gateway_review_http');
  const data=await r.json();return {answer:data.answer,provider:String(data.provider||'NEXORA AI').slice(0,70)};
 }
-export async function requestGameVerdict({html,idea,dimension,providers,fetchImpl=fetch,apiUrl,secret='',generator}){
+export async function requestGameVerdict({html,idea,dimension,providers,fetchImpl=fetch,apiUrl,secret='',generator,maxAttempts=4,budgetMs=85000,allowGateway=true}){
  const prompt=instruction+'\n'+JSON.stringify({idea,dimension,html});
  // Prefer a second model if available. Otherwise use a fresh request to the
  // same provider, not the generation response itself.
  const sorted=prioritizeGameProviders(providers,generator);
  // Try up to four configured candidates, including the generator and coding backups.
- const deadline=Date.now()+85000;
- for(const p of sorted.slice(0,4)){
+ const deadline=Date.now()+budgetMs;
+ for(const p of sorted.slice(0,maxAttempts)){
   const remaining=deadline-Date.now();if(remaining<5000)break;
   try{
    const gemini=p.kind==='gemini';
@@ -47,7 +47,7 @@ export async function requestGameVerdict({html,idea,dimension,providers,fetchImp
    const verdict=parseGameVerdict(answer);if(verdict)return {...verdict,reviewer:p.name};
   }catch(error){console.warn('[game-review] Reviewer failed:',p.name,error.name);}
  }
- try{const r=await gatewayGameRequest({apiUrl,secret,fetchImpl,prompt});const verdict=parseGameVerdict(r.answer);if(verdict)return {...verdict,reviewer:r.provider};}catch{}
+ if(allowGateway)try{const r=await gatewayGameRequest({apiUrl,secret,fetchImpl,prompt});const verdict=parseGameVerdict(r.answer);if(verdict)return {...verdict,reviewer:r.provider};}catch{}
  throw Object.assign(Error('ИИ-проверка игры недоступна. Код не опубликован, попробуйте ещё раз.'),{status:503});
 }
 export async function reviewAndRepairGame({result,idea,dimension,providers,fetchImpl,apiUrl,secret,repair,validate,progress=()=>{},verdictImpl=requestGameVerdict}){

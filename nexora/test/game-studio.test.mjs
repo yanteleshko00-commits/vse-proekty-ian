@@ -788,10 +788,26 @@ test('Game Studio supports dedicated credentials and alternate Gemini environmen
  const {gameTextProviders}=await import('../game-code.js');
  const keys=['GAME_DEEPSEEK_API_KEY','DEEPSEEK_API_KEY','GAME_GEMINI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','GAME_GEMINI_MODEL','GEMINI_MODEL','GAME_GEMINI_FALLBACK_MODEL'];
  const before=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
- try{for(const k of keys)delete process.env[k];process.env.DEEPSEEK_API_KEY='shared-test';process.env.GAME_DEEPSEEK_API_KEY='game-test';process.env.GOOGLE_API_KEY='google-test';const p=gameTextProviders();assert.equal(p[0].key,'game-test');assert.equal(p.find(x=>x.kind==='gemini').key,'google-test');assert.equal(p.find(x=>x.kind==='gemini').model,'gemini-3.6-flash');assert.equal(p.filter(x=>x.kind==='gemini').length,2);}finally{for(const k of keys){if(before[k]===undefined)delete process.env[k];else process.env[k]=before[k];}}
+ try{for(const k of keys)delete process.env[k];process.env.DEEPSEEK_API_KEY='shared-test';process.env.GAME_DEEPSEEK_API_KEY='game-test';process.env.GOOGLE_API_KEY='google-test';const p=gameTextProviders();assert.equal(p[0].key,'game-test');assert.equal(p.find(x=>x.kind==='gemini').key,'google-test');assert.equal(p.find(x=>x.kind==='gemini').model,'gemini-3.8-flash');assert.equal(p.filter(x=>x.kind==='gemini').length,2);}finally{for(const k of keys){if(before[k]===undefined)delete process.env[k];else process.env[k]=before[k];}}
 });
 test('game review reaches healthy Gemini fallback after auth and overload errors',async()=>{
  const {requestGameVerdict}=await import('../game-review.js');
  const providers=[{name:'DeepSeek',kind:'deepseek',url:'https://example.invalid/deepseek',key:'test',model:'deepseek-flash'},{name:'Gemini',kind:'gemini',url:'https://example.invalid/gemini/',key:'test',model:'gemini-3.8-flash'},{name:'Gemini резервный',kind:'gemini',url:'https://example.invalid/gemini/',key:'test',model:'gemini-3.6-flash'}];
  let calls=0;const verdict=await requestGameVerdict({html:'game',idea:'test',dimension:'3d',providers,generator:'Gemini резервный',fetchImpl:async()=>{calls++;return calls<3?new Response('{}',{status:calls===1?401:503}):new Response(JSON.stringify({candidates:[{content:{parts:[{text:'{"ok":true,"issues":[]}'}]}}]}),{status:200});}});assert.equal(calls,3);assert.equal(verdict.reviewer,'Gemini резервный');assert.equal(verdict.ok,true);
 });
+
+test('DeepSeek and Gemini generate simultaneously and a successful reviewed alternative survives',async()=>{
+ const {makeCodeGame}=await import('../game-code.js'),{createServer}=await import('node:http');
+ const keys=['DEEPSEEK_API_KEY','GEMINI_API_KEY','GAME_DEEPSEEK_MODEL','GAME_GEMINI_MODEL','GAME_GEMINI_FALLBACK_MODEL'];
+ const old=Object.fromEntries(keys.map(k=>[k,process.env[k]]));Object.assign(process.env,{DEEPSEEK_API_KEY:'test',GEMINI_API_KEY:'test',GAME_DEEPSEEK_MODEL:'deepseek-flash',GAME_GEMINI_MODEL:'gemini-3.8-flash',GAME_GEMINI_FALLBACK_MODEL:'gemini-3.8-flash'});
+ const game=label=>'<!doctype html><html><head><title>'+label+'</title></head><body><canvas width="720" height="420"></canvas><script>const canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");let x=10;document.addEventListener("keydown",e=>{x+=10});function draw(){ctx.fillRect(x,10,20,20);requestAnimationFrame(draw)}draw();</script></body></html>';
+ const first=game('DeepSeek'),second=game('Gemini');let started=0,release;const barrier=new Promise(r=>release=r);
+ const mock=async(url,options)=>{const gemini=url.includes('googleapis.com'),review=options.body.includes('NEXORA_GAME_REVIEW');let answer;
+  if(review)answer=options.body.includes('DeepSeek')?'{"ok":false,"issues":["missing requested mechanic"]}':'{"ok":true,"issues":[]}';
+  else{started++;if(started===2)release();await Promise.race([barrier,new Promise((_,reject)=>setTimeout(()=>reject(Error('not parallel')),500))]);answer=gemini?second:first;}
+  return new Response(JSON.stringify(gemini?{candidates:[{content:{parts:[{text:answer}]}}]}:{choices:[{message:{content:answer}}]}),{status:200});};
+ const server=createServer((req,res)=>void makeCodeGame(req,res,{fetchImpl:mock}));await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ try{const response=await fetch('http://127.0.0.1:'+server.address().port,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea:'Игра с перемещением героя'})});const data=await response.json();assert.equal(response.status,200,JSON.stringify(data));assert.equal(started,2);assert.equal(data.parallel,true);assert.equal(data.provider,'Gemini');assert.equal(data.html,second);assert.equal(data.review.status,'passed');assert.equal(data.alternative.html,first);assert.equal(data.alternative.review.status,'needs_review');}
+ finally{await new Promise(r=>server.close(r));for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}}
+});
+test('existing game job polling bypasses account generation reservations',async()=>{const server=await readFile(join(root,'server.js'),'utf8');assert.match(server,/if\(typeof input\.jobId==='string'\|\|existingGameJob\(input\)\)return handler\(req,res\)/);});

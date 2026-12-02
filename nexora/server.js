@@ -25,7 +25,7 @@ import { mathAnswerPrompt } from './math-prompt.js';
 import { textBridge, textBridgeHealth } from './text-bridge.js';
 import { CONTEXT as ARGOSHA_CONTEXT, contextFor, messageHistory, toolForQuery, safeArgoshaAction, parseArgoshaAnswer, argoshaSystemPrompt, localArgoshaReply } from './argosha-core.js';
 import { makeGame } from './game-studio.js';
-import {makeCodeGame,prepareGamePreview,serveGamePreview,repairGameRuntime} from './game-code.js';
+import {makeCodeGame,prepareGamePreview,serveGamePreview,repairGameRuntime,existingGameJob} from './game-code.js';
 import { validateChatRequest, chatPrompt, CHAT_POLICY, chatRequestStudio, chatStudioReply, enforceChatReply } from './chat-core.js';
 import { appendFractionWorking, fractionHelpForProblem } from './math-fractions.js';
 import { inferMathKind, mathStudyGuide, datasetHint, MATH_KINDS, MATH_LEVELS } from './math-curriculum.js';
@@ -845,7 +845,13 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     }catch(e){console.error('Game Studio engine error:',e.message);return send(res,500,'Движок игры недоступен.')}
   }
   if(req.method === 'POST' && url.pathname === '/api/game/generate')return accountGeneration(req,res,makeGame,'game');
-  if(req.method === 'POST' && url.pathname === '/api/game/code')return accountGeneration(req,res,makeCodeGame,'game');
+  if(req.method === 'POST' && url.pathname === '/api/game/code'){
+    let input;try{if(!String(req.headers['content-type']||'').startsWith('application/json'))throw Error('json');input=await readJson(req,5000);if(!input||typeof input!=='object'||Array.isArray(input))throw Error('json');}catch{return send(res,400,JSON.stringify({ok:false,message:'Некорректный запрос игры.'}),{'Content-Type':'application/json; charset=utf-8'});}
+    // Polls and already accepted request IDs are reads of existing work, not new billable generations.
+    const handler=(request,response)=>makeCodeGame(request,response,{input});
+    if(typeof input.jobId==='string'||existingGameJob(input))return handler(req,res);
+    return accountGeneration(req,res,handler,'game');
+  }
   if(req.method === 'POST' && url.pathname === '/api/game/preview')return prepareGamePreview(req,res);
   if(req.method === 'POST' && url.pathname === '/api/game/repair')return accountGeneration(req,res,repairGameRuntime,'game');
   if(req.method === 'GET' && url.pathname.startsWith('/game/preview/'))return serveGamePreview(res,url.pathname.slice('/game/preview/'.length));
