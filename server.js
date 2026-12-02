@@ -53,6 +53,13 @@ const openai = process.env.OPENAI_API_KEY
   : null;
 // Avoid repeatedly calling OpenAI after a confirmed exhausted-quota response.
 let openAIQuotaBlockedUntil = 0;
+const providerCooldowns = new Map();
+function providerAvailable(provider) { return (providerCooldowns.get(provider.name)||0)<=Date.now() && !(provider.name==='OpenAI' && openAIQuotaBlockedUntil>Date.now()); }
+function rememberProviderFailure(provider,error) {
+ const status=Number(error?.status);
+ const delay=[401,403].includes(status)?300000:status===429?60000:[500,502,503,504].includes(status)?15000:0;
+ if(delay)providerCooldowns.set(provider.name,Math.max(providerCooldowns.get(provider.name)||0,Date.now()+delay));
+}
 function isOpenAIQuotaError(error) {
   const message = cleanText(error?.message || '', 500).toLowerCase();
   return Number(error?.status) === 429 && (error?.code === 'insufficient_quota' || /insufficient_quota|exceeded your current quota|billing hard limit|no credits remaining/.test(message));
@@ -392,7 +399,7 @@ async function callAIProvider(provider, instructions, input, jsonMode, timeout) 
   const requestTimeout = Math.min(timeout, 55000);
   const signal = AbortSignal.timeout(requestTimeout);
   if(provider.type==='deepseek-proxy'){
-    const response=await fetch('https://nexora-lobby.onrender.com/internal/deepseek/text',{method:'POST',signal,headers:{'Content-Type':'application/json','X-NEXORA-Chat-Token':process.env.NEXORA_CHAT_INTERNAL_TOKEN},body:JSON.stringify({instructions,input,jsonMode})});
+    const response=await fetch(serviceConfig().lobby.replace(/\/$/,'')+'/internal/deepseek/text',{method:'POST',signal,headers:{'Content-Type':'application/json','X-NEXORA-Chat-Token':process.env.NEXORA_CHAT_INTERNAL_TOKEN},body:JSON.stringify({instructions,input,jsonMode})});
     const data=await response.json().catch(()=>({}));
     if(!response.ok||typeof data.output!=='string'||!data.output.trim())throw Object.assign(new Error('DeepSeek relay HTTP '+response.status),{status:response.status});
     return data.output;
@@ -426,13 +433,13 @@ async function callAIProvider(provider, instructions, input, jsonMode, timeout) 
       })
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(provider.name + ': ' + providerErrorMessage(data, response.status));
+    if (!response.ok) throw Object.assign(new Error(provider.name + ': ' + providerErrorMessage(data, response.status)),{status:response.status});
     return (Array.isArray(data.content) ? data.content : []).filter(block => block.type === 'text').map(block => block.text || '').join('');
   }
   if (provider.type === 'gemini') {
     // Gemini capacity can vary by model. Try the configured model, then current supported fallbacks.
     const models = [...new Set([provider.model, 'gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.5-flash-lite'].filter(Boolean))];
-    let lastError = null;
+    let lastError = null, lastStatus = 0;
     for (const model of models) {
       const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(provider.key);
       const response = await fetch(url, {
@@ -445,17 +452,18 @@ async function callAIProvider(provider, instructions, input, jsonMode, timeout) 
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
+        lastStatus = response.status;
         lastError = provider.name + ' (' + model + '): ' + providerErrorMessage(data, response.status);
         // Try another supported model for temporary load, quota-per-model, or unavailable-model errors.
         if ([404, 429, 500, 502, 503, 504].includes(response.status) || /high demand|overloaded|temporar|resource_exhausted|not available to new users|no longer available/i.test(lastError)) continue;
-        throw new Error(lastError);
+        throw Object.assign(new Error(lastError),{status:response.status});
       }
       const output = (data.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('').trim();
       if (output) return output;
       lastError = provider.name + ' (' + model + '): API returned no text content.';
       if (data.promptFeedback?.blockReason) lastError += ' Block reason: ' + data.promptFeedback.blockReason;
     }
-    throw new Error(lastError || provider.name + ': все резервные модели временно недоступны.');
+    throw Object.assign(new Error(lastError || provider.name + ': все резервные модели временно недоступны.'),{status:lastStatus});
   }
   if (provider.type === 'openai-compatible') {
     const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + provider.key,
@@ -502,7 +510,7 @@ async function callAIProvider(provider, instructions, input, jsonMode, timeout) 
           ? message.content.map(part => typeof part === 'string' ? part : (part?.text || '')).join('')
           : '';
     }
-    if (!response.ok) throw new Error(provider.name + ': ' + providerErrorMessage(data, response.status));
+    if (!response.ok) throw Object.assign(new Error(provider.name + ': ' + providerErrorMessage(data, response.status)),{status:response.status});
     if (!output.trim()) {
       const finishReason = data.choices?.[0]?.finish_reason;
       throw new Error(provider.name + ': пустой ответ от модели' + (finishReason ? ' (finish_reason: ' + finishReason + ')' : '') + '.');
@@ -516,15 +524,13 @@ async function callAIProvider(provider, instructions, input, jsonMode, timeout) 
       body: JSON.stringify({ messages: [{ role: 'system', content: instructions }, { role: 'user', content: input }], max_tokens: 10000 })
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok || data.success === false) throw new Error(provider.name + ': ' + providerErrorMessage(data, response.status));
+    if (!response.ok || data.success === false) throw Object.assign(new Error(provider.name + ': ' + providerErrorMessage(data, response.status)),{status:response.status});
     return data.result?.response || data.result?.choices?.[0]?.message?.content || '';
   }
   throw new Error('Неизвестный ИИ-провайдер: ' + provider.name);
 }
 async function runAIWithFallback(instructions, input, jsonMode, timeout = REQUEST_TIMEOUT_MS) {
-  const providers = configuredAIProviders().filter(provider =>
-    !(provider.name === 'OpenAI' && openAIQuotaBlockedUntil > Date.now())
-  );
+  const providers = configuredAIProviders().filter(providerAvailable);
   if (!providers.length) throw new Error('Не подключены ИИ-провайдеры. Для Alice AI LLM настрой YANDEX_API_KEY и YANDEX_FOLDER_ID в Render → Environment.');
   const failures = [];
   // Use one shared AI time budget instead of spending 18 seconds on every provider.
@@ -538,6 +544,7 @@ async function runAIWithFallback(instructions, input, jsonMode, timeout = REQUES
       if (badAnswer(output)) throw new Error(provider.name + ': пустой или повреждённый ответ.');
       return { output, provider: provider.name };
     } catch (error) {
+      rememberProviderFailure(provider,error);
       if (provider.name === 'OpenAI' && isOpenAIQuotaError(error)) {
         openAIQuotaBlockedUntil = Date.now() + 15 * 60 * 1000;
       }
@@ -579,9 +586,7 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
   const input = 'Return a valid json object matching the requested schema.\nPayload: ' + JSON.stringify(payload);
   const configured = configuredAIProviders();
   const preferredName = configured.find(p => task === 'presentation' && p.type === 'gemini')?.name || configured.find(p => p.name === 'DeepSeek')?.name || configured.find(p => p.type.startsWith('alice'))?.name || configured[0]?.name;
-  const providers = configuredAIProviders().filter(provider =>
-    !(provider.name === 'OpenAI' && openAIQuotaBlockedUntil > Date.now())
-  ).map(provider => ({ ...provider, taskPriority: provider.name === preferredName ? 0 : 1 }));
+  const providers = configuredAIProviders().filter(providerAvailable).map(provider => ({ ...provider, taskPriority: provider.name === preferredName ? 0 : 1 }));
   if (!providers.length) {
     throw new Error('Нет доступных ИИ-провайдеров: проверь ключи в Render. OpenAI может быть временно пропущен после ошибки исчерпанной квоты.');
   }
@@ -624,6 +629,7 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
         elapsedMs: Date.now() - startedAt
       };
     } catch (error) {
+      rememberProviderFailure(provider,error);
       // Parallel presentation generation must also remember exhausted OpenAI quota.
       // Otherwise every stage retries the same dead key and produces repeated 429 errors.
       if (provider.name === 'OpenAI' && isOpenAIQuotaError(error)) {
