@@ -547,7 +547,13 @@ html[data-nx-installed] .nx-pwa-dock>a[data-preview] svg{transform:scale(1.035)}
  html[data-nx-installed] .nx-pwa-dock::before{background:#f4f4f7}
  @media(prefers-color-scheme:dark){html[data-nx-installed] .nx-pwa-dock::before{background:#25252a}}
 }
-</style><script src="/nexora-app-dock.js?v=6" defer></script></head>
+
+/* Liquid Glass v7: bounded transparent WebGL highlights, CSS remains the fallback. */
+html[data-nx-installed] .nx-pwa-dock>.nx-dock-webgl{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;border-radius:inherit;display:none}
+html[data-nx-installed] .nx-pwa-dock[data-nx-webgl]>.nx-dock-webgl:not([hidden]){display:block}
+html[data-nx-installed] .nx-pwa-dock>a{z-index:2}
+@media(prefers-reduced-motion:reduce),(prefers-reduced-transparency:reduce){html[data-nx-installed] .nx-pwa-dock[data-nx-webgl]>.nx-dock-webgl{display:none!important}}
+</style><script src="/nexora-app-dock.js?v=7" defer></script></head>
 <body class="nx-redesign">
 <div class="app">
   <aside class="sidebar" id="sidebar" aria-label="Меню чата">

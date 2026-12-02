@@ -19,8 +19,107 @@
   dock.style.setProperty('--nx-light-y',pct(dragY===null?18:(dragY-bounds.top)/Math.max(1,bounds.height)*100));
   dock.style.setProperty('--nx-lens-x',pct((center-x)/Math.max(1,target.offsetWidth)*100));
   dock.style.setProperty('--nx-lens-y',pct(localY));
-  set('x',x+'px');set('y',target.offsetTop+'px');set('w',target.offsetWidth+'px');set('h',target.offsetHeight+'px');set('stretch',String(reduce.matches?1:stretch));set('scale',String(reduce.matches?1:scale));
+  set('x',x+'px');set('y',target.offsetTop+'px');set('w',target.offsetWidth+'px');set('h',target.offsetHeight+'px');set('stretch',String(reduce.matches?1:stretch));set('scale',String(reduce.matches?1:scale));wakeGPU();
  }
+
+
+ // GPU optical coating only: the real page backdrop remains the CSS glass layer.
+ const transparency=window.matchMedia('(prefers-reduced-transparency: reduce)');
+ const darkGlass=window.matchMedia('(prefers-color-scheme: dark)');
+ let gpu=null,gpuFailed=false,gpuFrame=0,gpuUntil=0;
+ function stopGPU(){cancelAnimationFrame(gpuFrame);gpuFrame=0;dock.removeAttribute('data-nx-webgl');if(gpu)gpu.canvas.hidden=true;}
+ function setupGPU(){
+  if(!installed()||reduce.matches||transparency.matches||gpuFailed)return;
+  if(gpu){gpu.canvas.hidden=false;return;}
+  const canvas=document.createElement('canvas');canvas.className='nx-dock-webgl';canvas.setAttribute('aria-hidden','true');
+  let gl;
+  try{
+   gl=canvas.getContext('webgl',{alpha:true,antialias:false,premultipliedAlpha:false,depth:false,stencil:false,powerPreference:'low-power'});
+   if(!gl)throw Error('WebGL unavailable');
+   const compile=(type,source)=>{const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){gl.deleteShader(s);throw Error('Glass shader compilation failed');}return s;};
+   const vs=compile(gl.VERTEX_SHADER,'attribute vec2 aPos;void main(){gl_Position=vec4(aPos,0.,1.);}');
+   const fs=compile(gl.FRAGMENT_SHADER,`
+precision mediump float;
+uniform vec2 uSize,uPointer;
+uniform vec4 uLens;
+uniform float uTime,uDark,uPress;
+float capsule(vec2 p,vec2 c,vec2 halfSize){
+ float r=min(halfSize.x,halfSize.y);
+ vec2 q=abs(p-c)-(halfSize-vec2(r));
+ return length(max(q,0.))+min(max(q.x,q.y),0.)-r;
+}
+vec2 normalAt(vec2 p,vec2 c,vec2 halfSize){
+ float x=capsule(p+vec2(.65,0.),c,halfSize)-capsule(p-vec2(.65,0.),c,halfSize);
+ float y=capsule(p+vec2(0.,.65),c,halfSize)-capsule(p-vec2(0.,.65),c,halfSize);
+ return normalize(vec2(x,y)+vec2(.0001));
+}
+void main(){
+ vec2 p=vec2(gl_FragCoord.x,uSize.y-gl_FragCoord.y);
+ vec2 c=uSize*.5;
+ vec2 lensCenter=uLens.xy+uLens.zw*.5;
+ float d=capsule(p,c,c-vec2(1.));
+ float l=capsule(p,lensCenter,max(vec2(1.),uLens.zw*.5-vec2(1.)));
+ vec2 n=normalAt(p,c,c-vec2(1.));
+ vec2 ln=normalAt(p,lensCenter,max(vec2(1.),uLens.zw*.5-vec2(1.)));
+ vec2 light=normalize(vec2((uPointer.x-c.x)/max(c.x,1.),-.9)+vec2(.001));
+ float fresnel=pow(max(0.,dot(n,light)),3.);
+ float lensFresnel=pow(max(0.,dot(ln,light)),4.);
+ float rim=exp(-abs(d)*.60)*(.07+.40*fresnel);
+ float lensRim=exp(-abs(l)*.75)*(.10+.48*lensFresnel);
+ float bloom=exp(-dot((p-uPointer)/vec2(65.,24.),(p-uPointer)/vec2(65.,24.)))*(.025+.065*uPress);
+ float ripple=exp(-abs(l+3.)*.55)*(.04+.035*sin(uTime*2.7+p.x*.027));
+ float mask=1.-smoothstep(-.5,1.5,d);
+ float lensMask=1.-smoothstep(0.,2.,l);
+ float alpha=clamp((rim+lensRim+ripple+bloom*lensMask)*mask,0.,.58);
+ vec3 tint=mix(vec3(.94,.98,1.),vec3(.70,.82,1.),uDark*.38);
+ gl_FragColor=vec4(tint,alpha);
+}`);
+   const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
+   gl.deleteShader(vs);gl.deleteShader(fs);
+   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('Glass shader link failed');
+   gl.useProgram(program);
+   const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);
+   const pos=gl.getAttribLocation(program,'aPos');gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,2,gl.FLOAT,false,0,0);
+   const uniforms=Object.fromEntries(['uSize','uPointer','uLens','uTime','uDark','uPress'].map(key=>[key,gl.getUniformLocation(program,key)]));
+   gpu={canvas,gl,uniforms};dock.prepend(canvas);
+   canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();stopGPU();gpuFailed=true;canvas.remove();gpu=null;},{once:true});
+  }catch{gpuFailed=true;stopGPU();canvas.remove();try{gl?.getExtension('WEBGL_lose_context')?.loseContext();}catch{}}
+ }
+ function drawGPU(now){
+  gpuFrame=0;
+  if(!gpu||!installed()||reduce.matches||transparency.matches||document.hidden||dock.getClientRects().length===0){stopGPU();return;}
+  const {canvas,gl,uniforms:u}=gpu;
+  try{
+   const width=dock.clientWidth,height=dock.clientHeight;
+   if(!width||!height){stopGPU();return;}
+   // Cap backing pixels for older phones and avoid reallocating during every animation frame.
+   const ratio=Math.min(1.5,devicePixelRatio||1,Math.sqrt(100000/(width*height)));
+   const w=Math.max(1,Math.round(width*ratio)),h=Math.max(1,Math.round(height*ratio));
+   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+   const style=getComputedStyle(dock,'::after'),matrix=style.transform==='none'?null:new DOMMatrixReadOnly(style.transform);
+   const lw=parseFloat(style.width)||0,lh=parseFloat(style.height)||0;
+   const sx=matrix?Math.abs(matrix.a):1,sy=matrix?Math.abs(matrix.d):1;
+   const x=(matrix?.e||0)+(lw-lw*sx)*.5,y=(matrix?.f||0)+(lh-lh*sy)*.5;
+   const px=parseFloat(dock.style.getPropertyValue('--nx-light-x'))||50,py=parseFloat(dock.style.getPropertyValue('--nx-light-y'))||18;
+   gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+   gl.uniform2f(u.uSize,w,h);gl.uniform2f(u.uPointer,px*w/100,py*h/100);
+   gl.uniform4f(u.uLens,x*ratio,y*ratio,lw*sx*ratio,lh*sy*ratio);
+   gl.uniform1f(u.uTime,(now%60000)/1000);gl.uniform1f(u.uDark,darkGlass.matches?1:0);gl.uniform1f(u.uPress,gesture?1:0);
+   gl.drawArrays(gl.TRIANGLES,0,6);
+   if(gl.isContextLost()){stopGPU();return;}
+   dock.setAttribute('data-nx-webgl','');
+   if(now<gpuUntil)gpuFrame=requestAnimationFrame(drawGPU);
+  }catch{gpuFailed=true;stopGPU();canvas.remove();gpu=null;}
+ }
+ function wakeGPU(){
+  if(!installed()||reduce.matches||transparency.matches||document.hidden)return;
+  setupGPU();if(!gpu)return;
+  gpuUntil=performance.now()+650;
+  if(!gpuFrame)gpuFrame=requestAnimationFrame(drawGPU);
+ }
+ function gpuPreferenceChanged(){if(!installed()||reduce.matches||transparency.matches||document.hidden)stopGPU();else wakeGPU();}
+ for(const pref of [reduce,transparency,darkGlass]){if(pref.addEventListener)pref.addEventListener('change',gpuPreferenceChanged);else if(pref.addListener)pref.addListener(gpuPreferenceChanged);}
+ document.addEventListener('visibilitychange',gpuPreferenceChanged);
 
  // Best-effort startup warming: only safe GET requests, never AI generation.
  const warmJobs=new Map(),warmLinks=new Set(),warmQueue=[];
@@ -99,7 +198,7 @@
  }
  function update(){
   root.toggleAttribute('data-nx-installed',installed());
-  if(installed()){setupRefraction();layout();scheduleWarm();}else{dock.removeAttribute('data-ready');dock.removeAttribute('data-nx-refraction');ready=false;gesture=null;}
+  if(installed()){setupRefraction();layout();scheduleWarm();}else{stopGPU();dock.removeAttribute('data-ready');dock.removeAttribute('data-nx-refraction');ready=false;gesture=null;}
  }
  function reset(){gesture=null;dock.removeAttribute('data-dragging');for(const a of links)a.removeAttribute('data-pressed');move(current);}
  function closest(x){return links.reduce((best,a)=>{const b=a.getBoundingClientRect(),v=Math.abs(x-b.left-b.width/2);return !best||v<best.distance?{a,distance:v}:best;},null)?.a;}
