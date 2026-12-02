@@ -435,7 +435,7 @@ async function generateWithAI(idea,secret,{fetchImpl=fetch,dimension='auto',onPr
  if(!designers.length&&direct.length)designers.push(direct[0]);
  const designs=[];
  onProgress?.({provider:designers.map(p=>p.name).join(' + ')||'NEXORA AI',phase:'designing',source:'',attempt:'design'});
- const planned=await Promise.allSettled(designers.map(async p=>{try{return await requestGameDesign(p,{idea,dimension,fetchImpl,onUsage:(data,status)=>{if(p.kind==='deepseek')recordDeepSeek('games',data,status);}});}catch(error){console.warn('[game-design] Provider unavailable:',p.name,error.httpStatus||error.name);coolGameProvider(p,error,fetchImpl);throw error;}})));
+ const planned=await Promise.allSettled(designers.map(async p=>{try{return await requestGameDesign(p,{idea,dimension,fetchImpl,onUsage:(data,status)=>{if(p.kind==='deepseek')recordDeepSeek('games',data,status);}});}catch(error){console.warn('[game-design] Provider unavailable:',p.name,error.httpStatus||error.name);coolGameProvider(p,error,fetchImpl);throw error;}}));
  for(const value of planned)if(value.status==='fulfilled')designs.push(value.value);
  if(!designs.length&&secret.length>=32){try{const r=await gatewayGameRequest({apiUrl:API_URL,secret,fetchImpl,prompt:gameDesignPrompt(idea,dimension),timeout:35000});const design=parseGameDesign(r.answer);if(design)designs.push({provider:r.provider,design});}catch{}}
  onProgress?.({provider:designs.map(p=>p.provider).join(' + ')||'NEXORA AI',phase:designs.length?'designed':'design_fallback',source:designs.map(p=>p.provider+'\n'+JSON.stringify(p.design,null,2)).join('\n\n'),attempt:'design-result'});
