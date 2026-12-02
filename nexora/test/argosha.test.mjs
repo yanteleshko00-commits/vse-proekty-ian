@@ -25,7 +25,14 @@ test('NEXORA homepage has clean hero, guest tools and private administrator entr
  assert.match(html,/id="login-link" type="button"/);
  assert.match(html,/id="register-link" type="button"/);
  assert.doesNotMatch(html,/registerTrigger\.addEventListener\('click'/);
- assert.match(html,/temporary-guest-mode/);
+ const registration=html.match(/<style id="registration-closed">([^<]+)<\/style>/);
+ assert.ok(registration);
+ assert.match(registration[1],/#register-link/);
+ assert.doesNotMatch(registration[1],/#profile\b|#logout-form\b/);
+ assert.doesNotMatch(html,/temporary-guest-mode/);
+ assert.match(html,/id="login-link"[^>]*>Войти<\/button>/);
+ assert.match(html,/getElementById\('logout-form'\)\.style\.display='block'/);
+ assert.match(html,/getElementById\('profile'\)\.style\.display='flex'/);
  assert.match(html,/ecosystem-auth-service\.onrender\.com\/workspace/);
  assert.match(html,/id="auth-form"/);
  assert.match(html,/request\('verify-email'/);

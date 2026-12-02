@@ -685,7 +685,7 @@ body :is(.formula,.math-equation,.formula-part span,.stacked-fraction,.paper-equ
 #tools .tile h3{margin:0 0 5px;line-height:1.12;max-width:100%;overflow-wrap:normal}
 #tools .tile p{line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 @media(max-width:600px){.nx-redesign #tools .tile,#tools .tile{padding:12px;padding-top:32px;border-radius:18px}.nx-redesign #tools .tile h3{font-size:clamp(13px,3.7vw,17px)}.nx-redesign #tools .tile p{font-size:clamp(10px,2.8vw,12px)}.nx-redesign #tools .tile::after{display:none}#tools .tile .status{font-size:9px;padding:4px 7px}}
-</style><style id="temporary-guest-mode">#register-link,#profile,#logout-form,[data-auth-mode="register"]{display:none!important}#login-link:before{content:none!important}#login-link{font-size:12px!important;max-width:none!important;min-width:0!important}.auth-tabs{display:none!important}</style>
+</style><style id="registration-closed">#register-link,[data-auth-mode="register"],.auth-tabs{display:none!important}</style>
 <style id="nx-mobile-motion-stability">
 @media (max-width:700px),(pointer:coarse){
  html{scroll-behavior:auto}
@@ -1099,7 +1099,7 @@ body.nx-redesign .hero :is(.hero-cta,.nx-link-row){max-inline-size:100%;flex-wra
           <div id="notification-list"></div>
         </section>
       </div>
-      <button class="login-button" id="login-link" type="button" aria-haspopup="dialog" aria-controls="auth-backdrop">Админка <span aria-hidden="true">↗</span></button><button class="register-button" id="register-link" type="button" aria-haspopup="dialog" aria-controls="auth-backdrop">Регистрация</button>
+      <button class="login-button" id="login-link" type="button" aria-haspopup="dialog" aria-controls="auth-backdrop" title="Вход для администратора">Войти</button><button class="register-button" id="register-link" type="button" aria-haspopup="dialog" aria-controls="auth-backdrop">Регистрация</button>
       <form id="logout-form" action="/auth/logout" method="post" style="display:none"><button class="login-button" type="submit">Выйти</button></form>
     </div>
   </div>

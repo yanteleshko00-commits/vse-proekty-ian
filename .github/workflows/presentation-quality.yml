@@ -8,6 +8,10 @@ on:
       - 'nexora/chat-core.js'
       - 'alice-provider.js'
       - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/presentation-smoke.test.mjs'
+      - 'scripts/audit-dependencies.mjs'
+      - 'public/assets/project-script-1.js'
       - 'scripts/playwright-runtime.mjs'
       - 'productDesigner.js'
       - 'presentation-design.js'
@@ -19,10 +23,15 @@ on:
       - 'nexora/chat-core.js'
       - 'alice-provider.js'
       - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/presentation-smoke.test.mjs'
+      - 'scripts/audit-dependencies.mjs'
+      - 'public/assets/project-script-1.js'
       - 'scripts/playwright-runtime.mjs'
       - 'productDesigner.js'
       - 'presentation-design.js'
       - 'test/presentation-*.test.mjs'
+      - '.github/workflows/presentation-quality.yml'
 
 jobs:
   build-and-smoke-test:
@@ -33,8 +42,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npx playwright install-deps chromium
+      - run: npm run build
       - run: node --check scripts/playwright-runtime.mjs && node --check server.js && node --check alice-provider.js && node --check productDesigner.js && node --check presentation-design.js
       - run: node --test test/presentation-*.test.mjs
         env:
           NODE_ENV: test
+          PLAYWRIGHT_BROWSERS_PATH: '0'
+      - run: npm test
+        env:
+          NODE_ENV: test
+          PLAYWRIGHT_BROWSERS_PATH: '0'
+      - run: npm run audit:report
+        continue-on-error: true
