@@ -72,7 +72,7 @@ for(const [name,root,entry,selector] of pages){
         const theme=await page.evaluate(()=>{
          document.documentElement.dataset.theme='dark';
          const body=getComputedStyle(document.body),footer=document.querySelector('footer:not([hidden])'),links=document.querySelector('.nx-footer-links');
-         const tile=document.querySelector('#tools .tile,.feature-strip .feature,.steps .step,.examples .example,.prompts .prompt');
+         const tile=document.querySelector('.feature-strip .feature,.steps .step,.examples .example,.prompts .prompt,.plan-grid .plan-card');
          return {style:!!document.getElementById('nx-editorial-v13'),body:body.backgroundColor,footer:footer?getComputedStyle(footer).backgroundColor:null,links:links?getComputedStyle(links).backgroundColor:null,tile:tile?{bg:getComputedStyle(tile).backgroundColor,border:getComputedStyle(tile).borderRadius}:null};
         });
         assert.ok(theme.style,note);
@@ -80,6 +80,10 @@ for(const [name,root,entry,selector] of pages){
         if(theme.footer)assert.equal(theme.footer,'rgba(0, 0, 0, 0)',name+' footer');
         if(theme.links)assert.equal(theme.links,'rgba(0, 0, 0, 0)',name+' footer links');
         if(theme.tile){assert.equal(theme.tile.bg,'rgba(0, 0, 0, 0)',name+' flat list');assert.equal(theme.tile.border,'0px',name+' flat radius');}
+       }
+       if(name==='lobby'){
+        const cards=await page.evaluate(()=>{const grid=document.querySelector('#tools'),items=[...grid.querySelectorAll('a.tile')];return {count:items.length,columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,ratio:items.map(el=>{const b=el.getBoundingClientRect();return b.width/b.height}),radius:parseFloat(getComputedStyle(items[0]).borderRadius)};});
+        assert.equal(cards.count,6);assert.equal(cards.columns,viewport.width<=760?2:3);assert.ok(cards.ratio.every(r=>Math.abs(r-1)<.04),JSON.stringify(cards));assert.ok(cards.radius>=16);
        }
        console.log('PASS '+name+' '+note);
       } finally {await context.close();}

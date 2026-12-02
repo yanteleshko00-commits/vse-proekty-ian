@@ -1160,15 +1160,6 @@ body.nx-redesign :is(footer,.footer,.site-footer,.nx-project-footer,.nx-game-foo
 body.nx-redesign :is(footer,.footer,.site-footer,.nx-project-footer,.nx-game-footer) :is(h3,strong){color:var(--nx-ink)}
 body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:flex-start;border:0!important;padding:0!important}
 @media(max-width:600px){body.nx-redesign .nx-footer-links{flex-direction:column;align-items:stretch;gap:10px}body.nx-redesign .footer-grid{grid-template-columns:1fr!important;gap:24px}}
-body.nx-redesign #tools{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:0!important}
-body.nx-redesign #tools .tile{display:grid;grid-template-columns:44px minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:14px;row-gap:4px;align-items:center;min-height:78px!important;padding:16px 6px!important;border:0!important;border-bottom:1px solid var(--nx-line)!important;border-radius:0!important;background:none!important;box-shadow:none!important;overflow:visible;color:var(--nx-ink)!important;text-align:left}
-body.nx-redesign #tools .tile::before,body.nx-redesign #tools .tile::after{display:none!important}
-body.nx-redesign #tools .tile .tile-top{position:static!important;grid-column:1;grid-row:1/3;display:grid!important;place-items:center;width:42px;height:42px;min-height:0!important;max-height:42px;border-radius:12px;background:var(--nx-soft)!important;background-image:none!important;color:var(--nx-accent)!important;font-size:21px!important;box-shadow:none!important;margin:0!important;overflow:hidden}
-body.nx-redesign #tools .tile .tile-top::before,body.nx-redesign #tools .tile .tile-top::after{display:none!important}
-body.nx-redesign #tools .tile h3{grid-column:2;grid-row:1;margin:0!important;color:var(--nx-ink)!important;font-size:16px!important;text-shadow:none!important;white-space:normal}
-body.nx-redesign #tools .tile p{grid-column:2/4;grid-row:2;margin:0!important;color:var(--nx-muted)!important;font-size:13px!important;line-height:1.45;text-shadow:none!important;display:block!important;overflow:visible}
-body.nx-redesign #tools .tile .status{position:static!important;grid-column:3;grid-row:1;margin:0!important;padding:0!important;background:none!important;border:0!important;color:var(--nx-muted)!important;box-shadow:none!important;font-size:10px!important;white-space:nowrap}
-body.nx-redesign #tools .tile:hover{box-shadow:none!important;transform:none;border-color:var(--nx-line)!important}
 body.nx-redesign .plan-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
 body.nx-redesign .plan-card h3,body.nx-redesign .plan-card p{margin:0}
 body.nx-redesign .plan-card .plan-count{grid-column:2;grid-row:1;font-size:24px;line-height:1.2}
@@ -1176,7 +1167,7 @@ body.nx-redesign .plan-card .plan-price{grid-column:2;grid-row:2;text-align:righ
 body.nx-redesign .plan-card p{grid-column:1;grid-row:2}
 body.nx-redesign .plan-card.featured{border-left:0!important}
 body.nx-redesign .footer-col{border:0!important}
-@media(max-width:360px){body.nx-redesign #tools .tile{grid-template-columns:34px minmax(0,1fr) auto;column-gap:8px}body.nx-redesign #tools .tile .tile-top{width:32px;height:32px}}
+
 :root[data-theme="dark"]{color-scheme:dark;--nx-ink:#f2f2f5;--nx-muted:#b2b3bf;--nx-surface:#222329;--nx-line:#36373f;--nx-soft:#2b2c34;--nx-accent:#b3a5ff;--nx-accent-hover:#d0c6ff;--nx-shadow:none;--bg:#18191e;--ink:#f2f2f5;--text:#f2f2f5;--d:#f2f2f5;--m:#b2b3bf;--muted:#b2b3bf;--sub:#b2b3bf;--line:#36373f;--b:#36373f;--surface:#222329;--surface-strong:#222329;--paper:#222329;--paper2:#2b2c34;--card:#222329;--panel:#222329;--soft:#2b2c34;--w:#222329;--nav:#222329;--nav-text:#f2f2f5;--blue:#b3a5ff;--gd:#b3a5ff;--gl:#2b2c34;--violet:#b3a5ff}
 :root[data-theme="dark"] body.nx-redesign{background:#18191e!important;background-image:none!important;color:var(--nx-ink)!important}
 :root[data-theme="dark"] body.nx-redesign :is(.topbar,.header,.site-header,header,.top,.workspace .topbar){background:#18191e!important;color:var(--nx-ink)!important;border-color:var(--nx-line)!important;box-shadow:none!important}
@@ -1209,6 +1200,12 @@ body.nx-redesign .footer-col{border:0!important}
 :root:not([data-theme="light"]) body.nx-redesign :is(.free-generations-note,.phone-tile,.support,.step-number,.check-mark,.check-plus,.badge){background:transparent!important;color:var(--nx-ink)!important;border-color:var(--nx-line)!important;box-shadow:none!important}
 :root:not([data-theme="light"]) body.nx-redesign :is(.nx-project-footer,.nx-footer-links,.footer-grid,.footer-col,.footer-links,.footer-bottom){background:transparent!important;color:var(--nx-muted)!important}
 }
+</style><style id="nx-generator-tiles-v14">
+/* Only the six generator choices retain their square illustrated cards. */
+body.nx-redesign #tools.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+body.nx-redesign #tools .tile{aspect-ratio:1/1;min-width:0;min-height:0;border-radius:20px;overflow:hidden}
+@media(min-width:1500px){body.nx-redesign #tools.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){body.nx-redesign #tools.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}body.nx-redesign #tools .tile{border-radius:18px}}
 </style></head>
 <body class="nx-redesign">
 <header class="topbar">
