@@ -54,6 +54,20 @@ for(const [name,root,entry,selector] of pages){
        assert.ok(actual.style,note);
        assert.ok(actual.scroll<=actual.width+2,note);
        assert.ok(actual.mainWidth>0&&actual.mainLeft>=-2&&actual.mainRight<=actual.width+2,note);
+       const plateSelector={lobby:'.hero',image:'.intro',math:'.intro',text:'.hero',game:'.hero',project:'.nx-project-hero'}[name];
+       if(plateSelector){
+        const spacing=await page.evaluate(sel=>{
+         const plate=document.querySelector(sel),box=plate.getBoundingClientRect(),title=plate.querySelector('h1'),range=document.createRange();
+         range.selectNodeContents(title);
+         const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+         const style=getComputedStyle(plate);
+         return {style:!!document.getElementById('nx-plate-spacing-v1'),paddingLeft:parseFloat(style.paddingLeft),paddingRight:parseFloat(style.paddingRight),left:Math.min(...rects.map(r=>r.left))-box.left,right:box.right-Math.max(...rects.map(r=>r.right))};
+        },plateSelector);
+        const detail=note+' hero spacing '+JSON.stringify(spacing);
+        assert.ok(spacing.style,detail);
+        assert.ok(spacing.paddingLeft>=17&&spacing.paddingRight>=17,detail);
+        assert.ok(spacing.left>=15&&spacing.right>=15,detail);
+       }
        console.log('PASS '+name+' '+note);
       } finally {await context.close();}
      }

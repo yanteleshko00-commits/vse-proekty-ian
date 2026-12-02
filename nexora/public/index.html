@@ -993,7 +993,23 @@ html[data-nx-installed] .nx-pwa-dock>a[data-preview] svg{transform:scale(1.035)}
  html[data-nx-installed] .nx-pwa-dock::before{background:#f4f4f7}
  @media(prefers-color-scheme:dark){html[data-nx-installed] .nx-pwa-dock::before{background:#25252a}}
 }
-</style><script src="/nexora-app-dock.js?v=6" defer></script></head>
+</style><script src="/nexora-app-dock.js?v=6" defer></script><style id="nx-plate-spacing-v1">
+/* Preserve readable insets on rounded surfaces in browser and installed modes. */
+body.nx-redesign .hero{box-sizing:border-box;min-width:0;padding:clamp(24px,3.8vw,48px)}
+body.nx-redesign .hero>div{min-width:0;max-width:100%;box-sizing:border-box}
+body.nx-redesign .hero h1,body.nx-redesign .hero p{max-inline-size:100%;overflow-wrap:break-word;word-break:normal}
+body.nx-redesign .hero :is(.kicker,.eyebrow,.nx-project-kicker,.hero-pill){max-inline-size:100%;white-space:normal;overflow-wrap:break-word}
+body.nx-redesign .hero :is(.hero-cta,.nx-link-row){max-inline-size:100%;flex-wrap:wrap}
+
+@media(max-width:860px){
+ body.nx-redesign .hero{padding:24px;grid-template-columns:minmax(0,1fr);}
+}
+@media(max-width:600px){
+ body.nx-redesign .hero{padding:clamp(18px,5vw,24px);gap:18px}
+ body.nx-redesign .hero h1{font-size:clamp(30px,8.2vw,44px);line-height:1.12;margin-inline:0}
+ body.nx-redesign .hero p{margin-inline:0;line-height:1.6}
+}
+</style></head>
 <body class="nx-redesign">
 <header class="topbar">
   <div class="shell topbar-inner">
