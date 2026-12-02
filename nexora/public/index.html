@@ -1096,7 +1096,7 @@ body.nx-redesign .hero :is(.hero-cta,.nx-link-row){max-inline-size:100%;flex-wra
 @supports(offset-path:ellipse(34% 35% at 50% 50%)){
  .nx-ecosystem[data-orbit] .nx-eco-node{left:0;top:0;right:auto;bottom:auto;offset-path:ellipse(34% 35% at 50% 50%);offset-anchor:center;offset-rotate:0deg;animation:nx-solar-revolution 54s linear infinite;animation-delay:calc(-9s * var(--nx-phase));}
  @keyframes nx-solar-revolution{from{offset-distance:0%}to{offset-distance:100%}}
- .nx-ecosystem[data-orbit][data-orbit-paused] .nx-eco-node,.nx-ecosystem[data-orbit]:focus-within .nx-eco-node{animation-play-state:paused}
+ .nx-ecosystem[data-orbit][data-orbit-paused] .nx-eco-node,.nx-ecosystem[data-orbit]:has(.nx-eco-node:focus-visible) .nx-eco-node{animation-play-state:paused}
  @media(hover:hover) and (pointer:fine){.nx-ecosystem[data-orbit]:hover .nx-eco-node{animation-play-state:paused}}
  @media(prefers-reduced-motion:reduce){.nx-ecosystem[data-orbit] .nx-eco-node{animation-play-state:paused}.nx-orbit-pause{display:none}}
 }
