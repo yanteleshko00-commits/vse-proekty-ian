@@ -39,3 +39,12 @@ test('proxy forwards only permitted public endpoints, scoped cookies and job hea
   assert.equal(calls.length,1);
  }finally{await new Promise(r=>server.close(r));}
 });
+
+test('cold studio retries GET then renders HTML; exhausted dependency shows recovery page',async()=>{
+ let calls=0,broken=false;
+ const handler=createStudioGateway(services,{wait:async()=>{},fetcher:async()=>{calls++;return broken||calls===1?new Response('starting',{status:503,headers:{'content-type':'text/plain'}}):new Response('<html><title>Math Studio</title></html>',{headers:{'content-type':'text/html'}});}});
+ const server=createServer(async(req,res)=>{const base='http://127.0.0.1:'+server.address().port;await handler(req,res,new URL(req.url,base),base);});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
+ try{let r=await fetch(base+'/studio/math/');assert.equal(r.status,200);assert.equal(calls,2);assert.match(await r.text(),/Math Studio/);broken=true;r=await fetch(base+'/studio/math/');assert.equal(r.status,503);assert.equal(calls,5);assert.match(await r.text(),/Студия подключается/);assert.match(r.headers.get('content-type'),/text\/html/);r=await fetch(base+'/studio/math/api/solve',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});assert.equal(calls,6);assert.equal(r.status,502);}
+ finally{await new Promise(r=>server.close(r));}
+});

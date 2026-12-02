@@ -225,8 +225,8 @@
     }else if(response.status===404&&data.error==="job_missing"){
      // Missing after a server restart or a start that never reached the server.
      // Retry with the original id; the live server deduplicates repeated starts.
-     needsStart=++missing>=2;
-     if(missing>=6){terminal=true;throw Error("Сервер потерял задание после перезапуска. Описание сохранено, создайте игру заново.");}
+     needsStart=false;
+     if(++missing>=2){terminal=true;throw Error("Сервер не нашёл прежнее задание. Описание сохранено. Новый запуск возможен только по вашему нажатию.");}
      setStatus("Восстанавливаю задание на сервере…");
     }else if((response.status===429&&data.error==="rate_limited")||([502,503,504].includes(response.status)&&data.error!=="generation_unavailable")){
      if(data.error==="job_capacity"){terminal=true;throw Error(data.message);}
@@ -341,7 +341,8 @@
   if(b.dataset.aiDimension)selectDimension(b.dataset.aiDimension);
   idea.value=b.dataset.aiExample||"";
   saveDraft(idea.value);
-  void createGame();
+  setStatus("Пример выбран. Нажмите «Создать игру», чтобы начать генерацию.");
+  idea.focus();
  }));
  idea.addEventListener("input",()=>saveDraft(idea.value));
  try{

@@ -755,7 +755,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
         <div class="composer-bottom">
           <span class="composer-model">✦ &nbsp;<b id="composer-model">Стандартный</b><span id="message-count">· до 2400 символов</span></span>
           <button class="send-button" id="send" type="submit" aria-label="Отправить сообщение" title="Отправить (Enter)"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
-          <button class="send-button stop-button" id="stop" type="button" aria-label="Остановить ответ" title="Остановить" hidden>■</button>
+          <button class="send-button stop-button" id="stop" type="button" aria-label="Остановить ожидание; сервер может продолжать работу" title="Остановить ожидание" hidden>■</button>
         </div>
       </form>
         <div class="prompts" aria-label="Примеры вопросов">
@@ -1002,7 +1002,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
       const finished=NXBackground.read('chat');if(finished)NXBackground.clear('chat',finished.id);
     }catch(error){
       if(error.name!=="AbortError")lastError=error.message||"Не удалось отправить сообщение.";
-      else lastError=timedOut?"ИИ не успел ответить. Можно повторить запрос.":"Ответ остановлен. Можно повторить запрос.";
+      else lastError=timedOut?"ИИ не успел ответить. Можно повторить запрос.":"Ожидание остановлено. Сервер может продолжать работу; восстановите прежний запрос, чтобы избежать повторного расхода."
     }finally{
       clearTimeout(timeout);controller=null;setPending(false);renderAll();if(!matchMedia("(pointer:coarse)").matches)$("message-input").focus({preventScroll:true});
     }

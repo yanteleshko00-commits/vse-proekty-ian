@@ -69,15 +69,24 @@ async function readLimited(body,limit){
  return Buffer.concat(chunks,total);
 }
 const responseHeaders=['content-type','content-security-policy','referrer-policy','x-frame-options','content-disposition','retry-after'];
-export function createStudioGateway(services,{fetcher=fetch}={}){
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function waitingPage(res,k){
+ const names={image:'Изображения',math:'Математика',text:'Текст',project:'Проекты'};
+ res.writeHead(503,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Retry-After':'5','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"});
+ res.end('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="8"><title>NEXORA · Подключение студии</title><style>:root{color-scheme:light dark}body{font:16px system-ui;margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box}main{max-width:420px}a{display:inline-block;padding:12px 0;margin-right:20px}p{line-height:1.6}h1{font-size:28px}</style></head><body><main><p>NEXORA / '+names[k]+'</p><h1>Студия подключается</h1><p>Сервис запускается или временно недоступен. Страница обновится автоматически через 8 секунд. Генерация ещё не началась.</p><a href="'+prefix(k)+'/">Повторить сейчас</a><a href="/">В лобби</a></main></body></html>');
+}
+export function createStudioGateway(services,{fetcher=fetch,wait=sleep}={}){
  return async function gateway(req,res,url,base){
   const match=/^\/studio\/(image|math|text|project)(\/.*)?$/.exec(url.pathname);
   if(!match)return false;
   const [,k,rawPath]=match,path=rawPath||'/';
   if(!rawPath){res.writeHead(308,{Location:prefix(k)+'/'+url.search,'Cache-Control':'no-store'});res.end();return true;}
   if(!allowedStudioRoute(k,path,req.method)||/%(?:2f|5c|00|2e)/i.test(req.url)||path.includes('\\')){answer(res,404,'not_found');return true;}
+  const isPage=path==='/'||path==='/index.html';
+  const pageGet=isPage&&req.method==='GET';
+  const unavailable=(reason,status=502)=>{console.warn('[studio-gateway]',JSON.stringify({studio:k,path:isPage?'page':path,reason,status}));return pageGet?waitingPage(res,k):answer(res,status,reason);};
   const upstreamOrigin=services[k];
-  if(!upstreamOrigin||new URL(upstreamOrigin).origin===new URL(base).origin){answer(res,503,'studio_unavailable');return true;}
+  if(!upstreamOrigin||new URL(upstreamOrigin).origin===new URL(base).origin){unavailable('studio_unavailable',503);return true;}
   const incomingOrigin=req.headers.origin;
   if(req.method==='POST'&&(req.headers['sec-fetch-site']==='cross-site'||(incomingOrigin&&incomingOrigin!==new URL(base).origin))){answer(res,403,'cross_site_request');return true;}
   if(req.method==='POST'&&!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json')){answer(res,415,'unsupported_media_type');return true;}
@@ -89,18 +98,32 @@ export function createStudioGateway(services,{fetcher=fetch}={}){
    if(incomingOrigin)headers.Origin=upstreamOrigin;
    const cookie=cookiesFor(k,req.headers.cookie);if(cookie)headers.Cookie=cookie;
    const body=req.method==='POST'?await readLimited(req,maxBody[k]):undefined;
-   const upstream=await fetcher(upstreamOrigin+path+url.search,{method:req.method,headers,body,redirect:'manual',signal:controller.signal});
+   let upstream;
+   // Only retry page navigation; never repeat a paid POST automatically.
+   for(let attempt=0;attempt<(pageGet?3:1);attempt++){
+    try{
+     const signal=pageGet?AbortSignal.any([controller.signal,AbortSignal.timeout(16000)]):controller.signal;
+     upstream=await fetcher(upstreamOrigin+path+url.search,{method:req.method,headers,body,redirect:'manual',signal});
+     const type=upstream.headers.get('content-type')||'';
+     if(!pageGet||(upstream.ok&&/^text\/html\b/i.test(type)))break;
+     console.warn('[studio-gateway]',JSON.stringify({studio:k,attempt:attempt+1,status:upstream.status,type:type.slice(0,100)}));
+     await upstream.body?.cancel();upstream=null;
+    }catch(error){if(!pageGet)throw error;console.warn('[studio-gateway]',JSON.stringify({studio:k,attempt:attempt+1,reason:error.name}));}
+    if(controller.signal.aborted)return true;
+    if(attempt<2)await wait(1500*(attempt+1));
+   }
+   if(!upstream){unavailable('studio_warming',503);return true;}
    if(upstream.status>=300&&upstream.status<400){await upstream.body?.cancel();answer(res,502,'unexpected_redirect');return true;}
    const out={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
    for(const key of responseHeaders){const value=upstream.headers.get(key);if(value)out[key]=value;}
    const setCookies=(upstream.headers.getSetCookie?.()||[]).map(v=>upstreamCookie(k,v)).filter(Boolean);
    if(setCookies.length)out['Set-Cookie']=setCookies;
-   const isPage=path==='/'||path==='/index.html',isScript=path.endsWith('.js'),isCSS=path.endsWith('.css');
+   const isScript=path.endsWith('.js'),isCSS=path.endsWith('.css');
    if(req.method==='HEAD'){res.writeHead(upstream.status,out);res.end();return true;}
    if(isPage||isScript||isCSS){
     const type=upstream.headers.get('content-type')||'';
     const valid=isPage?/^text\/html\b/i.test(type):isScript?/javascript|ecmascript/i.test(type):/^text\/css\b/i.test(type);
-    if(!upstream.ok||!valid){await upstream.body?.cancel();answer(res,502,'studio_unavailable');return true;}
+    if(!upstream.ok||!valid){await upstream.body?.cancel();unavailable('studio_unavailable');return true;}
     const raw=await readLimited(upstream.body,3*1024*1024);
     const changed=isCSS?raw:Buffer.from(studioSource(raw.toString('utf8'),k,services,{html:isPage}));
     if(isPage){
@@ -112,7 +135,7 @@ export function createStudioGateway(services,{fetcher=fetch}={}){
    }
    if(!/^application\/json\b/i.test(upstream.headers.get('content-type')||'')&&upstream.status!==204){await upstream.body?.cancel();answer(res,502,'invalid_upstream_response');return true;}
    res.writeHead(upstream.status,out);if(upstream.body)await pipeline(Readable.fromWeb(upstream.body),res);else res.end();return true;
-  }catch(e){if(!res.headersSent&&!res.destroyed)answer(res,e.status===413?413:502,e.status===413?'request_too_large':'studio_unavailable');else if(!res.writableEnded)res.destroy();return true;}
+  }catch(e){if(!res.headersSent&&!res.destroyed)unavailable(e.status===413?'request_too_large':'studio_unavailable',e.status===413?413:502);else if(!res.writableEnded)res.destroy();return true;}
   finally{clearTimeout(timer);res.off('close',close);}
  };
 }

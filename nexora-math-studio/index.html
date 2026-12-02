@@ -977,7 +977,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
 <div class="controls"><div class="setting"><label for="grade">Класс</label><select id="grade"><option>5</option><option>6</option><option>7</option><option selected>8</option><option>9</option><option>10</option><option>11</option></select></div><div class="setting"><label for="level">Уровень</label><select id="level"><option value="basic">Базовый</option><option value="advanced">Углублённый</option></select></div></div>
 <div class="controls"><div class="setting"><label for="format">Оформление</label><select id="format"><option value="full">Полное решение</option><option value="compact">Краткое объяснение</option></select></div><div class="setting"><label for="source-mode">Источник задачи</label><select id="source-mode"><option value="general">Обычная задача</option><option value="textbook">Из учебника</option></select></div></div>
 <div class="textbook-field" id="textbook-field" hidden><label for="textbook">Учебник, автор, номер задачи (необязательно)</label><input type="text" id="textbook" maxlength="220" placeholder="Например: Алгебра, 9 класс, № 241"><p class="textbook-hint">Название и номер сами по себе не содержат условие. Прикрепите фото страницы или напишите текст задачи.</p></div>
-<button type="button" class="solve" id="solve"><span>✦</span><span id="solve-label">Далее — к вопросам</span></button>
+<button type="button" class="solve" id="solve"><span>✦</span><span id="solve-label">Решить задачу</span></button><button type="button" class="math-retry" id="math-questions">Уточнить параметры</button>
 <div class="error" id="error" role="alert"></div>
 <p class="subnote">Используются подключённые модели NEXORA. Для задач по конкретным учебникам приложите страницу с условием; проверяйте ответ и вычисления.</p>
 </div>
@@ -985,7 +985,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
 <div class="preview-head"><h3>Решение</h3><span id="result-status">Здесь появится разбор задачи</span></div>
 <div class="stage" id="stage">
 <div class="empty" id="empty"><div class="empty-icon" aria-hidden="true" id="math-empty-icon">∑</div><h3 id="math-empty-title">Всё начинается с условия</h3><p id="math-empty-detail" aria-live="polite">Введите задачу в поле выше и нажмите «Решить задачу». Здесь появятся шаги, формулы и ответ.</p><button class="math-retry" id="math-retry" type="button" hidden>Повторить решение</button></div>
-<div class="loader" id="loader" role="status" aria-live="polite"><div class="math-spinner nx-math-motion" aria-hidden="true"><svg viewBox="0 0 180 100" fill="none"><path d="M15 84H168M35 94V9" stroke="currentColor" opacity=".35"/><path class="nx-curve" d="M17 77Q48 8 79 59T166 22" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="79" cy="59" r="4" fill="currentColor"/></svg><span>y = f(x)</span></div><h3 id="loader-title">Готовлю запрос…</h3><p id="loader-detail">Подготавливаю условие задачи.</p><div class="progress" aria-label="Идёт обработка, точный процент неизвестен"><i></i></div><p class="loader-elapsed" id="loader-elapsed" aria-live="off">Прошло 0 с</p><p class="loader-hint">Этапы отображаются приблизительно. Сложные задачи могут потребовать больше времени.</p><button class="loader-cancel" id="cancel-solve" type="button">Отменить решение</button></div>
+<div class="loader" id="loader" role="status" aria-live="polite"><div class="math-spinner nx-math-motion" aria-hidden="true"><svg viewBox="0 0 180 100" fill="none"><path d="M15 84H168M35 94V9" stroke="currentColor" opacity=".35"/><path class="nx-curve" d="M17 77Q48 8 79 59T166 22" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="79" cy="59" r="4" fill="currentColor"/></svg><span>y = f(x)</span></div><h3 id="loader-title">Готовлю запрос…</h3><p id="loader-detail">Подготавливаю условие задачи.</p><div class="progress" aria-label="Идёт обработка, точный процент неизвестен"><i></i></div><p class="loader-elapsed" id="loader-elapsed" aria-live="off">Прошло 0 с</p><p class="loader-hint">Этапы отображаются приблизительно. Сложные задачи могут потребовать больше времени.</p><button class="loader-cancel" id="cancel-solve" type="button">Остановить ожидание</button></div>
 <div class="solution" id="solution"><div class="result" id="result"></div></div>
 </div>
 <div class="result-actions" id="result-actions"><button class="action" id="copy" type="button">Копировать</button><button class="action" id="download" type="button">Скачать .txt</button><button class="action" id="print" type="button">Печать / PDF</button></div>
@@ -1277,7 +1277,7 @@ async function run(resume=null){
  }catch(e){
   if(controller.signal.aborted){
    if(timedOut)fail("Превышено время ожидания ИИ. Попробуйте повторить запрос.");
-   else {errors.classList.remove("show");$("result-status").textContent="Решение отменено";toast("Решение отменено")}
+   else {errors.classList.remove("show");$("result-status").textContent="Ожидание остановлено";toast("Сервер может продолжать решение")}
   }else fail(e.message==="Failed to fetch"?"Не удалось связаться с сервером. Попробуйте ещё раз.":e.message);
  }finally{
   if(timeout!==null)clearTimeout(timeout);
@@ -1339,7 +1339,8 @@ nxqEl("nxq-next").addEventListener("click",()=>nxqAdvanceMath());
 nxqEl("nxq-skip").addEventListener("click",()=>nxqAdvanceMath(true));
 nxqEl("nxq-back").addEventListener("click",()=>{if(nxqIndex===0){nxqEl("nxquiz").hidden=true;return}nxqIndex--;nxqRenderMath()});
 
-solve.addEventListener("click",nxqOpenMath);
+solve.addEventListener("click",()=>void run());
+$("math-questions").addEventListener("click",nxqOpenMath);
 $("copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(solutionText());toast("Решение скопировано")}catch{toast("Копирование недоступно, используйте скачивание")}});
 $("download").addEventListener("click",()=>{if(!last)return;const url=URL.createObjectURL(new Blob([solutionText()],{type:"text/plain;charset=utf-8"}));const a=make("a");a.href=url;a.download="nexora-math-solution.txt";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);toast("Решение сохранено")});
 $("print").addEventListener("click",()=>{if(last)window.print()});
