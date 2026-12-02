@@ -19,13 +19,14 @@
  let raw="",compiled="",busy=false,ready=false,sourceKind="",previewUrl="",playing=false,testing=false,restoreOverflow="",restoreBodyOverflow="",playerAnchor=null;
  const player=$("ai-game-view"),launch=$("ai-open-game"),close=$("ai-close-game");
  const LIBRARY_KEY="nexora-my-games-v1",library=$("my-games-list"),libraryStatus=$("my-games-status");
- let selectedId=null,currentReview=null,gameDimension="auto",runtimeQA=null,previewCreatedAt=0;
+ let selectedId=null,currentReview=null,currentDesign=null,gameDimension="auto",runtimeQA=null,previewCreatedAt=0;
  function readLibrary(){try{const items=JSON.parse(localStorage.getItem(LIBRARY_KEY)||"[]");return Array.isArray(items)?items.filter(x=>x&&typeof x.id==="string"&&typeof x.html==="string"&&x.html.length<=52000&&typeof x.title==="string").slice(0,25):[];}catch{return [];}}
  function storeLibrary(items){try{localStorage.setItem(LIBRARY_KEY,JSON.stringify(items.slice(0,25)));return true;}catch{libraryStatus.textContent="Не удалось сохранить игру: хранилище заполнено или недоступно.";return false;}}
  function renderLibrary(){library.replaceChildren();const items=readLibrary();if(!items.length){libraryStatus.textContent="Пока нет сохранённых игр. Создайте первую игру.";return;}libraryStatus.textContent=items.length+" · сохранено в этом браузере";for(const item of items){const card=document.createElement("article"),open=document.createElement("button"),title=document.createElement("strong"),meta=document.createElement("small"),del=document.createElement("button");card.className="nx-library-card";open.type="button";open.className="nx-library-open";title.textContent=item.title;meta.textContent=(item.dimension==="3d"?"3D":"Игра")+" · "+(item.review?.status==="passed"?"ИИ-проверка пройдена":"Черновик");open.append(title,meta);open.addEventListener("click",()=>void loadSaved(item));del.type="button";del.className="nx-library-delete";del.textContent="×";del.setAttribute("aria-label","Удалить "+item.title);del.addEventListener("click",()=>{if(storeLibrary(readLibrary().filter(x=>x.id!==item.id)))renderLibrary();});card.append(open,del);library.append(card);}}
- function persistGame(){if(!ready||!raw||!currentReview)return;const id=selectedId||globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);const item={id,title:$("ai-game-title").textContent.slice(0,75),idea:idea.value.trim().slice(0,500),html:raw,dimension:gameDimension,review:currentReview,createdAt:Date.now()};if(storeLibrary([item,...readLibrary().filter(x=>x.id!==id)])){selectedId=id;renderLibrary();}}
- function reportReview(){const passed=currentReview?.status==="passed";$("ai-source-label").textContent=passed?"ИИ проверил код":"Личный черновик";launch.querySelector("strong").textContent=passed?"Открыть игру":"Открыть черновик";$("ai-review-report").textContent=passed?(currentReview.repaired?"ИИ исправил замечания, повторная проверка и пробный запуск пройдены.":"ИИ-проверка и пробный запуск пройдены."):"Пробный запуск пройден, но ИИ не подтвердил качество. Это личный черновик, возможны баги. "+(currentReview?.issues||[]).slice(0,3).join(" · ");if(runtimeQA?.visual==="sampled")$("ai-review-report").textContent+=" Проверены кадры сцены после старта.";else $("ai-review-report").textContent+=" Проверка изображения сцены недоступна для этого формата.";}
- async function loadSaved(item){if(busy)return;clearError();setBusy(true);try{if(playing)closeGame();ready=false;launch.hidden=true;selectedId=item.id;currentReview=item.review||{status:"needs_review",issues:[]};gameDimension=item.dimension;idea.value=item.idea||item.title;selectDimension(["auto","2d","3d"].includes(item.dimension)?item.dimension:"auto");raw=item.html;code.value=raw;$("ai-game-title").textContent=item.title;$("ai-description").textContent="Сохранённая игра";setStatus("Проверяю запуск сохранённой игры…");await compileGame(raw,true);showReady();reportReview();persistGame();setStatus("Игра открыта из библиотеки.");setBusy(false);void openGame();}catch(e){fail(e.message);setStatus("Не удалось открыть сохранённую игру.");}finally{setBusy(false);}}
+ function persistGame(){if(!ready||!raw||!currentReview)return;const id=selectedId||globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);const item={id,title:$("ai-game-title").textContent.slice(0,75),idea:idea.value.trim().slice(0,500),html:raw,dimension:gameDimension,review:currentReview,design:currentDesign,createdAt:Date.now()};if(storeLibrary([item,...readLibrary().filter(x=>x.id!==id)])){selectedId=id;renderLibrary();}}
+ function renderDesign(design){currentDesign=design&&typeof design==="object"?design:null;const panel=$("ai-design-brief"),content=$("ai-design-text");if(!panel||!content)return;panel.hidden=!currentDesign;content.textContent=currentDesign?[["Дизайн",currentDesign.visual],["Механики",currentDesign.mechanics],["Управление",currentDesign.controls],["Прогресс",currentDesign.progression]].filter(x=>typeof x[1]==="string").map(x=>x[0]+"\n"+x[1]).join("\n\n"):"";}
+ function reportReview(){renderDesign(currentDesign);const passed=currentReview?.status==="passed";$("ai-source-label").textContent=passed?"ИИ проверил код":"Личный черновик";launch.querySelector("strong").textContent=passed?"Открыть игру":"Открыть черновик";$("ai-review-report").textContent=passed?(currentReview.repaired?"ИИ исправил замечания, повторная проверка и пробный запуск пройдены.":"ИИ-проверка и пробный запуск пройдены."):"Пробный запуск пройден, но ИИ не подтвердил качество. Это личный черновик, возможны баги. "+(currentReview?.issues||[]).slice(0,3).join(" · ");if(runtimeQA?.visual==="sampled")$("ai-review-report").textContent+=" Проверены кадры сцены после старта.";else $("ai-review-report").textContent+=" Проверка изображения сцены недоступна для этого формата.";}
+ async function loadSaved(item){if(busy)return;clearError();setBusy(true);try{if(playing)closeGame();ready=false;launch.hidden=true;selectedId=item.id;currentDesign=item.design||null;currentReview=item.review||{status:"needs_review",issues:[]};gameDimension=item.dimension;idea.value=item.idea||item.title;selectDimension(["auto","2d","3d"].includes(item.dimension)?item.dimension:"auto");raw=item.html;code.value=raw;$("ai-game-title").textContent=item.title;$("ai-description").textContent="Сохранённая игра";setStatus("Проверяю запуск сохранённой игры…");await compileGame(raw,true);showReady();reportReview();persistGame();setStatus("Игра открыта из библиотеки.");setBusy(false);void openGame();}catch(e){fail(e.message);setStatus("Не удалось открыть сохранённую игру.");}finally{setBusy(false);}}
  renderLibrary();
  function setStatus(message){status.textContent=message;}
  function fail(message){error.hidden=false;error.textContent=String(message||"Ошибка генерации.").slice(0,400);}
@@ -60,7 +61,7 @@
   if(progress.attempt!==lastAttempt){lastAttempt=progress.attempt;lastSource="";}
   $("nx-live-provider").textContent=String(progress.provider||"NEXORA AI").slice(0,80);
   $("nx-live-count").textContent=source.length.toLocaleString("ru-RU")+" символов";
-  $("nx-live-phase").textContent=progress.phase==="parallel"?"DeepSeek и Gemini создают варианты одновременно":progress.phase==="reviewing"?"ИИ проверяет код и игровые механики":progress.phase==="repairing"?"ИИ исправляет обнаруженные ошибки":progress.phase==="writing"?"Получаю реальный HTML / CSS / JS":"Ожидаю ответ модели";
+  $("nx-live-phase").textContent=progress.phase==="designing"?"Проектирую дизайн, правила и игровые механики":progress.phase==="designed"?"План готов · перехожу к разработке":progress.phase==="design_fallback"?"Планирование внутри модели · отдельный план недоступен":progress.phase==="parallel"?"DeepSeek и Gemini создают варианты одновременно":progress.phase==="reviewing"?"ИИ проверяет код и игровые механики":progress.phase==="repairing"?"ИИ исправляет обнаруженные ошибки":progress.phase==="writing"?"Получаю реальный HTML / CSS / JS":"Ожидаю ответ модели";
   if(source!==lastSource||!source){pre.textContent=source||"Ожидаю первые строки кода…";pre.scrollTop=pre.scrollHeight;lastSource=source;}
  }
  function revealGame(){
@@ -187,7 +188,7 @@
   const stored=savePending(pending);
   let terminal=false;
   setBusy(true);setStatus(saved?"Восстанавливаю генерацию…":"ИИ создаёт "+(dimension==="3d"?"трёхмерный":"игровой")+" мир, код и управление…");
-  if(playing)closeGame();selectedId=null;currentReview=null;raw="";compiled="";ready=false;previewUrl="";launch.hidden=true;resetLive();setLoader(true);
+  if(playing)closeGame();selectedId=null;currentReview=null;renderDesign(null);raw="";compiled="";ready=false;previewUrl="";launch.hidden=true;resetLive();setLoader(true);
   $("ai-placeholder").hidden=false;
   $("ai-result").hidden=true;$("ai-toolbar").hidden=true;
   $("ai-placeholder-title").textContent="Создаю вашу игру…";
@@ -239,11 +240,11 @@
     throw Error(data.message||"ИИ не смог написать игру. Попробуйте уточнить описание.");
    if(data.source!=="ai")throw Error("ИИ не создал код. Подмена вашего запроса готовым шаблоном отключена.");
    if(!["passed","needs_review"].includes(data.review?.status))throw Error("Проверка игры не завершена.");
-   currentReview=data.review;gameDimension=data.dimension||pending.dimension;
+   currentReview=data.review;renderDesign(data.design);gameDimension=data.dimension||pending.dimension;
    raw=data.html;code.value=raw;sourceKind=data.source;
    // Preserve the generated source even if the browser closes during WebGL QA.
    selectedId=pending.id;
-   const draft={id:pending.id,title:data.title||description,idea:description,html:raw,dimension:gameDimension,review:{...currentReview,status:"needs_review",issues:[...(currentReview.issues||[]),"Пробный запуск в браузере ещё не завершён."]},createdAt:Date.now()};
+   const draft={id:pending.id,title:data.title||description,idea:description,html:raw,dimension:gameDimension,design:currentDesign,review:{...currentReview,status:"needs_review",issues:[...(currentReview.issues||[]),"Пробный запуск в браузере ещё не завершён."]},createdAt:Date.now()};
    storeLibrary([draft,...readLibrary().filter(x=>x.id!==pending.id)]);renderLibrary();
    showLive({provider:data.provider,phase:"writing",source:raw,attempt:"final"});
    $("nx-live-phase").textContent="Код получен · проверка и запуск";
@@ -266,7 +267,7 @@
     catch(firstError){
      if(!firstError.runtime)throw firstError;
      setStatus("Первый вариант не запустился. Проверяю код второй модели…");
-     raw=alternative.html;code.value=raw;currentReview=alternative.review||{status:"needs_review",issues:[]};
+     raw=alternative.html;code.value=raw;renderDesign(alternative.design);currentReview=alternative.review||{status:"needs_review",issues:[]};
      showLive({provider:alternative.provider,phase:"writing",source:raw,attempt:"alternative"});
      await compileGame(raw,true);
     }
@@ -294,7 +295,7 @@
    raw=next;sourceKind="edited";
    $("ai-source-label").textContent="Код изменён";$("ai-source-label").classList.remove("generated");
    $("ai-description").textContent="Игра перезапущена из отредактированного HTML-кода.";
-   currentReview={status:"needs_review",issues:["Ручной код: ИИ-аудит не выполнялся."]};selectedId=null;showReady();reportReview();persistGame();setStatus("Изменения готовы к запуску.");
+   renderDesign(null);currentReview={status:"needs_review",issues:["Ручной код: ИИ-аудит не выполнялся."]};selectedId=null;showReady();reportReview();persistGame();setStatus("Изменения готовы к запуску.");
   }catch(e){fail(e.message||"Код не удалось запустить.");showTab("code");}
   finally{setBusy(false);}
  }
