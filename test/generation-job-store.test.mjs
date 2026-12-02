@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,stat} from 'node:fs/promises';
+import {mkdtemp,rm,stat,writeFile,utimes} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -24,5 +24,17 @@ test('project checkpoints and files survive a process-local store recreation; ow
   assert.equal(completed.status,'completed');assert.deepEqual(completed.result.files,[file]);
   job.updatedAt=Date.now()-90000000;await first.queuePersistGenerationJob(job);await first.pruneGenerationJobs();
   assert.equal(await second.loadPersistedGenerationJob(id,job.ownerId),null);
+ }finally{await rm(directory,{recursive:true,force:true});}
+});
+
+test('pruning removes abandoned old checkpoint temporary files but preserves fresh ones',async()=>{
+ const directory=await mkdtemp(join(tmpdir(),'nx-job-prune-'));
+ try {
+  const old=join(directory,randomUUID()+'.json.'+randomUUID()+'.tmp');
+  const fresh=join(directory,randomUUID()+'.json.'+randomUUID()+'.tmp');
+  await writeFile(old,'partial');await writeFile(fresh,'partial');
+  const past=new Date(Date.now()-90000000);await utimes(old,past,past);
+  await createGenerationJobStore({directory}).pruneGenerationJobs();
+  await assert.rejects(stat(old),{code:'ENOENT'});assert.ok((await stat(fresh)).isFile());
  }finally{await rm(directory,{recursive:true,force:true});}
 });

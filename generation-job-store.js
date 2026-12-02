@@ -109,11 +109,18 @@ async function pruneGenerationJobs() {
     await fs.promises.mkdir(generationJobStoreDir, { recursive: true, mode: 0o700 });
     const entries = await fs.promises.readdir(generationJobStoreDir, { withFileTypes: true });
     for (const entry of entries) {
+      if (entry.isFile() && /^[0-9a-f-]{36}\.json\.[0-9a-f-]{36}\.tmp$/i.test(entry.name)) {
+        const id=entry.name.slice(0,36);
+        if(generationJobs.get(id)?.status==='running'||generationJobWrites.has(id))continue;
+        const target=path.join(generationJobStoreDir,entry.name);
+        try { if((await fs.promises.stat(target)).mtimeMs<cutoff)await fs.promises.rm(target,{force:true}); } catch(error){if(error.code!=='ENOENT')throw error;}
+        continue;
+      }
       if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
       const id = entry.name.slice(0, -5);
       if (!/^[0-9a-f-]{36}$/i.test(id)) continue;
       const cached = generationJobs.get(id);
-      if (cached?.status === 'running') continue;
+      if (cached?.status === 'running' || generationJobWrites.has(id)) continue;
       let updatedAt = 0;
       try {
         const saved = JSON.parse(await fs.promises.readFile(path.join(generationJobStoreDir, entry.name), 'utf8'));
@@ -123,7 +130,7 @@ async function pruneGenerationJobs() {
         const stat = await fs.promises.stat(path.join(generationJobStoreDir, entry.name));
         updatedAt = stat.mtimeMs;
       }
-      if (updatedAt < cutoff) {
+      if (updatedAt < cutoff && !generationJobWrites.has(id) && generationJobs.get(id)?.status !== 'running') {
         generationJobs.delete(id);
         await fs.promises.rm(path.join(generationJobStoreDir, entry.name), { force: true });
         await fs.promises.rm(generationJobArtifactDir(id), { recursive: true, force: true });
