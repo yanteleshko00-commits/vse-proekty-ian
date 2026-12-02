@@ -49,6 +49,23 @@ class Tests(unittest.TestCase):
             self.assertEqual(e.exception.code,401)
             with self.assertRaises(urllib.error.HTTPError) as e: request('/api/approve',basic,{'id':'x'})
             self.assertEqual(e.exception.code,403)
+            payload={'name':'amvera_read','arguments':{'region':'msk0','tool':'listProjects','arguments':{}}}
+            for headers in [
+                {'Origin':s.ORIGIN,'X-CSRF-Token':s.CSRF},
+                {'Sec-Fetch-Site':'same-origin','X-CSRF-Token':s.CSRF},
+                {'Origin':'null','Sec-Fetch-Site':'same-origin','X-CSRF-Token':s.CSRF}
+            ]:
+                with request('/api/call',basic,payload,headers) as r:
+                    self.assertEqual(json.load(r)['name'],'listProjects')
+            for headers in [
+                {'Origin':'https://evil.example','X-CSRF-Token':s.CSRF},
+                {'Origin':'null','X-CSRF-Token':s.CSRF},
+                {'Origin':s.ORIGIN,'Sec-Fetch-Site':'cross-site','X-CSRF-Token':s.CSRF},
+                {'Origin':s.ORIGIN,'X-CSRF-Token':'invalid'}
+            ]:
+                with self.assertRaises(urllib.error.HTTPError) as e:
+                    request('/api/call',basic,payload,headers)
+                self.assertEqual(e.exception.code,403)
         finally: http.shutdown();http.server_close();t.join()
     def test_locked(self):
         http=s.ThreadingHTTPServer(('127.0.0.1',0),s.Locked); t=threading.Thread(target=http.serve_forever,daemon=True);t.start();url='http://127.0.0.1:'+str(http.server_port)
