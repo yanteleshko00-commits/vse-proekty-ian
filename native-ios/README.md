@@ -17,3 +17,7 @@ For a device installation select your signing team and a unique bundle identifie
 - WKWebView uses the default persistent website data store and retains visited service views while the app remains alive; the PWA dock is suppressed to avoid duplicate controls.
 - This is an initial native shell. File exports/downloads, OAuth flows, cross-service links, app icon assets, memory management under real device pressure, and App Store distribution require separate validation or implementation. No credentials or signing certificates are included.
 - Safari/PWA cannot call these SwiftUI APIs. The web version stays unchanged.
+
+## Signed build for TestFlight
+
+The manual **NEXORA signed iPhone build** workflow exports an App Store Connect IPA. It does not upload to Apple or invite testers. An active Apple Developer Program team and matching App Store Connect app record are required. Configure repository Actions variables IOS_TEAM_ID and IOS_BUNDLE_ID, and Actions secrets IOS_DISTRIBUTION_P12_BASE64, IOS_DISTRIBUTION_P12_PASSWORD and IOS_APPSTORE_PROFILE_BASE64. Use a valid Apple Distribution certificate with private key and matching App Store provisioning profile. Never commit signing material or share it in chat. Start the workflow manually on main; after successful export upload the IPA to App Store Connect using Apple's supported tooling, then enable TestFlight. The App Store IPA is not a direct-install file. The ordinary simulator build is unsigned and needs no credentials.
