@@ -759,6 +759,38 @@ body :is(h2,h3,.section-title,.panel-title,.card-title,.tool-title,.wizard-quest
 body :is(button,input[type="submit"],input[type="button"],.button,.btn,.nx-cta,.login-button,.register-button,.create-btn,.auth-primary,[role="button"]){font-weight:750!important}
 body :is(label,.auth-field,.field-label,.brand-name,.brand-title,.logo-text,.plan-price,.plan-count,.nx-app-dock a){font-weight:750!important}
 body :is(.message-content,.message-body,.answer-content,.solution-content,.generated-text,.result-content,.preview-content,[contenteditable="true"]) :is(h1,h2,h3){font-weight:revert!important}
-</style></body>
+</style><style id="nx-design-system-20261203">
+/* NEXORA design system: accessible interaction and restrained surfaces. */
+:root{--nx-ui-space:clamp(16px,2.4vw,32px);--nx-ui-radius:18px;--nx-ui-focus:#255be3;--nx-ui-glass:rgba(255,255,255,.92)}
+:root[data-theme="dark"]{--nx-ui-focus:#a9c5ff;--nx-ui-glass:rgba(28,28,34,.94)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--nx-ui-focus:#a9c5ff;--nx-ui-glass:rgba(28,28,34,.94)}}
+body :is(a,button,input,textarea,select,summary,[tabindex]):focus-visible{outline:3px solid var(--nx-ui-focus)!important;outline-offset:3px}
+body :is(button,input[type="submit"],input[type="button"]):disabled{cursor:not-allowed}
+body :is(input:not([type]),input[type="text"],input[type="search"],input[type="email"],input[type="password"],input[type="number"],textarea,select){max-width:100%;box-sizing:border-box}
+body :is(.hero,.intro,.nx-project-hero,.welcome) h1{line-height:1.08;letter-spacing:-.035em;text-wrap:balance;overflow-wrap:anywhere}
+body :is(.hero,.intro,.nx-project-hero,.welcome) p{line-height:1.6;text-wrap:pretty}
+body :is(.section-title,.panel-title,.card-title){line-height:1.25;overflow-wrap:anywhere}
+body.nx-redesign :is(.feature,.step,.check,.recent-item){padding-block:var(--nx-ui-space)}
+body :is(.auth-card,.account-card,.topic-wizard,.modal){max-width:calc(100vw - 24px);box-sizing:border-box;overflow-wrap:anywhere}
+body :is(.auth-primary,.create-btn,.nx-cta,.login-button,.register-button,.primary-button){min-height:44px}
+body :is(.nx-pwa-dock a,.nx-footer-links a){min-height:44px}
+body .nx-pwa-dock{background-color:var(--nx-ui-glass)!important}
+@media(max-width:600px){
+ body :is(input:not([type]),input[type="text"],input[type="search"],input[type="email"],input[type="password"],input[type="number"],textarea,select){font-size:16px!important}
+ body :is(.auth-card,.account-card,.topic-wizard,.modal){scroll-margin:16px}
+ body :is(.hero,.intro,.nx-project-hero,.welcome) h1{letter-spacing:-.025em}
+}
+@media(prefers-reduced-motion:reduce){
+ body :is(.hero,.intro,.nx-project-hero,.welcome,.nx-pwa-dock,.argosha-launcher,.feature-strip,.nx-orbit-pause,.nx-orbit-ring){animation:none!important;transition:none!important}
+ html:focus-within{scroll-behavior:auto!important}
+}
+@media(prefers-reduced-transparency:reduce){body .nx-pwa-dock{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
+
+
+/* Preserve pricing cards, not the decorative card grid. */
+body.nx-redesign :is(.plan-grid,.tariffs){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))!important;gap:14px!important}
+body.nx-redesign :is(.plan-card,.tariff){background:var(--nx-soft,rgba(127,127,127,.06))!important;border:1px solid var(--nx-line,rgba(127,127,127,.25))!important;border-radius:20px!important;padding:clamp(18px,2vw,26px)!important}
+body.nx-redesign :is(.plan-price,.price,.plan-count){font-variant-numeric:tabular-nums;letter-spacing:-.035em}
+body.nx-redesign :is(#how,#generator,#tariffs){scroll-margin-top:90px}body.nx-redesign .generator{padding-block:clamp(20px,4vw,44px)}</style></body>
 </html>
 
