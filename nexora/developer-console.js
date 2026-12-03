@@ -83,6 +83,11 @@ export async function developerRoute(req,res,url,base,send){
  if(!token){json(401,{error:'unauthorized'});return true;}
  if(path==='/developer/api/visitors'&&method==='GET'){json(200,visitorSnapshot());return true;}
  if(path==='/developer/logout'&&method==='POST'){sessions.delete(token);send(res,303,'',{Location:'/developer','Set-Cookie':setCookie('')});return true;}
+ if(path==='/developer/api/business'&&method==='GET'){
+  const secret=String(process.env.NEXORA_CONSOLE_SECRET||'');
+  if(secret.length<32){json(503,{error:'API NEXORA ID не настроен'});return true;}
+  try{const response=await fetch(runtimeUrls.auth+'/v1/console/business',{headers:{Authorization:'Bearer '+secret},signal:AbortSignal.timeout(12000),redirect:'error'});if(!response.ok){json(response.status,{error:'Финансовая аналитика пока недоступна'});return true;}json(200,await response.json());}catch{json(502,{error:'NEXORA ID не ответил'});}return true;
+ }
  if(path==='/developer/api/history'&&method==='GET'){
  const secret=String(process.env.NEXORA_CONSOLE_SECRET||'');
  if(secret.length<32){json(503,{error:'API NEXORA ID не настроен'});return true;}
