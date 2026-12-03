@@ -35,5 +35,5 @@ export async function verifyDeepSeek(service,request,answer,{env=process.env,fet
 }
 export function isUsageAdmin(user,env=process.env){
  const email=String(env.NEXORA_ADMIN_EMAIL||'').trim().toLowerCase();
- return Boolean(email&&user?.email&&String(user.email).trim().toLowerCase()===email);
+ return Boolean(email&&user?.emailVerified===true&&user?.email&&String(user.email).trim().toLowerCase()===email);
 }

@@ -73,6 +73,7 @@ function makeSessionCookie(user, usage = null, packages = null, sessionId = null
     id: user.id,
     name: user.name,
     email: user.email,
+    emailVerified: user.emailVerified === true,
     usage: usage || user.usage || null,
     packages: packages || user.packages || null,
     sessionId,
@@ -754,6 +755,18 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   let url;
   try { url = new URL(req.url, base); } catch { return send(res, 400, 'Bad Request'); }
 
+  // Search indexing is restricted to public tools. Never list private or API routes.
+  const seoOrigin=serviceUrls.publicLobby;
+  if(['GET','HEAD'].includes(req.method)&&url.pathname==='/robots.txt'){
+    return send(res,200,req.method==='HEAD'?'':'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /internal/\nDisallow: /auth/\nDisallow: /developer\nDisallow: /admin\nSitemap: '+seoOrigin+'/sitemap.xml\n',{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=300'});
+  }
+  if(['GET','HEAD'].includes(req.method)&&url.pathname==='/sitemap.xml'){
+    const paths=['/','/chat','/game','/studio/project/','/studio/image/','/studio/math/','/studio/text/'];
+    const escapeXml=v=>v.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const xml='<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(p=>'<url><loc>'+escapeXml(seoOrigin+p)+'</loc></url>').join('')+'</urlset>';
+    return send(res,200,req.method==='HEAD'?'':xml,{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=300'});
+  }
+  if(/^\/(api|internal|auth|developer|admin)(\/|$)/.test(url.pathname))res.setHeader('X-Robots-Tag','noindex, nofollow');
   if(await studioGateway(req,res,url,base))return;
   if(['/api/visitors/ping','/nexora-visitors.js','/internal/visitors/ingest'].includes(url.pathname)&&await handleAnalytics(req,res,url.pathname,{site:'nexora-lobby',collector:true,registered:req=>Boolean(readSession(req)?.sessionId)}))return;
   if(serveBrand(req,res,url.pathname,"NEXORA"))return;
@@ -776,7 +789,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     const origin=String(req.headers.origin||'');
     if(origin!==new URL(base).origin||!String(req.headers['content-type']||'').startsWith('application/json'))return send(res,403,JSON.stringify({error:'forbidden'}),{'Content-Type':'application/json; charset=utf-8'});
     const user=readSession(req),owner=String(process.env.NEXORA_ADMIN_EMAIL||'').trim().toLowerCase(),secret=String(process.env.NEXORA_CONSOLE_SECRET||'');
-    if(!user||!owner||String(user.email||'').trim().toLowerCase()!==owner)return send(res,403,JSON.stringify({error:'forbidden'}),{'Content-Type':'application/json; charset=utf-8'});
+    if(!user||user.emailVerified!==true||!owner||String(user.email||'').trim().toLowerCase()!==owner)return send(res,403,JSON.stringify({error:'forbidden'}),{'Content-Type':'application/json; charset=utf-8'});
     if(secret.length<32)return send(res,503,JSON.stringify({error:'admin_link_unavailable'}),{'Content-Type':'application/json; charset=utf-8'});
     const payload=[owner,Date.now()+30000,secureRandom(16)].join('|');
     const signature=crypto.createHmac('sha256',secret).update(payload).digest('base64url');
@@ -905,24 +918,23 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     }
     try {
       const { response, data } = await authApi(action, body, req);
-      if (!response.ok) return send(res, response.status, JSON.stringify(data), { 'Content-Type': 'application/json; charset=utf-8' });
-      if (action === 'login') {
-        const cookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [response.headers.get('set-cookie') || ''];
-        const sessionCookie = cookies.map(value => value.split(';')[0]).find(value => /^[^=]+=/.test(value));
-        if (!sessionCookie) return send(res, 502, JSON.stringify({ error: 'session_creation_failed', message: 'Сервис аккаунтов не вернул сессию. Попробуйте ещё раз.' }), { 'Content-Type': 'application/json; charset=utf-8' });
+      const cookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [response.headers.get('set-cookie') || ''];
+      const deviceCookie = cookies.find(value => /^ecosystem_device=/.test(value));
+      const headers = { 'Content-Type': 'application/json; charset=utf-8' };
+      if (deviceCookie) headers['Set-Cookie'] = deviceCookie;
+      // Preserve the device cookie on 428, so the browser can safely retry registration.
+      if (!response.ok) return send(res, response.status, JSON.stringify(data), headers);
+      if (action === 'login' || action === 'register') {
+        const sessionCookie = cookies.map(value => value.split(';')[0]).find(value => /^[^=]+=/.test(value) && !value.startsWith('ecosystem_device='));
+        if (!sessionCookie && action === 'register') return send(res, 503, JSON.stringify({error:'auth_update_pending',message:'Сервис аккаунтов ещё обновляется. Повторите регистрацию позже.'}), headers);
+        if (!sessionCookie) return send(res, 502, JSON.stringify({ error: 'session_creation_failed', message: 'Сервис аккаунтов не вернул сессию. Попробуйте ещё раз.' }), headers);
+        if (sessionSecret.length < 32) return send(res,503,JSON.stringify({error:'session_unavailable',message:'Вход временно недоступен. Повторите позже.'}),headers);
         const meResponse = await fetch(authBase + '/v1/me', { headers: { Cookie: sessionCookie }, signal: AbortSignal.timeout(10000) });
         const me = await meResponse.json().catch(() => ({}));
-        if (!meResponse.ok || !me.user) return send(res, 502, JSON.stringify({ error: 'session_verification_failed', message: 'Не удалось проверить созданную сессию.' }), { 'Content-Type': 'application/json; charset=utf-8' });
-        return send(res, 200, JSON.stringify({ ok: true, user: me.user }), {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Set-Cookie': cookie('nexora_session', makeSessionCookie(me.user, me.usage, me.packages, me.sessionId), 604800)
-        });
-      }
-      const headers = { 'Content-Type': 'application/json; charset=utf-8' };
-      if (action === 'register') {
-        const cookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [response.headers.get('set-cookie') || ''];
-        const deviceCookie = cookies.find(value => /^ecosystem_device=/.test(value));
-        if (deviceCookie) headers['Set-Cookie'] = deviceCookie;
+        if (!meResponse.ok || !me.user || !me.sessionId) return send(res, 502, JSON.stringify({ error: 'session_verification_failed', message: 'Не удалось проверить созданную сессию. Попробуйте войти снова.' }), headers);
+        const localCookie = cookie('nexora_session', makeSessionCookie(me.user, me.usage, me.packages, me.sessionId), 604800);
+        headers['Set-Cookie'] = deviceCookie ? [deviceCookie,localCookie] : localCookie;
+        return send(res, response.status, JSON.stringify({ ok: true, user: me.user, admin: isUsageAdmin(me.user) }), headers);
       }
       return send(res, response.status, JSON.stringify(data), headers);
     } catch (error) {
@@ -1058,7 +1070,9 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
 
   if (url.pathname === '/' || url.pathname === '/index.html') {
     try {
-      const html=Buffer.from(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))),serviceUrls));
+      const raw=unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))),serviceUrls);
+      const tags=[['yandex-verification',process.env.NEXORA_YANDEX_VERIFICATION],['google-site-verification',process.env.NEXORA_GOOGLE_VERIFICATION]].filter(([,v])=>typeof v==='string'&&/^[A-Za-z0-9_-]{4,200}$/.test(v)).map(([name,value])=>'<meta name="'+name+'" content="'+value+'">').join('');
+      const html=Buffer.from(raw.replace('</head>',()=>tags+'</head>'));
       return sendPublicAsset(req,res,'index.html',html,{
         'Content-Type': 'text/html; charset=utf-8',
         'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'",

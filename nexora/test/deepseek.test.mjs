@@ -8,7 +8,7 @@ test('relay rejects missing token before calling provider',async()=>{let code;aw
 
 import {badAnswer,verifyDeepSeek,recordDeepSeek,deepSeekUsage,isUsageAdmin} from '../deepseek-quality.js';
 test('bad answer rejected',async()=>{assert.equal(badAnswer(''),true);await assert.rejects(verifyDeepSeek('test','2+2','5',{env:{GROQ_API_KEY:'fake'},fetchImpl:async()=>new Response(JSON.stringify({choices:[{message:{content:'FAIL'}}]}))}),/quality_rejected/);});
-test('actual usage and owner check',()=>{recordDeepSeek('usage-test',{usage:{prompt_tokens:8,completion_tokens:12,total_tokens:20}});recordDeepSeek('usage-test',{});assert.equal(deepSeekUsage().services['usage-test'].totalTokens,20);assert.equal(deepSeekUsage().services['usage-test'].unknown,1);assert.equal(isUsageAdmin({email:'a@b.test'},{NEXORA_ADMIN_EMAIL:'a@b.test'}),true);assert.equal(isUsageAdmin({email:'a@b.test'},{}),false);});
+test('actual usage and owner check',()=>{recordDeepSeek('usage-test',{usage:{prompt_tokens:8,completion_tokens:12,total_tokens:20}});recordDeepSeek('usage-test',{});assert.equal(deepSeekUsage().services['usage-test'].totalTokens,20);assert.equal(deepSeekUsage().services['usage-test'].unknown,1);assert.equal(isUsageAdmin({email:'a@b.test',emailVerified:true},{NEXORA_ADMIN_EMAIL:'a@b.test'}),true);assert.equal(isUsageAdmin({email:'a@b.test'},{NEXORA_ADMIN_EMAIL:'a@b.test'}),false);assert.equal(isUsageAdmin({email:'other@b.test',emailVerified:true},{NEXORA_ADMIN_EMAIL:'a@b.test'}),false);assert.equal(isUsageAdmin({email:'a@b.test'},{}),false);});
 
 test('Aethel key uses only its supplied gateway and exact model, not old service overrides',async()=>{
  const provider=deepSeekProvider({DEEPSEEK_API_KEY:'sk-ahub-test-not-a-secret',DEEPSEEK_MODEL:'old-model'},'old-override');
