@@ -45,8 +45,20 @@ test('provider failure after project foundation still produces a booklet and a t
    limitations:'Сопоставимые замеры требуют одинакового напора и длительности процедуры.'},
   conclusion:'Изменения расхода можно оценить только после сопоставимых измерений.'
  };
- let calls=0;
+ let calls=0, photoDownloads=0;
+ const sharp=(await import('sharp')).default;
+ const fixturePhoto=await sharp({create:{width:160,height:120,channels:3,background:'#537d9a'}}).png().toBuffer();
  t.mock.method(globalThis,'fetch',async (url,options)=>{
+  const address=new URL(String(url));
+  if(address.hostname.endsWith('.wikipedia.org') || address.hostname==='commons.wikimedia.org'){
+   const q=address.searchParams.get('gsrsearch') || '';
+   const imageUrl='https://upload.wikimedia.org/test/'+encodeURIComponent(q)+'.png';
+   return Response.json({query:{pages:{1:{title:'File:'+q+'.png',index:1,imageinfo:[{url:imageUrl,mime:'image/png'}]}}}});
+  }
+  if(address.hostname==='upload.wikimedia.org'){
+   photoDownloads++;
+   return new Response(fixturePhoto,{headers:{'content-type':'image/png'}});
+  }
   assert.match(String(url),/\/internal\/deepseek\/text$/);
   calls++;
   const {instructions}=JSON.parse(options.body);
@@ -58,6 +70,8 @@ test('provider failure after project foundation still produces a booklet and a t
  const {generateProject}=await import('../server.js');
  const result=await generateProject({topic,productType:'Буклет',slidesCount:40});
  assert.ok(calls>=2);
+ assert.ok(photoDownloads>0,'Recovered presentation still attempts and downloads images');
+ assert.ok(result.project.slides.some(slide=>slide.imageCredit?.includes('Wikimedia')));
  assert.equal(result.project.product.format,'Буклет');
  assert.match(result.project.presentationWarning,/из 40 запрошенных/);
  assert.equal(result.project.slides.length,result.project.slideCount);
@@ -72,7 +86,9 @@ test('provider failure after project foundation still produces a booklet and a t
  assert.match(productPdf,/\/MediaBox \[0 0 841\.89 595\.28\]/);
  const pdf=file('Презентация_проекта.pdf').toString('latin1');
  assert.equal((pdf.match(/\/Type\s*\/Page\b/g)||[]).length,result.project.slideCount);
+ assert.match(pdf,/\/Subtype\s*\/Image\b/);
  const pptx=file('Презентация_проекта.pptx');
+ assert.ok(pptx.includes(Buffer.from('ppt/media/')));
  assert.ok(pptx.includes(Buffer.from('ppt/slides/slide'+result.project.slideCount+'.xml')));
  assert.ok(!pptx.includes(Buffer.from('ppt/slides/slide'+(result.project.slideCount+1)+'.xml')));
 });
