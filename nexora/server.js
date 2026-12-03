@@ -414,6 +414,11 @@ function normalizeMathSolution(value, hint) {
     diagram: { kind: allowedKinds.has(kind) ? kind : 'none', labels: list(value.diagram?.labels, 6).map(x => x.slice(0, 12)), note: str(value.diagram?.note, 160) }
   };
 }
+const mathProviderCooldown = new Map();
+const chatProviderCooldown = new Map();
+function rememberTransientProviderFailure(map,name,status,errorName){
+  if(status===429||status===401||status===403||status>=500||errorName==='TimeoutError')map.set(name,Date.now()+(status===401||status===403?60000:status===429?30000:10000));
+}
 async function mathBridgeSolve(req, res) {
   const supplied = req.headers['x-nexora-math-key'];
   const expected = Buffer.from(mathBridgeToken);
@@ -532,7 +537,8 @@ async function mathBridgeSolve(req, res) {
   let partialSolution = null;
   let lastFailure = 'Провайдеры ИИ не ответили.';
   const solveDeadline=Date.now()+110000;
-  for (const provider of providers) {
+  const availableMath = providers.filter(p=>(mathProviderCooldown.get(p.name)||0)<=Date.now());
+  for (const provider of (availableMath.length?availableMath:providers)) {
     const maxAttempts = provider.name === 'OpenRouter' ? 2 : 1;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
     if(solveDeadline-Date.now()<3000)break;
@@ -553,7 +559,7 @@ async function mathBridgeSolve(req, res) {
       });
       const payload = await response.json().catch(() => ({}));
       if(provider.name==='DeepSeek')recordDeepSeek('math',payload,response.status);
-      if (!response.ok) throw new Error(provider.name + ' HTTP ' + response.status);
+      if (!response.ok) { rememberTransientProviderFailure(mathProviderCooldown,provider.name,response.status); throw new Error(provider.name + ' HTTP ' + response.status); }
       const content = payload.choices?.[0]?.message?.content;
       const raw = typeof content === 'string' ? content :
         Array.isArray(content) ? content.filter(item => item?.type === 'text' && typeof item.text === 'string').map(item => item.text).join('\n') : '';
@@ -577,6 +583,7 @@ async function mathBridgeSolve(req, res) {
       return mathJson(res, 200, { ok: true, solution, provider: provider.name });
     } catch (error) {
       lastFailure = error.message;
+      rememberTransientProviderFailure(mathProviderCooldown,provider.name,0,error.name);
       console.error('Math Studio provider failed:', provider.name, 'attempt', attempt + 1, error.message);
       const mayRetry = ['empty_provider_response','missing_expanded_formula','unstructured_ai_response','incomplete_ai_solution','invalid_or_truncated_math','incomplete_solution'].includes(error.message);
       if (!mayRetry || attempt + 1 >= maxAttempts) break;
@@ -691,19 +698,19 @@ async function nexoraChatReply(req, res) {
     return await accountGeneration(req,res,async(req,res)=>{
     if(input.model==='deepseek'||input.model==='auto'){
       const provider=deepSeekProvider(process.env,process.env.CHAT_DEEPSEEK_MODEL);
-      if(provider){
+      if(provider&&(chatProviderCooldown.get('DeepSeek')||0)<=Date.now()){
         try{
           const answer=await deepSeekText({provider,messages:[{role:'system',content:CHAT_POLICY+' Отвечай ясно на языке пользователя. Не утверждай, что выполнял действия, которых не было.'},{role:'user',content:chatPrompt(input.messages)}],maxTokens:4000,timeout:40000});
           if(badAnswer(answer))throw Error('Invalid DeepSeek answer');
           console.info('[nexora-chat] DeepSeek generated reply');
           return send(res,200,JSON.stringify({ok:true,answer:enforceChatReply(answer).slice(0,9000),provider:'DeepSeek',model:input.model}),jsonHeaders);
-        }catch(error){console.warn('[nexora-chat] DeepSeek failed:',error.status||error.name);}
+        }catch(error){rememberTransientProviderFailure(chatProviderCooldown,'DeepSeek',error.status,error.name);console.warn('[nexora-chat] DeepSeek failed:',error.status||error.name);}
       }
       const muse=museProvider();
-      if(muse){try{
-        const answer=await museText({provider:muse,messages:[{role:'system',content:CHAT_POLICY+' Отвечай ясно на языке пользователя.'},{role:'user',content:chatPrompt(input.messages)}],maxTokens:4000,timeout:30000});
+      if(muse&&(chatProviderCooldown.get('Muse AI')||0)<=Date.now()){try{
+        const answer=await museText({provider:muse,messages:[{role:'system',content:CHAT_POLICY+' Отвечай ясно на языке пользователя. Перед ответом проверь факты, вычисления и все требования пользователя.'},{role:'user',content:chatPrompt(input.messages)}],maxTokens:4000,timeout:30000});
         return send(res,200,JSON.stringify({ok:true,answer:enforceChatReply(answer).slice(0,9000),provider:'Muse AI',model:input.model}),jsonHeaders);
-      }catch(error){console.warn('[nexora-chat] Muse failed:',error.status||error.name);}}
+      }catch(error){rememberTransientProviderFailure(chatProviderCooldown,'Muse AI',error.status,error.name);console.warn('[nexora-chat] Muse failed:',error.status||error.name);}}
       if(input.model==='deepseek')input={...input,model:'auto'};
     }
     const response=await fetch(PROJECT_GENERATOR_BASE+'/api/nexora-chat/internal',{
