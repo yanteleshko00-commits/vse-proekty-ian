@@ -21,7 +21,7 @@ document.addEventListener('click',event=>{
   case 'action-16': window.open('https://t.me/Ian2011t','_blank','noopener,noreferrer'); break;
   case 'action-17': window.openInstallWizard(); break;
   case 'action-18': closeModal('info'); break;
-  case 'action-19': closeModal('phone'); break;
+  case 'action-19': window.closeInstallWizard(); break;
   case 'action-20': closeModal('menu'); break;
   case 'action-21': closeModal('menu');go('generator'); break;
   case 'action-22': closeModal('menu');go('tariffs'); break;
@@ -53,15 +53,18 @@ document.addEventListener('click',event=>{
  ['Выбери «Установить приложение»','Если такого пункта нет, найди «Добавить на главный экран».','home'],
  ['Подтверди установку','Нажми «Установить» или «Добавить». После этого открой NEXORA с главного экрана.','check']
  ]};
- let step=0,device='';
+ let step=0,device='',busy=false,transitionId=0,animation=null;
+ const stage=get('phone-stage');
+ const reduced=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const cancelMotion=()=>{transitionId++;animation?.cancel();animation=null;busy=false;stage.removeAttribute('aria-busy');};
  const render=()=>{
   const question=get('phone-question'),description=get('phone-description'),symbol=get('phone-symbol');
   get('phone-step-number').textContent='Шаг '+(step+1)+' из 5';
   get('phone-track').setAttribute('aria-valuenow',String(step+1));
   get('phone-fill').style.width=((step+1)*20)+'%';
-  get('phone-back').disabled=step===0;
+  get('phone-back').disabled=busy||step===0;
   get('phone-options').hidden=step!==0;
-  get('phone-next').disabled=step===0&&!device;
+  get('phone-next').disabled=busy||(step===0&&!device);
   get('phone-next').textContent=step===4?'Готово':'Далее →';
   if(step===0){
    question.textContent='Какой у тебя телефон?';
@@ -74,19 +77,40 @@ document.addEventListener('click',event=>{
   }
   get('phone-options').querySelectorAll('[data-phone-device]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.phoneDevice===device)));
  };
+ async function changeStep(target){
+  if(busy||target<0||target>4||target===step||!device)return;
+  if(reduced()||typeof stage.animate!=='function'){step=target;render();return;}
+  const id=++transitionId,direction=Math.sign(target-step);
+  busy=true;stage.setAttribute('aria-busy','true');
+  get('phone-next').disabled=true;get('phone-back').disabled=true;
+  const play=async(frames,options)=>{
+   animation=stage.animate(frames,options);
+   try{await animation.finished;}catch{}
+  };
+  try{
+   await play([{opacity:1,transform:'translateX(0)'},{opacity:0,transform:'translateX('+(-direction*18)+'px)'}],{duration:110,easing:'ease-in',fill:'forwards'});
+   if(id!==transitionId)return;
+   animation?.cancel();step=target;render();
+   await play([{opacity:0,transform:'translateX('+(direction*26)+'px)'},{opacity:1,transform:'translateX(0)'}],{duration:260,easing:'cubic-bezier(.22,.75,.22,1)',fill:'both'});
+  }finally{
+   if(id===transitionId){animation?.cancel();animation=null;busy=false;stage.removeAttribute('aria-busy');render();get('phone-question').focus({preventScroll:true});}
+  }
+ }
  window.openInstallWizard=()=>{
-  step=0;device='';render();openModal('phone');get('phone-options').querySelector('button').focus();
+  cancelMotion();step=0;device='';render();openModal('phone');get('phone-options').querySelector('button').focus();
  };
+ window.closeInstallWizard=()=>{cancelMotion();closeModal('phone');};
+
  get('phone-options').addEventListener('click',event=>{
   const button=event.target.closest('[data-phone-device]');
-  if(!button||!Object.hasOwn(steps,button.dataset.phoneDevice))return;
+  if(busy||!button||!Object.hasOwn(steps,button.dataset.phoneDevice))return;
   device=button.dataset.phoneDevice;render();
  });
  get('phone-next').addEventListener('click',()=>{
-  if(!device)return;
-  if(step===4){closeModal('phone');return;}
-  step++;render();
+  if(busy||!device)return;
+  if(step===4){window.closeInstallWizard();return;}
+  void changeStep(step+1);
  });
- get('phone-back').addEventListener('click',()=>{if(step>0){step--;render();}});
- document.addEventListener('keydown',event=>{if(event.key==='Escape'&&get('phone').style.display==='flex')closeModal('phone');});
+ get('phone-back').addEventListener('click',()=>{if(step>0)void changeStep(step-1);});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&get('phone').style.display==='flex')window.closeInstallWizard();});
 })();
