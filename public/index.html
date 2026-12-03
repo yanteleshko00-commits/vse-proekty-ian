@@ -464,7 +464,7 @@ body.nx-redesign .nx-project-hero::before,body.nx-redesign .nx-project-hero::aft
 <div class="field"><label for="school">Школа</label><input id="school" type="text" placeholder="Необязательно"></div>
 <div class="field full"><label for="topic">Тема проекта</label>
   <div class="topic-input-wrap">
-    <input id="topic" type="text" placeholder="Например: Снижение расхода электроэнергии">
+    <textarea id="topic" rows="3" wrap="soft" placeholder="Например: Снижение расхода электроэнергии"></textarea>
     <button id="suggestTopicsButton" type="button" data-project-action="action-5">✨ Сгенерировать с ИИ</button>
   </div>
   <div id="topicAIStatus" class="topic-ai-status" aria-live="polite"></div>
@@ -628,9 +628,9 @@ body.nx-redesign .nx-project-hero::before,body.nx-redesign .nx-project-hero::aft
 <div class="modal-item"><b>4. 🎙️ Защита</b><p>Готовый текст выступления и ответы на возможные вопросы.</p></div>
 </div></div>
 
-<div class="modal" id="phone"><div class="modal-content"><button class="close" data-project-action="action-19">×</button><h2>📱 Добавить сайт на телефон</h2>
-<div class="modal-item"><b>🍎 iPhone</b><p>1. Открой сайт в Safari.<br>2. Нажми «Поделиться».<br>3. Выбери «На экран Домой».<br>4. Нажми «Добавить».</p></div>
-<div class="modal-item"><b>🤖 Android</b><p>1. Открой сайт в Chrome.<br>2. Нажми «⋮».<br>3. Выбери «Добавить на главный экран».<br>4. Подтверди.</p></div>
+<div class="modal" id="phone"><div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="phone-title"><button class="close" data-project-action="action-19" aria-label="Закрыть">×</button><h2 id="phone-title">Установить NEXORA</h2><p class="phone-intro">Выбери своё устройство и выполняй шаги по порядку.</p>
+<details class="phone-guide" open><summary>iPhone · Safari</summary><ol class="phone-steps"><li><strong>Открой сайт в Safari</strong><span>Если ты внутри другого приложения, открой страницу в Safari.</span></li><li><strong>Нажми «Поделиться»</strong><span>Кнопка с квадратом и стрелкой вверх.</span></li><li><strong>Выбери «На экран Домой»</strong><span>При необходимости прокрути меню вниз.</span></li><li><strong>Нажми «Добавить»</strong><span>Значок появится на домашнем экране.</span></li></ol></details>
+<details class="phone-guide"><summary>Android · Chrome</summary><ol class="phone-steps"><li><strong>Открой сайт в Chrome</strong></li><li><strong>Нажми ⋮</strong><span>Меню браузера.</span></li><li><strong>Выбери «Установить приложение»</strong><span>Или «Добавить на главный экран», если доступно.</span></li><li><strong>Подтверди установку</strong><span>Открой NEXORA с домашнего экрана.</span></li></ol></details>
 </div></div>
 
 <div class="modal" id="menu"><div class="modal-content"><button class="close" data-project-action="action-20">×</button><h2>Меню</h2>
@@ -791,6 +791,24 @@ body .nx-pwa-dock{background-color:var(--nx-ui-glass)!important}
 body.nx-redesign :is(.plan-grid,.tariffs){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))!important;gap:14px!important}
 body.nx-redesign :is(.plan-card,.tariff){background:var(--nx-soft,rgba(127,127,127,.06))!important;border:1px solid var(--nx-line,rgba(127,127,127,.25))!important;border-radius:20px!important;padding:clamp(18px,2vw,26px)!important}
 body.nx-redesign :is(.plan-price,.price,.plan-count){font-variant-numeric:tabular-nums;letter-spacing:-.035em}
-body.nx-redesign :is(#how,#generator,#tariffs){scroll-margin-top:90px}body.nx-redesign .generator{padding-block:clamp(20px,4vw,44px)}</style></body>
+body.nx-redesign :is(#how,#generator,#tariffs){scroll-margin-top:90px}body.nx-redesign .generator{padding-block:clamp(20px,4vw,44px)}
+/* Mobile topic editor and sequential install instructions. */
+#generator .topic-input-wrap{display:flex;flex-direction:column;align-items:stretch;min-width:0}
+#generator .topic-input-wrap #topic{display:block;flex:none!important;width:100%!important;min-width:0;max-width:100%;height:auto!important;min-height:100px!important;max-height:240px;padding:14px!important;box-sizing:border-box;line-height:1.45!important;font-size:16px!important;font-weight:500;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;overflow-x:hidden;overflow-y:auto;resize:vertical;field-sizing:content}
+#generator .topic-input-wrap button{width:100%;min-height:44px;white-space:normal}
+body #phone.modal{width:100%;max-width:none!important;inset:0;padding:12px;box-sizing:border-box;align-items:center;justify-content:center;overflow:hidden}
+body #phone .modal-content{width:100%;max-width:480px;max-height:calc(100dvh - 32px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));box-sizing:border-box;overflow:auto;overscroll-behavior:contain;padding:22px;border-radius:22px}
+#phone h2{font-size:clamp(21px,5vw,26px);line-height:1.2;margin:0 0 8px;letter-spacing:-.02em}
+#phone .phone-intro{font-size:14px;line-height:1.5;margin:0 0 20px;opacity:.8}
+#phone .phone-guide{border-top:1px solid rgba(127,127,127,.3);padding:12px 0}
+#phone .phone-guide summary{font-size:16px;font-weight:700;cursor:pointer;padding:7px 0}
+#phone .phone-steps{counter-reset:install;list-style:none;padding:0;margin:6px 0 0}
+#phone .phone-steps li{counter-increment:install;position:relative;display:grid;gap:4px;padding:12px 0 12px 44px;line-height:1.4;min-height:42px}
+#phone .phone-steps li::before{content:counter(install);position:absolute;left:0;top:11px;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:#286bd1;color:#fff;font-size:14px;font-weight:700}
+#phone .phone-steps li:not(:last-child)::after{content:"";position:absolute;left:14px;top:44px;bottom:0;border-left:1px solid rgba(127,127,127,.35)}
+#phone .phone-steps strong{font-size:15px;overflow-wrap:anywhere}
+#phone .phone-steps span{font-size:13px;font-weight:450;opacity:.78;overflow-wrap:anywhere}
+@media(max-width:600px){body #phone.modal{align-items:flex-end;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}body #phone .modal-content{padding:20px;max-height:calc(100dvh - 28px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}}
+</style></body>
 </html>
 
