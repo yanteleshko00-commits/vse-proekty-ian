@@ -752,6 +752,13 @@ body.nx-redesign .nx-project-footer .nx-footer-links{margin-top:16px}
 }
 </style><style id="nx-flat-workspace-20261203">
 :is(.steps .step,.phone-tile,.project-result){background:transparent!important;box-shadow:none!important;border:0!important;border-radius:0!important;backdrop-filter:none!important}.steps .step+.step{border-top:1px solid color-mix(in srgb,currentColor 14%,transparent)!important}
+</style><style id="nx-bold-typography-20261203">
+/* Stronger interface hierarchy; leave generated prose and editable content alone. */
+body :is(h1,.hero-title,.nx-hero-title,#greeting){font-weight:900!important}
+body :is(h2,h3,.section-title,.panel-title,.card-title,.tool-title,.wizard-question){font-weight:800!important}
+body :is(button,input[type="submit"],input[type="button"],.button,.btn,.nx-cta,.login-button,.register-button,.create-btn,.auth-primary,[role="button"]){font-weight:750!important}
+body :is(label,.auth-field,.field-label,.brand-name,.brand-title,.logo-text,.plan-price,.plan-count,.nx-app-dock a){font-weight:750!important}
+body :is(.message-content,.message-body,.answer-content,.solution-content,.generated-text,.result-content,.preview-content,[contenteditable="true"]) :is(h1,h2,h3){font-weight:revert!important}
 </style></body>
 </html>
 
