@@ -16,7 +16,7 @@ const tools=[
  {id:'game',name:'Сделать игру',status:'available',description:'Игры',url:'/game'},
  {id:'chat',name:'Не работает',status:'coming_soon',description:'',url:'https://wrong.example/'}
 ];
-test('NEXORA homepage has clean hero, guest tools and private administrator entry',async()=>{
+test('NEXORA homepage has clean hero, guest tools and public account entry',async()=>{
  const html=await readFile(join(here,'public/index.html'),'utf8');
  assert.doesNotMatch(html,/Выбрать инструмент <span/);
  assert.match(html,/<a class="nx-cta" href="#tools">Все инструменты/);
@@ -24,19 +24,18 @@ test('NEXORA homepage has clean hero, guest tools and private administrator entr
  assert.doesNotMatch(html,/Создать изображение →/);
  assert.match(html,/id="login-link" type="button"/);
  assert.match(html,/id="register-link" type="button"/);
- assert.doesNotMatch(html,/registerTrigger\.addEventListener\('click'/);
- const registration=html.match(/<style id="registration-closed">([^<]+)<\/style>/);
- assert.ok(registration);
- assert.match(registration[1],/#register-link/);
- assert.doesNotMatch(registration[1],/#profile\b|#logout-form\b/);
+ assert.match(html,/registerTrigger\.addEventListener\('click'/);
+ assert.doesNotMatch(html,/id="registration-closed"/);
  assert.doesNotMatch(html,/temporary-guest-mode/);
  assert.match(html,/id="login-link"[^>]*>Войти<\/button>/);
  assert.match(html,/getElementById\('logout-form'\)\.style\.display='block'/);
  assert.match(html,/getElementById\('profile'\)\.style\.display='flex'/);
  assert.match(html,/ecosystem-auth-service\.onrender\.com\/workspace/);
  assert.match(html,/id="auth-form"/);
- assert.match(html,/request\('verify-email'/);
- assert.match(html,/request\('login'/);
+ assert.doesNotMatch(html,/request\('verify-email'/);
+ assert.match(html,/request\('\/api\/auth\/'\+action/);
+ assert.match(html,/controller\.abort\(\)/);
+ assert.match(html,/finally\{busy=false;submit\.disabled=false/);
  assert.match(html,/Стоимость пакетов указана в рублях/);
  assert.match(html,/<h3>Mini<\/h3><div class="plan-count">3<\/div><div class="plan-price">200 ₽<\/div>/);
  assert.match(html,/<h3>Pro<\/h3><div class="plan-count">5<\/div><div class="plan-price">500 ₽<\/div>/);
