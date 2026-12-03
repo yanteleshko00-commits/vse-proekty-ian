@@ -226,8 +226,8 @@ const DEFENSE_INSTRUCTIONS = 'Ты — методист, который гото
 async function generateDefenseMaterial(topic,projectContent,plan,product) {
   const raw=await aiJson(DEFENSE_INSTRUCTIONS,{
     topic,projectContent,
-    slides:plan.slides.map((s,i)=>({number:i+1,title:s.title,summary:s.body||s.subtitle,bullets:s.bullets})),
-    finalProduct:{format:product.format,title:product.title,sections:product.sections,takeaway:product.takeaway}
+    slides:plan.slides.map((s,i)=>({number:i+1,title:s.title,summary:s.body||s.subtitle||s.quote,bullets:s.bullets,cards:s.cards,table:s.table,steps:s.steps,isProductSlide:!!s.isProductSlide})),
+    finalProduct:{format:product.format,title:product.title,sections:product.sections,takeaway:product.takeaway,formula:product.formula,table:product.table,sources:product.sources}
   },50000);
   const entries=Array.isArray(raw.speechBySlide)?raw.speechBySlide:[];
   const speechBySlide=plan.slides.map((s,i)=>({number:i+1,title:s.title,text:cleanText(entries.find(x=>x?.number===i+1)?.text||'',1800)}));
@@ -1733,6 +1733,13 @@ function publicProject(plan) {
     ...(plan.presentationWarning ? {presentationWarning:plan.presentationWarning} : {})
   };
 }
+function placeProductBeforeConclusion(plan) {
+  const slides=plan.slides;
+  const conclusion=slides.at(-2);
+  if(slides.at(-1)?.isProductSlide && conclusion && (/вывод|заключение|итог|главное о теме/i.test(conclusion.title||'') || conclusion.type==='conclusion')){
+    slides.splice(slides.length-2,0,slides.pop());
+  }
+}
 async function generateProject(body, onProgress = () => {}, onCheckpoint = async () => {}, onFileReady = async () => {}) {
   const topic = cleanText(body.topic, 180);
   if (!topic) { const error = new Error('Укажи тему проекта или презентации.'); error.status = 400; throw error; }
@@ -1786,7 +1793,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
     },
     extraRequirements: cleanText(body.extraRequirements || body.requirements, 1200),
     requiredStructure: ['обложка и введение', 'исследовательский вопрос или проблема', 'факты и объяснения', 'практическая часть', 'содержательное раскрытие темы на последнем слайде'],
-    outputRules: 'Верни ровно requestedSlides слайдов, каждый с конкретным содержанием и собственным imageQuery. Свяжи практическую часть с finalProduct. Не добавляй фиктивную статистику, результаты, шаблоны или вымышленные ссылки.'
+    outputRules: 'Верни ровно requestedSlides слайдов, каждый с конкретным содержанием и собственным imageQuery. Свяжи практическую часть с finalProduct. Если продукт содержит таблицу или формулу, отрази её в подходящем слайде без выдуманных чисел. Последний содержательный слайд — вывод. Не добавляй фиктивную статистику, результаты, шаблоны или вымышленные ссылки.'
   };
   let plan;
   try {
@@ -1809,6 +1816,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   plan.student = {name:[cleanText(body.lastName,60),cleanText(body.firstName,60)].filter(Boolean).join(' '),className:cleanText(body.className,30),school:cleanText(body.school,100),teacher:cleanText(body.teacher||body.supervisor||body.teacherName,100),city:cleanText(body.city,80)};
   plan.product = product;
   appendProductSlide(plan, product, plan.slides.length+1);
+  placeProductBeforeConclusion(plan);
   await onCheckpoint({ stage: 'presentation-plan', project: publicProject(plan) });
 
   // Stage 4–5: the final slide order and product are fixed. Defense generation
@@ -2063,6 +2071,7 @@ app.post('/api/edit-project', metered(async (req, res) => {
   await prepareProductArt(plan.product);
   plan.product.imageBytes = await renderProductImageFallback(plan.product, plan.theme);
   appendProductSlide(plan, plan.product, count);
+  placeProductBeforeConclusion(plan);
   try {
     const defenseMaterial = await generateDefenseMaterial(editTopic, plan.projectContent || { conclusion: plan.summary }, plan, plan.product);
     plan.defense = defenseMaterial.speech;
@@ -2342,4 +2351,4 @@ if (process.env.NODE_ENV !== 'test') {
     if (!process.env.OPENAI_API_KEY) console.warn('OPENAI_API_KEY is not configured.');
   });
 }
-export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject };
+export { buildPptx, createPptxBuffer, createDocxBuffer, createDefensePdfBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject };
