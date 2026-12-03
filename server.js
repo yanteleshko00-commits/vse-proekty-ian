@@ -1,4 +1,6 @@
 import {badAnswer} from './nexora/deepseek-quality.js';
+import {enrichProjectInParallel} from './project-enrichment.js';
+const PROJECT_PIPELINE_VERSION = 'parallel-enrichment-v1';
 import {deepSeekProvider,museProvider} from './nexora/deepseek.js';
 import {createHttpGuard} from './nexora/http-guard.js';
 import {serviceConfig,publicHtml,boundedInt} from './nexora/runtime-config.js';
@@ -1623,10 +1625,8 @@ async function buildFiles(plan, onFileReady = async () => {}) {
 
   if (files.length) {
     try {
-      const zipParts = files.map(file => ({
-        name: file.name,
-        buffer: Buffer.from(file.base64, 'base64')
-      }));
+      const zipParts = results.filter(result => result.status === 'fulfilled' && Buffer.isBuffer(result.value.buffer) && result.value.buffer.length)
+        .map(({value}) => ({ name: value.file.name, buffer: value.buffer }));
       const zip = await withTimeout(createZip(zipParts), 10000, 'Создание ZIP');
       const zipFile = toFile('Весь_проект.zip', 'application/zip', zip);
       files.push(zipFile);
@@ -1668,15 +1668,22 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   const contentCount = contentSlideCount(count);
   const theme = inferTheme(topic, body.style || '');
 
+  const generationStarted = performance.now();
+  const timings = {};
+  async function timed(stage, work) {
+    const started = performance.now();
+    try { return await work(); }
+    finally { timings[stage] = Math.round(performance.now()-started); }
+  }
   // Stage 1: prepare the factual project foundation.
   onProgress(8, 'project-text', '📝 Создаём текстовую основу проекта...');
-  const projectContent = await generateProjectContent(topic, body);
+  const projectContent = await timed('foundation', () => generateProjectContent(topic, body));
   await onCheckpoint({ stage: 'project-content', title: topic, projectContent });
 
   // Stage 2: create and render the actual project product BEFORE planning the slides.
   onProgress(22, 'product', '🧩 Создаём итоговый продукт проекта...');
-  const product = await generateFinalProduct(topic, projectContent, body.productType);
-  product.imageBytes = await renderProductImageFallback(product, theme);
+  const product = await timed('productContent', () => generateFinalProduct(topic, projectContent, body.productType));
+  product.imageBytes = await timed('productRender', () => renderProductImageFallback(product, theme));
   if (!Buffer.isBuffer(product.imageBytes) || !product.imageBytes.length) {
     throw new Error('Не удалось сохранить изображение итогового продукта. Презентация не будет собрана без него.');
   }
@@ -1710,10 +1717,10 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   };
   let plan;
   try {
-    const raw = await generateValidatedPresentation(
+    const raw = await timed('presentation', () => generateValidatedPresentation(
       topic, contentCount, payload,
       PLANNER_INSTRUCTIONS + '\nОБЯЗАТЕЛЬНО опирайся на projectContent и finalProduct. Не добавляй отдельный слайд с продуктом: генератор вставит его сам. Не выдумывай результаты практики.'
-    );
+    ));
     plan = normalizePlan(raw, topic, contentCount, theme);
   } catch (error) {
     const recovered = presentationFromProject(topic, projectContent, contentCount);
@@ -1730,37 +1737,44 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   appendProductSlide(plan, product, plan.slides.length+1);
   await onCheckpoint({ stage: 'presentation-plan', project: publicProject(plan) });
 
-  // Stage 4: write a defense speech against the final slide order and the real product.
-  onProgress(64, 'defense', '🎙️ Готовим речь и ответы комиссии по готовым слайдам...');
-  try {
-    const defenseMaterial = await generateDefenseMaterial(topic, projectContent, plan, product);
-    plan.defense = defenseMaterial.speech;
-    plan.projectContent.defenseQuestions = defenseMaterial.questions;
-  } catch (error) {
-    // An optional defense request must never discard a valid presentation.
-    console.warn('[defense] Дополнительная генерация речи не удалась:', cleanText(error?.message || error, 180));
-    if (cleanText(plan.defense, 9000).length < 500) plan.defense = '';
-    plan.defenseWarning = 'Не удалось подготовить полную речь для защиты. Презентация и остальные материалы сохранены.';
-  }
-  await onCheckpoint({ stage: 'defense-ready', project: publicProject(plan) });
-
-  // Stage 5: fetch slide-specific photos, then add the exact saved product image.
-  onProgress(78, 'images', '🖼️ Подбираем фотографии для слайдов...');
-  if (!plan.presentationWarning) await attachImages(plan);
-  await preparePhotosForDeck(plan);
+  // Stage 4–5: the final slide order and product are fixed. Defense generation
+  // reads slide text; image workers only add photo metadata/bytes. Neither task
+  // depends on the other, so overlap their existing work without extra AI calls.
+  onProgress(64, 'defense', '🎙️ Готовим речь для защиты и одновременно подбираем фотографии...');
+  await timed('enrichment', () => enrichProjectInParallel(
+    () => timed('defense', async () => {
+      try {
+        const defenseMaterial = await generateDefenseMaterial(topic, projectContent, plan, product);
+        plan.defense = defenseMaterial.speech;
+        plan.projectContent.defenseQuestions = defenseMaterial.questions;
+      } catch (error) {
+        console.warn('[defense] Дополнительная генерация речи не удалась:', cleanText(error?.message || error, 180));
+        if (cleanText(plan.defense, 9000).length < 500) plan.defense = '';
+        plan.defenseWarning = 'Не удалось подготовить полную речь для защиты. Презентация и остальные материалы сохранены.';
+      }
+      await onCheckpoint({ stage: 'defense-ready', project: publicProject(plan) });
+    }),
+    () => timed('images', async () => {
+      if (!plan.presentationWarning) await attachImages(plan);
+      await preparePhotosForDeck(plan);
+    })
+  ));
+  onProgress(78, 'images', '🖼️ Речь и изображения подготовлены, проверяем материалы...');
   await onCheckpoint({ stage: 'images-ready', project: publicProject(plan) });
 
   // Stage 6: build deliverables independently so one broken format does not discard the others.
   onProgress(88, 'files', '📦 Собираем презентацию, документы и ZIP-архив...');
   await onCheckpoint({ stage: 'building-files', project: publicProject(plan) });
-  const built = await withTimeout(buildFiles(plan, file => onFileReady(file, 'deliverable')), 55000, 'Сборка файлов');
+  const built = await timed('files', () => withTimeout(buildFiles(plan, file => onFileReady(file, 'deliverable')), 55000, 'Сборка файлов'));
   await onCheckpoint({ stage: 'files-built', project: publicProject(plan), fileErrors: built.fileErrors });
   if (plan.defenseWarning && plan.defense) built.fileErrors.push({ name: 'Текст_защиты.pdf', message: plan.defenseWarning });
   onProgress(98, 'final-check', '🔍 Проверяем готовые файлы...');
   if (!built.files.some(file => file.name === 'Презентация_проекта.pptx' || file.name === 'Презентация_проекта.pdf')) {
     throw new Error('Не удалось создать ни PPTX, ни PDF презентации. Остальные файлы не будут выданы как полноценный готовый проект.');
   }
-  return { project: publicProject(plan), files: built.files, fileErrors: built.fileErrors };
+  const generationMetrics = { pipeline: PROJECT_PIPELINE_VERSION, ...timings, totalMs: Math.round(performance.now()-generationStarted) };
+  console.info('[project-timing]', JSON.stringify(generationMetrics));
+  return { project: publicProject(plan), files: built.files, fileErrors: built.fileErrors, generationMetrics };
 }
 function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -1859,6 +1873,7 @@ app.get('/api/health', asyncRoute(async (_req, res) => {
   const generationJobStorage = await inspectGenerationJobStorage();
   res.json({
     ok: true, service: 'presentation-generator', model: MODEL,
+    projectPipeline: PROJECT_PIPELINE_VERSION,
     nexoraIdConfigured: projectOAuthReady(),
     aiProviders: providers.map(provider => provider.name),
     aiProviderModels: providers.map(provider => ({ name: provider.name, model: provider.type.startsWith('alice') ? provider.model.split('/').at(-1) : (provider.model || MODEL) })),
