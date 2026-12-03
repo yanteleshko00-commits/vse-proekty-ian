@@ -1,0 +1,29 @@
+name: NEXORA live generation QA
+on:
+  push:
+    branches: [main, nexora-flat-ui-performance-20261203]
+    paths:
+      - '.github/workflows/nexora-live-generation.yml'
+      - 'scripts/nexora-live-generation.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nexora-live-generation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        studio: [chat, math, text, image, game, project]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate and verify result (one request)
+        run: node scripts/nexora-live-generation.mjs ${{ matrix.studio }}

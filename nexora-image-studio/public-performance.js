@@ -17,10 +17,6 @@ export function sendPublicAsset(req,res,key,body,headers={}){
  if(!entry){
   const raw=Buffer.isBuffer(body)?body:Buffer.from(body);
   entry={identity:raw,etag:'"'+createHash('sha256').update(raw).digest('hex').slice(0,32)+'"'};
-  if(raw.length>=1024){
-   entry.br=brotliCompressSync(raw,{params:{[constants.BROTLI_PARAM_QUALITY]:4}});
-   entry.gzip=gzipSync(raw,{level:5});
-  }
   representations.set(key,entry);
  }
  const q=new Map();
@@ -30,10 +26,12 @@ export function sendPublicAsset(req,res,key,body,headers={}){
   const n=v?Number(v.split('=')[1]):1;q.set(name,Number.isFinite(n)&&n>=0&&n<=1?n:0);
  }
  const quality=name=>q.has(name)?q.get(name):q.get('*')||0;
- const candidates=['br','gzip'].filter(name=>entry[name]&&quality(name)>0).sort((a,b)=>quality(b)-quality(a));
+ const candidates=['br','gzip'].filter(name=>entry.identity.length>=1024&&quality(name)>0).sort((a,b)=>quality(b)-quality(a));
  const identity=q.has('identity')?q.get('identity'):q.get('*')===0?0:1;
  const encoding=candidates[0]||'identity';
  if(!candidates.length&&identity===0){res.writeHead(406,{'Vary':'Accept-Encoding','Cache-Control':'no-store'});return res.end();}
+ if(encoding==='br'&&!entry.br)entry.br=brotliCompressSync(entry.identity,{params:{[constants.BROTLI_PARAM_QUALITY]:4}});
+ if(encoding==='gzip'&&!entry.gzip)entry.gzip=gzipSync(entry.identity,{level:5});
  const data=entry[encoding],etag=entry.etag.slice(0,-1)+'-'+encoding+'"';
  const out={'Cache-Control':'public, max-age=0, must-revalidate','X-Content-Type-Options':'nosniff',...headers,Vary:'Accept-Encoding',ETag:etag};
  if(encoding!=='identity')out['Content-Encoding']=encoding;
