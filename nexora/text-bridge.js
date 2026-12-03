@@ -100,6 +100,7 @@ async function readImages(images){
   throw Error('vision_failed:'+error);
 }
 
+const providerCooldown=new Map();
 export async function textBridge(req,res){
   if(!authorized(req))return respond(res,403,{error:'forbidden',message:'Доступ запрещён.'});
   const now=Date.now();
@@ -131,7 +132,9 @@ export async function textBridge(req,res){
     const deadline=Date.now()+95000;
     let bestLength=null;
     const userMessage=buildTextUserMessage(params);
-    for(const [index,p] of available.entries()){
+    const ordered=available.filter(p=>(providerCooldown.get(p.name)||0)<=Date.now());
+    const candidates=ordered.length?ordered:available;
+    for(const [index,p] of candidates.entries()){
       if(bestLength && index>bestLength.index+1)break;
       const remaining=deadline-Date.now();
       if(remaining<3000)break;
@@ -147,16 +150,17 @@ export async function textBridge(req,res){
             ...(p.name.startsWith('OpenRouter')?{reasoning:{effort:'minimal'}}:{}),
             ...(p.name==='DeepSeek'&&!p.aethel?{thinking:{type:'disabled'}}:{}),
             messages:[
-              {role:'system',content:buildTextPrompt(params)},
+              {role:'system',content:buildTextPrompt(params)+'\nBefore returning, silently check the requested language, format, factual consistency and all explicit constraints. Do not add a self-check report.'},
               {role:'user',content:userMessage}
             ]
           }),
-          signal:AbortSignal.timeout(Math.min(42000,Math.max(3000,Math.floor(remaining/Math.min(2,available.length-index)))))
+          signal:AbortSignal.timeout(Math.min(42000,Math.max(3000,Math.floor(remaining/Math.min(2,candidates.length-index)))))
         });
         const answer=await reply.json().catch(()=>({}));
         if(p.name==='DeepSeek')recordDeepSeek('text',answer,reply.status);
         if(!reply.ok){
           lastFailure='HTTP '+reply.status;
+          if(reply.status===429||reply.status>=500)providerCooldown.set(p.name,Date.now()+(reply.status===429?30000:10000));
           console.warn('Text provider returned status:',p.name,reply.status);
           continue;
         }
