@@ -179,9 +179,9 @@ async function generateProjectContent(topic, body) {
 }
 function normalizeProductTable(table) {
   if (!Array.isArray(table?.headers) || !Array.isArray(table?.rows)) return null;
-  const headers=table.headers.slice(0,4).map(x=>normalizeText(x,35));
+  const headers=table.headers.slice(0,4).map(x=>normalizeText(x,25));
   if(headers.length<2 || headers.some(x=>!x))return null;
-  const rows=table.rows.filter(Array.isArray).slice(0,8).map(row=>headers.map((_,i)=>normalizeText(row[i]??'',40)));
+  const rows=table.rows.filter(Array.isArray).slice(0,8).map(row=>headers.map((_,i)=>normalizeText(row[i]??'',25)));
   return rows.length?{headers,rows,caption:normalizeText(table.caption||'',100)}:null;
 }
 async function generateFinalProduct(topic, projectContent, requestedFormat='') {
@@ -932,6 +932,16 @@ async function generateImageBuffer(prompt) {
   const b64 = result.data?.[0]?.b64_json;
   return b64 ? { bytes: Buffer.from(b64, 'base64'), mime: 'image/png' } : null;
 }
+async function prepareProductArt(product) {
+  // Generate only illustrations: every letter, number and table stays in our typesetter.
+  // Existing opt-in image generation switch continues to control paid requests.
+  if (!openai || process.env.ENABLE_AI_IMAGE_GENERATION !== 'true') return;
+  const queries=[['coverArt',product.coverImageQuery||product.title],['detailArt',product.detailImageQuery]];
+  await Promise.allSettled(queries.filter(([,query])=>query).map(async ([key,query])=>{
+    const result=await generateImageBuffer(query+'; editorial illustration for an educational printed brochure, no lettering or labels');
+    if(result?.bytes) product[key]=await sharp(result.bytes,{limitInputPixels:12000000}).resize(1000,900,{fit:'inside',withoutEnlargement:true}).jpeg({quality:86}).toBuffer();
+  }));
+}
 async function attachImages(plan) {
   const used = new Set();
   const deadline = Date.now() + 60000;
@@ -1274,7 +1284,7 @@ async function createDocxBuffer(plan) {
   if(plan.product){
     children.push(sub('Проектный продукт: '+plan.product.format),para(plan.product.title),para(plan.product.subtitle));
     for(const s of plan.product.sections||[])children.push(label(s.heading,s.body));
-    if(plan.product.imageBytes){const size=productPageSize(plan.product);const w=480;children.push(new Paragraph({alignment:AlignmentType.CENTER,children:[new ImageRun({type:'png',data:plan.product.imageBytes,transformation:{width:w,height:Math.round(w*size.height/size.width)}})]}));}
+    if(plan.product.imageBytes){const size=productPageSize(plan.product);const w=productIsBooklet(plan.product)?480:310;children.push(new Paragraph({alignment:AlignmentType.CENTER,children:[new ImageRun({type:'png',data:plan.product.imageBytes,transformation:{width:w,height:Math.round(w*size.height/size.width)}})]}));}
   }
   children.push(chapter('ЗАКЛЮЧЕНИЕ'),para(p.conclusion),chapter('СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ'));
   for(const [i,src] of (p.sources||plan.sources||[]).entries())children.push(para((i+1)+'. '+src.title+(src.url?' — '+src.url:''),{indent:{firstLine:0}}));
@@ -1745,6 +1755,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   // Stage 2: create and render the actual project product BEFORE planning the slides.
   onProgress(22, 'product', '🧩 Создаём итоговый продукт проекта...');
   const product = await timed('productContent', () => generateFinalProduct(topic, projectContent, body.productType));
+  await timed('productIllustrations', () => prepareProductArt(product));
   product.imageBytes = await timed('productRender', () => renderProductImageFallback(product, theme));
   if (!Buffer.isBuffer(product.imageBytes) || !product.imageBytes.length) {
     throw new Error('Не удалось сохранить изображение итогового продукта. Презентация не будет собрана без него.');
@@ -1813,7 +1824,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
         plan.projectContent.defenseQuestions = defenseMaterial.questions;
       } catch (error) {
         console.warn('[defense] Дополнительная генерация речи не удалась:', cleanText(error?.message || error, 180));
-        if (cleanText(plan.defense, 9000).length < 500) plan.defense = '';
+        plan.defense = '';
         plan.defenseWarning = 'Не удалось подготовить полную речь для защиты. Презентация и остальные материалы сохранены.';
       }
       await onCheckpoint({ stage: 'defense-ready', project: publicProject(plan) });
@@ -2049,6 +2060,7 @@ app.post('/api/edit-project', metered(async (req, res) => {
   plan.projectContent = project.projectContent || null;
   plan.student = project.student || {};
   plan.product = await generateFinalProduct(editTopic, plan.projectContent || { conclusion: plan.summary }, project.product?.format || 'памятка');
+  await prepareProductArt(plan.product);
   plan.product.imageBytes = await renderProductImageFallback(plan.product, plan.theme);
   appendProductSlide(plan, plan.product, count);
   try {
