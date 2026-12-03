@@ -684,7 +684,7 @@ body :is(.formula,.math-equation,.formula-part span,.stacked-fraction,.paper-equ
 #tools .tile h3{margin:0 0 5px;line-height:1.12;max-width:100%;overflow-wrap:normal}
 #tools .tile p{line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 @media(max-width:600px){.nx-redesign #tools .tile,#tools .tile{padding:12px;padding-top:32px;border-radius:18px}.nx-redesign #tools .tile h3{font-size:clamp(13px,3.7vw,17px)}.nx-redesign #tools .tile p{font-size:clamp(10px,2.8vw,12px)}.nx-redesign #tools .tile::after{display:none}#tools .tile .status{font-size:9px;padding:4px 7px}}
-</style><style id="registration-closed">#register-link,[data-auth-mode="register"],.auth-tabs{display:none!important}</style>
+</style>
 <style id="nx-mobile-motion-stability">
 @media (max-width:700px),(pointer:coarse){
  html{scroll-behavior:auto}
@@ -1236,7 +1236,7 @@ body.nx-redesign .hero-content .nx-starters{margin-top:19px}
           <div id="notification-list"></div>
         </section>
       </div>
-      <button class="login-button" id="login-link" type="button" aria-haspopup="dialog" aria-controls="auth-backdrop" title="Вход для администратора">Войти</button><button class="register-button" id="register-link" type="button" aria-haspopup="dialog" aria-controls="auth-backdrop">Регистрация</button>
+      <button class="login-button" id="login-link" type="button" aria-haspopup="dialog" aria-controls="auth-backdrop" title="Вход в NEXORA ID">Войти</button><button class="register-button" id="register-link" type="button" aria-haspopup="dialog" aria-controls="auth-backdrop">Регистрация</button>
       <form id="logout-form" action="/auth/logout" method="post" style="display:none"><button class="login-button" type="submit">Выйти</button></form>
     </div>
   </div>
@@ -1383,16 +1383,14 @@ body.nx-redesign .hero-content .nx-starters{margin-top:19px}
    <button class="auth-tab" type="button" data-auth-mode="register">Регистрация</button>
   </div>
   <form id="auth-form" novalidate>
-   <div id="auth-name-wrap" class="auth-hidden"><label class="auth-field" for="auth-name">Имя</label><input class="auth-input" id="auth-name" maxlength="60" autocomplete="given-name" placeholder="Как к вам обращаться?"></div>
    <label class="auth-field" for="auth-email">Электронная почта</label>
-   <div class="auth-email-row"><input class="auth-input" id="auth-email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com" required><button class="auth-code-button auth-hidden" id="auth-get-code" type="button">Получить код</button></div>
-   <div id="auth-code-wrap" class="auth-hidden"><label class="auth-field" for="auth-code">Код из письма</label><input class="auth-input" id="auth-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 цифр"></div>
+   <div class="auth-email-row"><input class="auth-input" id="auth-email" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com" required></div>
    <label class="auth-field" for="auth-password">Пароль</label>
    <input class="auth-input" id="auth-password" type="password" minlength="8" maxlength="128" autocomplete="current-password" placeholder="Не менее 8 символов" required>
-   <button class="auth-primary" id="auth-submit" type="submit">Войти</button><button class="auth-primary auth-hidden" id="auth-verify-code" type="button">Подтвердить код</button>
+   <button class="auth-primary" id="auth-submit" type="submit">Войти</button>
   </form>
   <div class="auth-message" id="auth-message" role="status" aria-live="polite"></div>
-  <p class="auth-note">Код подтверждения действует 15 минут. Никому его не сообщайте. Пароль должен быть не короче 8 символов.</p>
+  <p class="auth-note">Пароль для нового аккаунта — от 8 символов. Не более трёх аккаунтов в одном браузере.</p>
  </section>
 </div>
 
@@ -1702,22 +1700,47 @@ body.nx-redesign .hero-content .nx-starters{margin-top:19px}
 <script>
 (function(){
  const $=id=>document.getElementById(id);
- const backdrop=$('auth-backdrop'),form=$('auth-form'),getCode=$('auth-get-code'),submit=$('auth-submit'),message=$('auth-message');
- let mode='login',registrationStarted=false,codeTimer=null;
+ const backdrop=$('auth-backdrop'),form=$('auth-form'),submit=$('auth-submit'),message=$('auth-message');
+ let mode='login',busy=false;
  function msg(text,ok=false){message.textContent=text||'';message.classList.toggle('ok',ok)}
- function open(){backdrop.classList.add('open');document.body.style.overflow='hidden';setTimeout(()=>(mode==='register'&&registrationStarted?$('auth-code'):$('auth-email')).focus(),100)}
- function close(){backdrop.classList.remove('open');document.body.style.overflow=''}
- function setMode(next){mode=next;registrationStarted=false;clearInterval(codeTimer);$('auth-name').disabled=false;$('auth-email').disabled=false;$('auth-password').disabled=false;$('auth-name-wrap').classList.toggle('auth-hidden',mode!=='register');getCode.classList.toggle('auth-hidden',mode!=='register');$('auth-code-wrap').classList.add('auth-hidden');$('auth-heading').textContent=mode==='login'?'Вход для администратора':'Создать NEXORA ID';$('auth-sub').textContent=mode==='login'?'Для посетителей все инструменты доступны без входа.':'Укажите данные, подтвердите почту и создайте единый аккаунт.';submit.textContent=mode==='login'?'Войти':'Зарегистрироваться';submit.classList.remove('auth-hidden');$('auth-verify-code').classList.add('auth-hidden');$('auth-password').autocomplete=mode==='login'?'current-password':'new-password';document.querySelectorAll('[data-auth-mode]').forEach(b=>b.classList.toggle('active',b.dataset.authMode===mode));getCode.disabled=false;getCode.textContent='Получить код';msg('')}
- async function request(path,payload){const r=await fetch('/api/auth/'+path,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(payload)});const d=await r.json().catch(()=>({}));if(!r.ok){const error=new Error(d.message||({invalid_credentials:'Неверная почта или пароль.',email_not_verified:'Сначала подтвердите электронную почту.',account_already_exists:'Аккаунт с этой почтой уже зарегистрирован. Если почта ещё не подтверждена, отправим новый код.',invalid_registration_data:'Проверьте имя, почту и пароль. Пароль должен содержать минимум 8 символов.',invalid_verification_data:'Введите шестизначный код.',invalid_or_expired_code:'Код неверный или срок его действия истёк.',email_delivery_unavailable:'Не удалось отправить письмо. Проверьте настройки почтового сервиса.',invalid_email:'Проверьте адрес электронной почты.',auth_service_unavailable:'Сервис NEXORA ID временно недоступен. Попробуйте через минуту.',device_account_limit:'На этом устройстве достигнут лимит аккаунтов NEXORA ID.',BREVO_HTTP_401:'Brevo отклонил API-ключ. Проверьте BREVO_API_KEY в Render.',BREVO_HTTP_403:'Brevo не разрешил отправку. Проверьте разрешения API-ключа и статус отправителя.',BREVO_HTTP_400:'Brevo отклонил данные письма. Проверьте адрес отправителя.'}[d.error]||(r.status>=500?'Ошибка сервера NEXORA ID ('+r.status+'). Проверьте подключение Brevo.':'Не удалось выполнить запрос (HTTP '+r.status+', код '+(d.error||'unknown')+').')));error.code=d.error||'';error.status=r.status;throw error}return d}
- getCode.addEventListener('click',async()=>{const email=$('auth-email').value.trim(),name=$('auth-name').value.trim(),password=$('auth-password').value;if(!name){msg('Сначала укажите имя.');$('auth-name').focus();return}if(!email||!$('auth-email').checkValidity()){msg('Введите корректный адрес электронной почты.');$('auth-email').focus();return}if(password.length<8){msg('Сначала задайте пароль не короче 8 символов.');$('auth-password').focus();return}getCode.disabled=true;getCode.textContent='Отправляем…';msg('');try{let d;try{d=await request('register',{name,email,password})}catch(regError){if(regError.code!=='account_already_exists')throw regError;d=await request('resend-verification',{email})}registrationStarted=true;submit.classList.add('auth-hidden');$('auth-verify-code').classList.remove('auth-hidden');$('auth-name').disabled=true;$('auth-email').disabled=true;$('auth-password').disabled=true;$('auth-code-wrap').classList.remove('auth-hidden');$('auth-code').focus();msg(d.message||'Если адрес ещё не подтверждён, новый код отправлен. Проверьте Входящие и Спам. Если почта уже подтверждена, переключитесь на вкладку «Вход».',true);let left=60;getCode.textContent=left+' сек.';codeTimer=setInterval(()=>{left--;if(left<=0){clearInterval(codeTimer);getCode.disabled=false;getCode.textContent='Отправить ещё раз'}else getCode.textContent=left+' сек.'},1000)}catch(e){getCode.disabled=false;getCode.textContent='Получить код';if(e.code==='email_delivery_unavailable'){registrationStarted=false;getCode.textContent='Повторить отправку кода';msg('Аккаунт создан, но письмо пока не отправлено. Нажмите «Повторить отправку кода» позже. Повторно создавать аккаунт не нужно.')}else msg(e.message)}});
- $('auth-verify-code').addEventListener('click',()=>form.requestSubmit());
- form.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled)return;const verifyButton=$('auth-verify-code');submit.disabled=true;verifyButton.disabled=true;const email=$('auth-email').value.trim(),password=$('auth-password').value;msg('');try{if(mode==='login'){if(email.trim().toLowerCase()!=='yan.teleshko.00@mail.ru')throw new Error('Вход предназначен только для администратора. Для генераций аккаунт не нужен.');await request('login',{email,password});if(email.trim().toLowerCase()==='yan.teleshko.00@mail.ru'){const ticketResponse=await fetch('/api/admin-ticket',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:'{}'});const ticketData=await ticketResponse.json().catch(()=>({}));if(!ticketResponse.ok||!ticketData.ticket)throw new Error('Вход выполнен, но не удалось открыть панель администратора.');location.href='https://nexora-developer-console.sprygeode8.chatgpt.site/#ticket='+encodeURIComponent(ticketData.ticket);return}location.reload();return}if(!registrationStarted){throw new Error('Сначала нажмите «Получить код» рядом с электронной почтой.')}const code=$('auth-code').value.trim();if(!/^\d{6}$/.test(code))throw new Error('Введите шестизначный код из письма.');await request('verify-email',{email,code});await request('login',{email,password});location.reload()}catch(e){msg(e.message)}finally{submit.disabled=false;verifyButton.disabled=false}});
- // Use the central NEXORA ID sign-in page so the auth-domain SSO session is shared across sites.
+ function open(){backdrop.classList.add('open');document.body.style.overflow='hidden';setTimeout(()=>$('auth-email').focus(),100)}
+ function close(){if(busy)return;backdrop.classList.remove('open');document.body.style.overflow=''}
+ function setMode(next){if(busy)return;mode=next;$('auth-heading').textContent=mode==='login'?'Войти в NEXORA ID':'Создать NEXORA ID';$('auth-sub').textContent=mode==='login'?'Один аккаунт для всех сервисов.':'Укажите почту и пароль. Подтверждение не требуется.';submit.textContent=mode==='login'?'Войти':'Зарегистрироваться';$('auth-password').autocomplete=mode==='login'?'current-password':'new-password';$('auth-password').minLength=mode==='login'?6:8;$('auth-password').placeholder=mode==='login'?'Ваш пароль':'Не менее 8 символов';document.querySelectorAll('[data-auth-mode]').forEach(b=>b.classList.toggle('active',b.dataset.authMode===mode));msg('')}
+ async function request(path,payload,timeout=28000){
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+   try{
+     const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(payload),signal:controller.signal});
+     const d=await r.json().catch(()=>({}));if(!r.ok||!d.ok&&path!=='/api/admin-ticket'){
+       const e=new Error(d.message||({invalid_credentials:'Неверная почта или пароль.',account_blocked:'Аккаунт заблокирован.',account_already_exists:'Не удалось создать аккаунт. Попробуйте войти.',invalid_registration_data:'Проверьте почту и пароль.',device_account_limit:'В этом браузере уже создано три аккаунта.',admin_link_unavailable:'Вход выполнен, но панель администратора временно недоступна.',forbidden:'Доступ запрещён.'}[d.error])||'Не удалось выполнить запрос (HTTP '+r.status+').');e.code=d.error;throw e;
+     }return d;
+   }catch(e){if(e.name==='AbortError')throw new Error('Сервер долго не отвечает. Повторите попытку.');throw e}
+   finally{clearTimeout(timer)}
+ }
+ form.addEventListener('submit',async e=>{
+   e.preventDefault();if(busy)return;
+   const email=$('auth-email').value.trim(),password=$('auth-password').value;
+   if(!$('auth-email').checkValidity()||password.length<(mode==='register'?8:6)){msg('Проверьте почту и пароль.');return}
+   const action=mode==='register'?'register':'login',label=submit.textContent;
+   busy=true;submit.disabled=true;submit.textContent=action==='register'?'Создаём аккаунт…':'Входим…';msg('Соединяемся с сервером…',true);
+   try{
+     let data;try{data=await request('/api/auth/'+action,{email,password})}
+     catch(err){if(action!=='register'||err.code!=='device_cookie_required')throw err;data=await request('/api/auth/'+action,{email,password})}
+     if(data.admin===true){
+       msg('Вход выполнен. Открываем панель…',true);
+       const ticket=await request('/api/admin-ticket',{},12000);
+       if(!ticket.ticket)throw new Error('Вход выполнен, но панель администратора недоступна.');
+       location.assign('https://nexora-developer-console.sprygeode8.chatgpt.site/#ticket='+encodeURIComponent(ticket.ticket));return;
+     }
+     msg('Вход выполнен.',true);location.reload();
+   }catch(err){msg(err.message||'Ошибка соединения. Повторите попытку.')}
+   finally{busy=false;submit.disabled=false;submit.textContent=label}
+ });
  $('auth-close').addEventListener('click',close);backdrop.addEventListener('click',e=>{if(e.target===backdrop)close()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&backdrop.classList.contains('open'))close()});document.querySelectorAll('[data-auth-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.authMode)));
  const loginTrigger=$('login-link'),registerTrigger=$('register-link');
  if(loginTrigger)loginTrigger.addEventListener('click',()=>{setMode('login');open()});
- // Public registration temporarily hidden; existing accounts are retained.
- const params=new URLSearchParams(location.search);if(params.get('login')==='failed'){history.replaceState({},'',location.pathname)}
+ if(registerTrigger)registerTrigger.addEventListener('click',()=>{setMode('register');open()});
+ setMode('login');
+ const params=new URLSearchParams(location.search);if(params.get('login')==='failed'){history.replaceState({},'',location.pathname);open();msg('Вход не выполнен. Повторите попытку.')}
 })();
 </script>
 
