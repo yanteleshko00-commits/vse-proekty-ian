@@ -755,6 +755,18 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   let url;
   try { url = new URL(req.url, base); } catch { return send(res, 400, 'Bad Request'); }
 
+  // Search indexing is restricted to public tools. Never list private or API routes.
+  const seoOrigin=serviceUrls.publicLobby;
+  if(['GET','HEAD'].includes(req.method)&&url.pathname==='/robots.txt'){
+    return send(res,200,req.method==='HEAD'?'':'User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /internal/\nDisallow: /auth/\nDisallow: /developer\nDisallow: /admin\nSitemap: '+seoOrigin+'/sitemap.xml\n',{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=300'});
+  }
+  if(['GET','HEAD'].includes(req.method)&&url.pathname==='/sitemap.xml'){
+    const paths=['/','/chat','/game','/studio/project/','/studio/image/','/studio/math/','/studio/text/'];
+    const escapeXml=v=>v.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const xml='<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+paths.map(p=>'<url><loc>'+escapeXml(seoOrigin+p)+'</loc></url>').join('')+'</urlset>';
+    return send(res,200,req.method==='HEAD'?'':xml,{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=300'});
+  }
+  if(/^\/(api|internal|auth|developer|admin)(\/|$)/.test(url.pathname))res.setHeader('X-Robots-Tag','noindex, nofollow');
   if(await studioGateway(req,res,url,base))return;
   if(['/api/visitors/ping','/nexora-visitors.js','/internal/visitors/ingest'].includes(url.pathname)&&await handleAnalytics(req,res,url.pathname,{site:'nexora-lobby',collector:true,registered:req=>Boolean(readSession(req)?.sessionId)}))return;
   if(serveBrand(req,res,url.pathname,"NEXORA"))return;
@@ -1058,7 +1070,9 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
 
   if (url.pathname === '/' || url.pathname === '/index.html') {
     try {
-      const html=Buffer.from(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))),serviceUrls));
+      const raw=unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))),serviceUrls);
+      const tags=[['yandex-verification',process.env.NEXORA_YANDEX_VERIFICATION],['google-site-verification',process.env.NEXORA_GOOGLE_VERIFICATION]].filter(([,v])=>typeof v==='string'&&/^[A-Za-z0-9_-]{4,200}$/.test(v)).map(([name,value])=>'<meta name="'+name+'" content="'+value+'">').join('');
+      const html=Buffer.from(raw.replace('</head>',()=>tags+'</head>'));
       return sendPublicAsset(req,res,'index.html',html,{
         'Content-Type': 'text/html; charset=utf-8',
         'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'",
