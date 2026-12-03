@@ -43,7 +43,7 @@ export async function renderProductImageFallback(product, theme) {
   const textBox = (text,x,y,w,h,size,fill=ink,bold=false) => {
     if (!has(text)) return;
     let lines = linesFor(text,w,size,bold);
-    while (lines.length * size * 1.24 > h && size > 17) lines = linesFor(text,w,--size,bold);
+    while (lines.length * size * 1.24 > h && size > 13) lines = linesFor(text,w,--size,bold);
     if(lines.length * size * 1.24 > h) throw new Error('Текст итогового продукта не помещается: '+String(text).slice(0,60));
     output.push(`<text x="${x}" y="${y + size}" font-family="DejaVu Sans, sans-serif" font-size="${size}" font-weight="${bold ? 700 : 400}" fill="${fill}">`+
       lines.map((value,i)=>`<tspan x="${x}" dy="${i ? size * 1.24 : 0}">${escape(value)}</tspan>`).join('')+'</text>');
@@ -116,10 +116,10 @@ export async function renderProductImageFallback(product, theme) {
   };
   const table=(data,x,y,w,h)=>{
     if(!data?.headers?.length||!data?.rows?.length)return;
-    const cols=data.headers.length, cw=w/cols, rh=h/(data.rows.length+1);
+    const cols=data.headers.length, cw=w/cols, head=64, rh=(h-head)/data.rows.length;
     rect(x,y,w,h,'#FFFFFF',4);
-    data.headers.forEach((v,i)=>{rect(x+i*cw,y,cw,rh,accent);textBox(v,x+i*cw+7,y+3,cw-14,rh-6,19,'#FFFFFF',true);});
-    data.rows.forEach((row,i)=>row.forEach((v,j)=>{const xx=x+j*cw,yy=y+(i+1)*rh;rect(xx,yy,cw,rh,i%2?'#E9EFF4':'#F8FAFC');textBox(v,xx+7,yy+3,cw-14,rh-6,19,ink);line(xx,yy+rh-1,xx+cw,'#B8C6D1');}));
+    data.headers.forEach((v,i)=>{rect(x+i*cw,y,cw,head,accent);textBox(v,x+i*cw+7,y+3,cw-14,head-6,19,'#FFFFFF',true);});
+    data.rows.forEach((row,i)=>row.forEach((v,j)=>{const xx=x+j*cw,yy=y+head+i*rh;rect(xx,yy,cw,rh,i%2?'#E9EFF4':'#F8FAFC');textBox(v,xx+7,yy+3,cw-14,rh-6,19,ink);line(xx,yy+rh-1,xx+cw,'#B8C6D1');}));
   };
   const sources=(x,y,w,h)=>{
     const rows=(product.sources||[]).filter(has).slice(0,3);
@@ -140,11 +140,11 @@ export async function renderProductImageFallback(product, theme) {
     accentMark(fold1+36,40);
     const hasTable=!!product.table?.rows?.length;
     const centerSections=sections.slice(0,2);
-    const slot=hasTable?230:Math.floor((steps.length?720:930)/Math.max(centerSections.length,1));
+    const slot=hasTable?264:Math.floor((steps.length?720:930)/Math.max(centerSections.length,1));
     centerSections.forEach((item,i)=>section(item,fold1+30,78+i*slot,524,slot-12));
     if(hasTable){
-      textBox(product.table.caption||'Рабочая таблица',fold1+36,555,510,52,25,ink,true);
-      table(product.table,fold1+30,615,524,435);
+      textBox(product.table.caption||'Рабочая таблица',fold1+36,610,510,46,25,ink,true);
+      table(product.table,fold1+30,660,524,405);
     }else if(steps.length)list('Как применять',steps,fold1+37,78+centerSections.length*slot,511,Math.min(250,1130-(78+centerSections.length*slot)),true);
     if(has(product.practicalTip))textBox(product.practicalTip,fold1+37,1080,511,110,23,ink,true);
     const x=fold2+37,w=511;
@@ -153,6 +153,10 @@ export async function renderProductImageFallback(product, theme) {
     list('Что проверить',checklist.length?checklist:steps,x,275,w,305,false);
     if(Buffer.isBuffer(product.detailArt)&&product.detailArt.length){
       output.push('<image x="'+x+'" y="604" width="'+w+'" height="290" href="data:image/jpeg;base64,'+product.detailArt.toString('base64')+'" preserveAspectRatio="xMidYMid slice"/>');
+    }else if(/планет|гравитац|тяжест/i.test(product.title||'')){
+      rect(x,604,w,265,'#EAF1E9',18);
+      output.push('<g transform="translate('+ (x+w/2) +' 730)" stroke="#28664F" stroke-width="6" stroke-linecap="round" fill="none"><path d="M -164 -48 L 164 -48 M 0 -48 L 0 90 M -60 90 L 60 90 M -164 -48 L -218 46 L -110 46 Z M 164 -48 L 110 46 L 218 46 Z"/><circle cx="-164" cy="8" r="29" fill="#438BC6" stroke="none"/><circle cx="164" cy="15" r="22" fill="#BE643C" stroke="none"/></g>');
+      textBox('Сравнивайте один показатель',x+20,815,w-40,43,22,green,true);
     }else{
       takeaway(x,604,w,265);
     }
@@ -171,7 +175,8 @@ export async function renderProductImageFallback(product, theme) {
     const listWidth=both?(w-64)/2:w;
     list('Как применять',steps,x+2,listTop,listWidth,400,true);
     list('Что проверить',checklist,both?x+listWidth+62:x+2,listTop,listWidth,400,false);
-    takeaway(x,1495,w,204);
+    takeaway(x,1455,w,175);
+    if(product.sources?.length)textBox(product.sources.join(' • '),x,1645,w,80,17,muted);
   }
   output.push('</svg>');
   return sharp(Buffer.from(output.join(''))).png().toBuffer();
