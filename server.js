@@ -829,15 +829,17 @@ ${issues.map((issue, i) => `${i + 1}. ${issue}`).join('\n')}
 async function commonsImage(query, used, additionalSubjects = [], deadline = Date.now() + 15000) {
   // Wikipedia's public API is accessible to Render; Commons API sometimes
   // responds with HTTP 429 from shared hosting IPs. Keep both as fallbacks.
-  const queries = [...new Set([query, ...additionalSubjects]
-    .flatMap(value => imageSearchQueries(value)))].slice(0, 7);
+  const subjects = [query, ...additionalSubjects].filter(Boolean);
+  const queries = [...new Set(subjects.flatMap(value => imageSearchQueries(value)))].slice(0, 8);
+  const relevance = (title, q, index) => Math.max(imageCandidateScore(title, query, index), imageCandidateScore(title, q, index));
   const endpoints = [
+    'https://commons.wikimedia.org/w/api.php',
     'https://en.wikipedia.org/w/api.php',
-    'https://commons.wikimedia.org/w/api.php'
+    'https://ru.wikipedia.org/w/api.php'
   ];
   for (const [sourceIndex, endpoint] of endpoints.entries()) {
     // Do not repeatedly hammer an already rate-limited Commons endpoint.
-    for (const q of (sourceIndex === 0 ? queries : queries.slice(0, 2))) {
+    for (const q of (sourceIndex === 0 ? queries.slice(0, 3) : sourceIndex === 2 ? queries.filter(q => /[а-яё]/i.test(q)).slice(0, 2) : queries.slice(0, 2))) {
       const remaining = deadline - Date.now();
       if (remaining < 500) return null;
       try {
@@ -869,7 +871,7 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
             const title = (p.title || '').toLowerCase();
             return (mime === 'image/jpeg' ? 6 : mime === 'image/png' ? 2 : -10)
               + (/\.(jpg|jpeg)$/i.test(title) ? 2 : 0)
-              + imageCandidateScore(title, query, p.index || 0);
+              + relevance(title, q, p.index || 0);
           };
           return score(b) - score(a);
         });
@@ -879,7 +881,7 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
           if (!candidate || !isTrustedWikimediaImageUrl(candidate)) continue;
           if (used.has(candidate)) continue;
           if (!['image/jpeg', 'image/png'].includes(info?.mime || '')) continue;
-          if (imageCandidateScore(page.title, query, page.index || 0) <= -50) continue;
+          if (relevance(page.title, q, page.index || 0) <= -50) continue;
           used.add(candidate);
           return {
             url: candidate,
@@ -917,18 +919,19 @@ async function generateImageBuffer(prompt) {
 }
 async function attachImages(plan) {
   const used = new Set();
-  const deadline = Date.now() + 50000;
+  const deadline = Date.now() + 60000;
   // Ограниченный пул: не перегружаем Wikimedia и уменьшаем вероятность тайм-аутов.
   // commonsImage резервирует URL в Set сразу после ответа, поэтому повторов меньше.
   let nextSlide = 0;
-  const workerCount = Math.min(3, plan.slides.length);
+  const workerCount = Math.min(4, plan.slides.length);
   const workers = Array.from({ length: workerCount }, async () => {
     while (nextSlide < plan.slides.length && Date.now() < deadline) {
       const slide = plan.slides[nextSlide++];
       if (slide.isProductSlide) continue;
       try {
-        const query = cleanText(slide.imageQuery, 180).toLocaleLowerCase('en');
-        const found = await commonsImage(query, used, [slide.title, plan.title], Math.min(deadline, Date.now() + 12000));
+        const query = cleanText(slide.imageQuery || slide.title, 180).toLocaleLowerCase('en');
+        const subjects = slide.type === 'cover' ? [plan.title] : [slide.title];
+        const found = await commonsImage(query, used, subjects, Math.min(deadline, Date.now() + 16000));
         if (!found || Date.now() >= deadline) continue;
         const image = await downloadImage(found.url);
         slide.imageUrl = found.url;
@@ -945,12 +948,11 @@ async function attachImages(plan) {
   console.log(`[images] Найдено реальных изображений: ${realImageCount}/${plan.slides.length}`);
   // AI-картинки включаются только настройкой в Render; лимит защищает время и стоимость.
   if (process.env.ENABLE_AI_IMAGE_GENERATION === 'true') {
-    let attempted = false;
-    // One short AI-image fallback per deck: internet images cover the remaining slides.
-    // This prevents sequential image requests from exhausting the whole generation timeout.
-    for (const slide of plan.slides) {
-      if (slide.isProductSlide || slide.imageBytes || attempted) continue;
-      attempted = true;
+    // Bounded optional image generation: prioritize cover and visual explanation slides.
+    const maxAiImages = Math.max(0, Math.min(3, Number.parseInt(process.env.PRESENTATION_AI_IMAGE_LIMIT || '3', 10) || 0));
+    const missing = plan.slides.filter(slide => !slide.isProductSlide && !slide.imageBytes);
+    missing.sort((a,b) => Number(b.type === 'cover') - Number(a.type === 'cover') || Number(b.type === 'image') - Number(a.type === 'image'));
+    await Promise.all(missing.slice(0, maxAiImages).map(async slide => {
       try {
         const generated = await generateImageBuffer(slide.imageQuery || slide.title);
         if (generated) {
@@ -961,7 +963,7 @@ async function attachImages(plan) {
       } catch (err) {
         console.warn('AI image failed:', err.message);
       }
-    }
+    }));
   }
 }
 
@@ -1200,9 +1202,12 @@ function buildPptx(plan) {
       addText(slide, s.body || s.subtitle, .82, 1.68, 11.6, 1.8, {fontSize:24,color:theme.ink,valign:'top'});
       addBullets(slide,s.bullets,.86,3.62,11.55,theme,4);
     } else if (type === 'image') {
-      addImageOrPlaceholder(slide, s, 0.75, 1.55, 5.75, 4.85, theme);
-      addText(slide, s.body || s.subtitle, 6.85, 1.68, 5.3, 1.52, { fontSize: 19, color: theme.ink, valign: 'top' });
-      addBullets(slide, s.bullets, 6.9, 3.45, 5.1, theme, 4);
+      const photoLeft = i % 2 === 0;
+      const imageX = photoLeft ? 0.75 : 6.75;
+      const textX = photoLeft ? 6.85 : 0.85;
+      addImageOrPlaceholder(slide, s, imageX, 1.55, 5.75, 4.85, theme);
+      addText(slide, s.body || s.subtitle, textX, 1.68, 5.3, 1.52, { fontSize: 19, color: theme.ink, valign: 'top' });
+      addBullets(slide, s.bullets, textX, 3.45, 5.1, theme, 4);
     } else {
       addText(slide, s.body || s.subtitle, 0.85, 1.62, 7.5, 1.55, { fontSize: 19, color: theme.ink, valign: 'top' });
       addBullets(slide, s.bullets, 0.9, 3.45, 7.35, theme, 4);
@@ -1322,6 +1327,24 @@ function createPresentationPdfBuffer(plan) {
             doc.fontSize(13).fillColor(color(theme.ink)).text(item,x+32,y,{width:panelWidth-48,height:52,ellipsis:true});
           });
         }
+      } else if (slide.type === 'image' && slide.imageBytes) {
+        doc.fontSize(27).fillColor(color(theme.ink)).text(normalizeText(slide.title || plan.title, 100), 48, 30, {width:864,height:62,ellipsis:true});
+        const photoLeft = i % 2 === 0;
+        const imageX = photoLeft ? 48 : 494;
+        const textX = photoLeft ? 500 : 48;
+        doc.roundedRect(imageX, 120, 418, 350, 12).fill(color(theme.surface || 'FFFFFF'));
+        doc.image(slide.imageBytes, imageX+6, 126, {fit:[406,338],align:'center',valign:'center'});
+        const intro = slide.body || slide.subtitle || '';
+        let y=124;
+        if (intro) {
+          doc.fontSize(19).fillColor(color(theme.ink)).text(normalizeText(intro, 300), textX, y, {width:406,height:116,ellipsis:true});
+          y += 124;
+        }
+        for(const item of (slide.bullets || []).slice(0,4)) {
+          doc.circle(textX+4,y+7,3).fill(color(theme.accent));
+          doc.fontSize(15).fillColor(color(theme.ink)).text(normalizeText(item,140),textX+16,y,{width:390,height:49,ellipsis:true});
+          y+=53;
+        }
       } else if (slide.type === 'quote') {
         doc.fontSize(12).fillColor(color(theme.ink)).text('КЛЮЧЕВАЯ МЫСЛЬ', 48, 55, { width: 800 });
         doc.fontSize(28).fillColor(color(theme.ink)).text(normalizeText(slide.quote || slide.body || slide.title, 250), 48, 125, {
@@ -1329,10 +1352,10 @@ function createPresentationPdfBuffer(plan) {
           height: 230,
           ellipsis: true
         });
-        if (slide.subtitle) doc.fontSize(15).fillColor(color(theme.ink)).text(normalizeText(slide.subtitle, 150), 50, 400, { width: 780, height: 55, ellipsis: true });
+        if (slide.subtitle) doc.fontSize(15).fillColor(color(theme.ink)).text(normalizeText(slide.subtitle, 150), 50, 400, { width: slide.imageBytes ? 535 : 780, height: 55, ellipsis: true });
       } else {
         doc.fontSize(27).fillColor(color(theme.ink)).text(normalizeText(slide.title || plan.title, 100), 45, 33, {
-          width: slide.imageBytes ? 570 : 850,
+          width: 850,
           height: 68,
           ellipsis: true
         });
@@ -1398,12 +1421,12 @@ function createPresentationPdfBuffer(plan) {
         }
       }
 
-      if (slide.imageBytes && !isCover && !slide.isProductSlide) {
+      if (slide.imageBytes && !isCover && !slide.isProductSlide && slide.type !== 'image') {
         try {
           const x = isCover ? 605 : 625;
-          const y = isCover ? 95 : 130;
-          const w = isCover ? 300 : 285;
-          const h = isCover ? 340 : 265;
+          const y = 124;
+          const w = 285;
+          const h = 340;
           doc.roundedRect(x - 8, y - 8, w + 16, h + 16, 12).fill(color(isCover ? 'FFFFFF' : theme.accent2));
           doc.image(slide.imageBytes, x, y, { fit: [w, h], align: 'center', valign: 'center' });
         } catch (error) {
@@ -1755,7 +1778,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
       await onCheckpoint({ stage: 'defense-ready', project: publicProject(plan) });
     }),
     () => timed('images', async () => {
-      if (!plan.presentationWarning) await attachImages(plan);
+      await attachImages(plan);
       await preparePhotosForDeck(plan);
     })
   ));
