@@ -37,9 +37,9 @@ test('NEXORA homepage has clean hero, guest tools and public account entry',asyn
  assert.match(html,/controller\.abort\(\)/);
  assert.match(html,/finally\{busy=false;submit\.disabled=false/);
  assert.match(html,/Стоимость пакетов указана в рублях/);
- assert.match(html,/<h3>Mini<\/h3><div class="plan-count">3<\/div><div class="plan-price">200 ₽<\/div>/);
- assert.match(html,/<h3>Pro<\/h3><div class="plan-count">5<\/div><div class="plan-price">500 ₽<\/div>/);
- assert.match(html,/<h3>Max<\/h3><div class="plan-count">10<\/div><div class="plan-price">1000 ₽<\/div>/);
+ assert.match(html,/<h3>Mini<\/h3><div class="plan-count">5<\/div><div class="plan-price">99 ₽<\/div>/);
+ assert.match(html,/<h3>Pro<\/h3><div class="plan-count">20<\/div><div class="plan-price">299 ₽<\/div>/);
+ assert.match(html,/<h3>Max<\/h3><div class="plan-count">50<\/div><div class="plan-price">499 ₽<\/div>/);
 });
 
 test('NEXORA header and favicon use the same clean N-only SVG',async()=>{
