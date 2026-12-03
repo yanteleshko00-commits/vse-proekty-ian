@@ -85,3 +85,54 @@ test('desktop laptop game launch, rendering and Escape',{timeout:60000},async()=
   await page.locator('#ai-close-game').focus();await page.keyboard.press('Escape');await page.locator('#ai-open-game').waitFor({state:'visible'});
  }finally{await browser?.close();child.kill();}
 });
+
+test('generated player checks onboarding and shows controls for the declared actions',{timeout:60000},async()=>{
+ const origin='http://127.0.0.1:26977';
+ const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26977',NODE_ENV:'test'},stdio:'ignore'});
+ let browser;
+ try{
+  let live=false;
+  for(let i=0;i<60;i++){
+   try{if((await fetch(origin+'/health')).ok){live=true;break}}catch{}
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.ok(live);
+  browser=await chromium.launch();
+  const page=await browser.newPage({viewport:{width:375,height:667},isMobile:true,hasTouch:true});
+  const source=valid
+   .replace('<title>','<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="nexora-controls" content="horizontal jump look"><title>')
+   .replace('<body>','<body><p data-nx-game-help>Доберитесь до финиша. Влево и вправо — движение, пробел — прыжок.</p><button data-nx-game-start onclick="this.hidden=true">Играть</button><button data-nx-game-restart onclick="n=0">Заново</button>')
+   .replace('<canvas','<canvas style="width:100%;height:auto"')
+   .replace('e=>n++','e=>document.body.dataset.key=e.code')
+   .replace('function frame(){','document.addEventListener("nexora-game-look",()=>document.body.dataset.look="yes");function frame(){');
+  let html=source.replace(' data-nx-game-help','');
+  await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
+  await page.route('**/api/game/code',route=>route.fulfill({json:{ok:true,source:'ai',html,dimension:'2d',checkControls:true,review:{status:'passed',issues:[]}}}));
+  await page.route('**/api/game/repair',route=>route.fulfill({status:503,json:{ok:false}}));
+  await page.goto(origin+'/game');
+  await page.locator('#ai-idea').fill('Тестовый платформер');
+  await page.locator('#ai-build').click();
+  await page.locator('#ai-error').waitFor({state:'visible'});
+  assert.match(await page.locator('#ai-error').textContent(),/не видны цель и описание управления/);
+  html=source;
+  await page.locator('#ai-build').click();
+  await page.locator('#ai-open-game').click({timeout:20000});
+  const game=page.frameLocator('#ai-frame');
+  await game.locator('[data-nx-game-start]').tap();
+  assert.equal(await page.locator('[data-game-arrow=space]').textContent(),'Прыжок');
+  assert.equal(await page.locator('[data-game-arrow=up]').isVisible(),false);
+  assert.match(await page.locator('#ai-control-hint').textContent(),/свайп по сцене/);
+  await page.locator('[data-game-arrow=space]').tap();
+  await game.locator('body[data-key=Space]').waitFor();
+  const cdp=await page.context().newCDPSession(page);
+  const canvas=await game.locator('canvas').boundingBox();
+  const point={x:canvas.x+30,y:canvas.y+30};
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x+75,y:point.y}]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await game.locator('body[data-look=yes]').waitFor();
+  assert.equal(await game.locator('body').getAttribute('data-key'),'Space','Camera swipe must not move the character');
+  await page.locator('#ai-restart-playing').tap();
+  await game.locator('[data-nx-game-start]').waitFor({state:'visible'});
+ }finally{await browser?.close();child.kill();}
+});
