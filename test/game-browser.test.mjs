@@ -256,19 +256,118 @@ test('Mountain Sprint renders WebGL and supports mobile steering, nitro and rest
    for(let i=0;i<2000&&state.active;i++)update(1/60);
    const collision=state.integrity<3;
    restart();
-   for(let i=0;i<3900&&state.active;i++){
-    const player=state.position+playerZ;
-    const nearby=state.traffic.filter(car=>car.z-player>-4&&car.z-player<72);
-    const safe=[-laneWidth,0,laneWidth].filter(lane=>!nearby.some(car=>Math.abs(lane-car.x)<1.9));
-    const target=safe.sort((a,b)=>Math.abs(a-state.x)-Math.abs(b-state.x))[0]??state.x;
-    keys.clear();
-    if(Math.abs(target-state.x)>.15)keys.add(target>state.x?'ArrowRight':'ArrowLeft');
-    if(!nearby.length)keys.add('Space');
-    update(1/60);
+   const completed=[];
+   for(let level=1;level<=10;level++){
+    for(let i=0;i<3900&&state.active;i++){
+     const player=state.position+playerZ;
+     const nearby=state.traffic.filter(car=>car.z-player>-4&&car.z-player<72);
+     const safe=[-laneWidth,0,laneWidth].filter(lane=>!nearby.some(car=>Math.abs(lane-car.x)<1.9));
+     const target=safe.sort((a,b)=>Math.abs(a-state.x)-Math.abs(b-state.x))[0]??state.x;
+     keys.clear();
+     if(Math.abs(target-state.x)>.15)keys.add(target>state.x?'ArrowRight':'ArrowLeft');
+     if(!nearby.length)keys.add('Space');
+     update(1/60);
+    }
+    if(state.position<finish)break;
+    completed.push({level:state.level,passes:state.passes,length:finish});
+    if(level<10)document.getElementById('start').click();
    }
-   return {collision,finished:state.position>=finish,passes:state.passes};
+   return {collision,completed};
   });
-  assert.ok(result.collision&&result.finished&&result.passes>0);
+  assert.ok(result.collision&&result.completed.every(level=>level.passes>0));
+  assert.deepEqual(result.completed.map(level=>level.level),[1,2,3,4,5,6,7,8,9,10]);
+  assert.equal(new Set(result.completed.map(level=>level.length)).size,10);
+  assert.match(await page.locator('#result').textContent(),/Все 10 трасс пройдены/);
+  await page.locator('#start').tap();
+  await page.locator('#race-level[data-nx-level="1"]').waitFor();
   assert.deepEqual(errors,[]);
+ }finally{await browser?.close();child.kill();}
+});
+
+test('AI game launch requires ten distinct playable levels and a campaign reset',{timeout:60000},async()=>{
+ const origin='http://127.0.0.1:26981';
+ const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26981',NODE_ENV:'test'},stdio:'ignore'});
+ let browser;
+ try{
+  let live=false;
+  for(let i=0;i<60;i++){
+   try{if((await fetch(origin+'/health')).ok){live=true;break}}catch{}
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.ok(live);
+  browser=await chromium.launch();
+  const page=await browser.newPage({viewport:{width:390,height:700},isMobile:true,hasTouch:true});
+  const levels=Array.from({length:10},(_,i)=>({title:'Поле '+(i+1),goal:'Коснитесь маяка',rule:'У маяка скорость '+(i+1)}));
+  const fixture=stages=>valid.replace('<title>','<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="nexora-controls" content="pointer"><title>')
+   .replace('<body>','<body><p data-nx-game-help>Запустите каждый маяк.</p><button id="begin" data-nx-game-start>Играть</button><button id="restart" data-nx-game-restart>Заново</button><output id="level" data-nx-level="1"></output><script type="application/json" id="nx-levels">'+JSON.stringify(stages)+'</script>')
+   .replace('<canvas','<canvas style="width:100%;height:auto"')
+   .replace('let n=0;','let n=0,level=1;const output=document.querySelector("#level");function loadLevel(i){level=i;output.dataset.nxLevel=i;output.textContent=i+" / 10 · Коснитесь маяка";n=0}document.querySelector("#begin").onclick=e=>{e.target.hidden=true;loadLevel(1)};document.querySelector("#restart").onclick=()=>loadLevel(1);document.addEventListener("nexora-game-check-level",e=>loadLevel(e.detail.level));c.onclick=()=>loadLevel(Math.min(level+1,10));')
+   .replace('n++%600','(n+=level)%600');
+  let html=fixture(levels.slice(0,9));
+  await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
+  await page.route('**/api/game/code',route=>route.fulfill({json:{ok:true,source:'ai',html,levelCount:10,dimension:'2d',checkControls:true,review:{status:'passed',issues:[]}}}));
+  await page.route('**/api/game/repair',route=>route.fulfill({status:503,json:{ok:false}}));
+  await page.goto(origin+'/game');
+  await page.locator('#ai-idea').fill('Десять маяков');
+  await page.locator('#ai-build').click();
+  await page.locator('#ai-error').waitFor({state:'visible'});
+  assert.match(await page.locator('#ai-error').textContent(),/Нужны 10 уровней/);
+  html=fixture(levels);
+  await page.locator('#ai-build').click();
+  await page.locator('#ai-open-game').click({timeout:24000});
+  const game=page.frameLocator('#ai-frame');
+  await game.locator('#begin').tap();
+  for(let i=2;i<=10;i++){await game.locator('canvas').tap();await game.locator('#level[data-nx-level="'+i+'"]').waitFor();}
+  await game.locator('#restart').tap();
+  await game.locator('#level[data-nx-level="1"]').waitFor();
+ }finally{await browser?.close();child.kill();}
+});
+
+test('classic games show a ten-level campaign and keep stage goals on mobile',{timeout:60000},async()=>{
+ const origin='http://127.0.0.1:26982';
+ const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26982',NODE_ENV:'test'},stdio:'ignore'});
+ let browser;
+ try{
+  let live=false;
+  for(let i=0;i<60;i++){
+   try{if((await fetch(origin+'/health')).ok){live=true;break}}catch{}
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.ok(live);
+  browser=await chromium.launch();
+  const page=await browser.newPage({viewport:{width:390,height:700},isMobile:true,hasTouch:true});
+  await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
+  await page.goto(origin+'/game');
+  await page.locator('#ai-classic-toggle').tap();
+  for(const type of ['catch','snake','target']){
+   await page.evaluate(type=>install({type,title:'Кампания',difficulty:'normal',color:'mint'}),type);
+   assert.match(await page.locator('#classic-level').textContent(),/1 \/ 10/);
+   assert.ok((await page.locator('#classic-goal').textContent()).trim());
+   assert.ok(Number(await page.locator('#classic-progress').getAttribute('max'))>=3);
+  }
+  await page.locator('#start').tap();
+  for(let stage=1;stage<=10;stage++){
+   await page.locator('#classic-level[data-nx-level="'+stage+'"]').waitFor();
+   await page.evaluate(()=>{
+    const bounds=canvas.getBoundingClientRect();
+    for(let i=0;i<session.goal;i++){
+     canvas.dispatchEvent(new PointerEvent('pointerdown',{
+      clientX:bounds.left+session.target.x*bounds.width/W,
+      clientY:bounds.top+session.target.y*bounds.height/H
+     }));
+    }
+   });
+   if(stage<10)await page.getByRole('button',{name:'Следующий уровень'}).tap();
+  }
+  await page.getByText('Все 10 уровней пройдены',{exact:true}).waitFor();
+  await page.locator('#reset').tap();
+  await page.locator('#classic-level[data-nx-level="1"]').waitFor();
+  const {fallbackGameHTML}=await import('../nexora/game-code.js');
+  const offline=await browser.newPage({viewport:{width:390,height:700},isMobile:true,hasTouch:true});
+  for(const idea of ['Гонки','Платформер','Пинг-понг','Шутер','Лабиринт','Арканоид','Птица полёт','Змейка','Лови звёзды','Мишени','Блочная песочница строить блоки']){
+   await offline.setContent(await fallbackGameHTML(idea));
+   assert.match(await offline.locator('#level').textContent(),/1 \/ 10/,idea);
+   assert.ok((await offline.locator('#objective').textContent()).trim(),idea);
+  }
  }finally{await browser?.close();child.kill();}
 });

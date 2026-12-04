@@ -281,6 +281,7 @@ test('Unauthenticated players can create an original game through the protected 
   assert.equal(response.status,200);
   const game=await response.json();
   assert.equal(game.source,'ai');
+  assert.equal(game.levelCount,10);
   assert.equal(game.provider,'Alice AI LLM');
   assert.equal(game.html,resultHtml);
   assert.equal(game.review.status,'passed');

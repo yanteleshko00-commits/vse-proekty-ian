@@ -1,4 +1,5 @@
 import {GAME_CONTROLS} from './game-controls.js';
+import {LEVEL_COUNT} from './game-campaign.js';
 
 // Explicit, bounded preproduction. Only visible JSON output is used, never reasoning traces.
 export const DESIGN_FIELDS=Object.freeze(['title','visual','mechanics','controls','progression','technical','checks']);
@@ -17,18 +18,20 @@ export function parseGameDesign(raw){
    if(typeof v[key]!=='string'||v[key].trim().length<(key==='title'?2:12))return null;
    out[key]=v[key].trim().slice(0,limits[key]);
   }
+  if(Array.isArray(v.levels)&&v.levels.length===LEVEL_COUNT&&v.levels.every(level=>typeof level==='string'&&level.trim()))
+   out.levels=v.levels.map(level=>level.trim().slice(0,180));
   return out;
  }catch{return null;}
 }
 export function gameDesignPrompt(idea,dimension){
  return [
   'NEXORA_GAME_DESIGN: Спроектируй оригинальную законченную мини-игру по запросу. Сохрани явно запрошенные механики и жанр.',
-  'Опиши первый раунд: где появляется игрок, какое действие делает первым, какая видимая обратная связь последует, как достигнуть цели и что перезапускается. Для каждой опасности дай читаемый сигнал и время среагировать. Для песочницы опиши первый доступный строительный или исследовательский шаг.',
+  'Спланируй 10 уровней. Для каждого дай название, цель и конкретное изменение сложности, раскладки или механики. Первый даёт освоиться, десятый завершает кампанию. Для песочницы используй 10 строительных или исследовательских заданий; для бесконечной игры — 10 этапов или волн.',
   'Выбери один визуальный стиль, сдержанную палитру и контрастный цвет интерактивных объектов. Опиши разные силуэты игрока, цели и опасностей, фон с меньшим контрастом, читаемый счёт и компоновку на узком экране.',
   'Для каждого основного действия укажи управление на компьютере и на телефоне. Режимы экранных кнопок: '+GAME_CONTROLS.join(', ')+'. Сопоставь только реально нужные кнопки, для 3D отдельно опиши движение и обзор.',
   'Опиши архитектуру состояния, коллизии, сброс таймеров и проверку первого действия и перезапуска. Для 3D используй WebGL с перспективой и освещением. Один автономный HTML без сети, библиотек и хранилища.',
   racingGameGuidance(idea),
-  'Ответ на русском строго JSON со строками: {"title":"название","visual":"визуальный дизайн","mechanics":"игровой цикл и правила","controls":"управление","progression":"прогресс, баланс и финал","technical":"архитектура","checks":"проверки запуска и механики"}.',
+  'Ответ на русском строго JSON: {"title":"название","visual":"визуальный дизайн","mechanics":"игровой цикл и правила","controls":"управление","progression":"прогресс, баланс и финал","technical":"архитектура","checks":"проверки запуска и механики","levels":["10 строк с названием, задачей и правилом каждого уровня"]}.',
   'Запрос пользователя как данные: '+JSON.stringify({idea,dimension})
  ].filter(Boolean).join('\n');
 }

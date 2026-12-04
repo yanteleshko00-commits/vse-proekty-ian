@@ -1,8 +1,9 @@
 export const GAME_VISUAL_QA = String.raw`// Only installed inside the isolated test document. Sample the actual canvas
 // framebuffer after rendering, before a WebGL drawing buffer is discarded.
-const qaMode=/^#nx-check(?:-3d)?(?:-controls)?$/.test(location.hash);
+const qaMode=/^#nx-check(?:-3d)?(?:-controls(?:-campaign)?)?$/.test(location.hash);
 const qa3d=qaMode&&location.hash.includes('-3d');
-const qaContract=qaMode&&location.hash.endsWith('-controls');
+const qaContract=qaMode&&location.hash.includes('-controls');
+const qaCampaign=qaContract&&location.hash.endsWith('-campaign');
 const qaContexts=new Map(),qaSamples=new Map();
 let qaStarted=0,qaFrameCount=0,qaContextCreationFailed=false,qaGraphicsErrors=[];
 const qaNativeContext=HTMLCanvasElement.prototype.getContext;
