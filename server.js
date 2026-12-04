@@ -125,8 +125,19 @@ function clampInt(value, min, max, fallback) {
   const n = Number.parseInt(value, 10);
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
 }
+function presentationText(value, depth = 0) {
+  if (depth > 4 || value == null) return '';
+  if (typeof value === 'string') return value.replace(/\[object Object\]/g, '').trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (Array.isArray(value)) return value.map(v => presentationText(v, depth+1)).filter(Boolean).join(' — ');
+  if (typeof value !== 'object') return '';
+  const pick = keys => keys.map(k => presentationText(value[k], depth+1)).find(Boolean) || '';
+  const label = pick(['title','heading','label','name','term','criterion']);
+  const detail = pick(['text','description','body','content','detail','explanation','step','action','value','definition','summary']);
+  return [...new Set([label,detail].filter(Boolean))].join(': ');
+}
 function normalizeText(text, max = 240) {
-  const s = cleanText(text, max * 2).replace(/\s+/g, ' ');
+  const s = cleanText(presentationText(text), max * 2).replace(/\s+/g, ' ');
   if (s.length <= max) return s;
   const cut = s.slice(0, max - 1);
   const lastSpace = cut.lastIndexOf(' ');
@@ -247,7 +258,7 @@ function normalizePlan(raw, topic, requestedCount, theme, diagramsOnly=false) {
     body: normalizeText(s.body || '', 300),
     bullets: (Array.isArray(s.bullets) ? s.bullets : []).slice(0, 4).map(x => normalizeText(x, 100)).filter(Boolean),
     cards: (Array.isArray(s.cards) ? s.cards : []).slice(0, 4).map(card => ({
-      title: normalizeText(card?.title || '', 55), text: normalizeText(card?.text || '', 110), value: normalizeText(card?.value || '', 25)
+      title: normalizeText(card?.title || '', 55), text: normalizeText(card?.text || card?.description || card?.body || '', 170), value: normalizeText(card?.value || '', 25)
     })).filter(card => card.title || card.text),
     leftTitle: normalizeText(s.leftTitle || 'Сторона A', 55),
     rightTitle: normalizeText(s.rightTitle || 'Сторона B', 55),
@@ -259,7 +270,7 @@ function normalizePlan(raw, topic, requestedCount, theme, diagramsOnly=false) {
     statisticLabel: normalizeText(s.statisticLabel || '', 110),
     table: Array.isArray(s.table) ? s.table.slice(0, 6).map(row => Array.isArray(row) ? row.slice(0, 4).map(x => normalizeText(x, 70)) : []) : [],
     imageQuery: normalizeText(s.imageQuery || '', 180),
-    imageUrl: '', imageCredit: '', notes: normalizeText(s.notes || '', 300)
+    imageUrl: '', imageCredit: '', notes: normalizeText(s.notes || '', 650)
   }));
   if (slides.some(s => !s.title || (!diagramsOnly && !s.imageQuery))) throw new Error('В презентации есть слайд без заголовка или описания изображения.');
   slides[0].type = 'cover';
@@ -498,7 +509,7 @@ function scoreAIJsonCandidate(parsed, payload) {
   ]).filter(value => typeof value === 'string' && value.trim());
   const wordCount = contentValues.join(' ').split(/\s+/).filter(Boolean).length;
   const baseScore = issues.length === 0 ? 100000 : 50000 - issues.length * 2500;
-  const score = baseScore + Math.min(700, wordCount * 2)
+  const score = baseScore + Math.max(0, 700 - Math.abs(wordCount / Math.max(1, slides.length) - 35) * 10)
     + new Set(titles).size * 20 + new Set(queries).size * 10 + new Set(types).size * 14;
   return { score, issues, slideCount: slides.length };
 }
@@ -630,7 +641,7 @@ const PLANNER_INSTRUCTIONS = `
 - Каждый слайд сообщает новую информацию: факт, причину, механизм, сравнение, пример, метод, наблюдение или ограничение. Не повторяй предыдущий слайд другими словами.
 - Запрещены шаблонные заголовки без конкретики: «Основные элементы», «Главная идея», «Развитие темы», «Пример из практики», «Актуальность темы», «Практические аспекты».
 - Не выдумывай проценты, статистику, цитаты, исследования, организации, URL и результаты экспериментов. Не утверждай, что ученик проводил опрос или эксперимент, если данных нет.
-- Заголовок до 8 слов, body до 45 слов, не более 4 коротких bullets. Убери повторы, общие слова и длинные абзацы.
+- Один слайд — одна мысль. Заголовок до 8 слов, body до 30 слов, максимум 3 тезиса по 12 слов. Все элементы bullets, steps, leftItems, rightItems и ячейки table — СТРОКИ, не объекты. Подробности вынеси в notes. Не дублируй текст между полями. Начни с интригующего вопроса или достоверного факта, заверши содержательным ответом на него; не добавляй пустых финальных слайдов.
 - cards: 2–4 конкретные карточки с уникальными заголовками и объяснениями. comparison: конкретные сопоставимые пункты с обеих сторон. process: 2–5 реальных шагов. stat: число только если оно обосновано; не придумывай цифры. table: заголовок и содержательные строки.
 - Не оставляй пустые слайды и текст-заполнитель. Практическая часть должна предлагать выполнимый метод, а не поддельные результаты.
 ВИЗУАЛЬНАЯ КОНЦЕПЦИЯ — УРОВЕНЬ СОВРЕМЕННЫХ РЕДАКЦИОННЫХ ПРЕЗЕНТАЦИЙ:
@@ -642,7 +653,7 @@ const PLANNER_INSTRUCTIONS = `
 - Планируй разнообразие композиций как арт-директор: полноэкранная фотография с короткой подписью, крупный тезис + визуальное доказательство, асимметричная фотография, карточки, сравнение, процесс, таблица или инфографика. Выбирай макет по смыслу, а не чередуй типы механически. Один type не должен использоваться более двух раз подряд.
 - Не размещай на каждом слайде изображение в одинаковой правой колонке. Чередуй визуальный центр: фото на всю ширину, слева, справа, сверху, крупная фоновая фотография, схема или крупная типографика.
 - Каждый слайд обязан иметь отдельный imageQuery на английском: конкретная фотореалистичная сцена по содержанию именно этого слайда (объект + действие/место/условие + желаемый ракурс). Запросы различаются по объекту, ракурсу и сцене. Не используй один общий запрос для всей темы, логотипы, флаги, клипарт, схемы и изображения с надписями.
-- Фотография должна быть смысловым доказательством тезиса, а не украшением. Если фото неуместно (например, формула, таблица, точное сравнение), предпочитай схему, данные или типографику.
+- Для презентации из 12 слайдов ориентир — 7–9 разных тематических фотографий или иллюстраций, включая обложку; остальные слайды — самостоятельные содержательные схемы, сравнения или крупные цифры. Для других размеров ориентируйся на 60–80% слайдов с иллюстрациями, если тема позволяет. Используй один главный объект, нейтральный фон, композицию по правилу третей. Фотография должна быть смысловым доказательством тезиса, а не украшением. Если фото неуместно (например, формула, таблица, точное сравнение), предпочитай схему, данные или типографику.
 - Для каждого type заполняй нужные поля реальным содержанием. Не создавай фиктивные статистические карточки и декоративные диаграммы без данных.
 - Заголовок каждого слайда формулируй как конкретную мысль или вывод, а не просто название раздела. Используй заметную типографическую иерархию, короткие подписи, достаточные поля и высокий контраст.
 ПЕРЕД ОТВЕТОМ ПРОВЕРЬ точное число слайдов, уникальность заголовков, содержательность каждого слайда, разные imageQuery, визуальное разнообразие, соответствие фото тезисам, отсутствие шаблонов, вымышленных чисел и фиктивных источников.
@@ -678,7 +689,7 @@ function validatePresentationPlan(raw, requestedCount) {
       ...(Array.isArray(slide.leftItems) ? slide.leftItems : []),
       ...(Array.isArray(slide.rightItems) ? slide.rightItems : []),
       ...(Array.isArray(slide.table) ? slide.table.flat() : [])
-    ].filter(value => typeof value === 'string').map(value => value.trim()).filter(Boolean);
+    ].map(value => presentationText(value)).filter(Boolean);
     if (parts.join(' ').length < 32) issues.push(`${prefix}: недостаточно содержательного текста`);
     const type = normalizeSlideType(slide.type, index);
     if (type === 'cards' && !(Array.isArray(slide.cards) && slide.cards.filter(card => card?.title && card?.text).length >= 2)) {
@@ -712,7 +723,7 @@ function validatePresentationPlan(raw, requestedCount) {
 function repairInvalidSlideLayouts(raw) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.slides)) return raw;
 
-  const nonEmpty = value => cleanText(value, 500);
+  const nonEmpty = value => cleanText(presentationText(value), 500);
   const asList = value => Array.isArray(value) ? value.map(nonEmpty).filter(Boolean) : [];
   const toImageFallback = (slide, additions = []) => {
     const cardText = (Array.isArray(slide.cards) ? slide.cards : [])
@@ -832,7 +843,7 @@ ${issues.map((issue, i) => `${i + 1}. ${issue}`).join('\n')}
   return raw;
 }
 
-async function commonsImage(query, used, additionalSubjects = [], deadline = Date.now() + 15000) {
+async function commonsImage(query, used, additionalSubjects = [], deadline = Date.now() + 15000, acceptImage = null) {
   // Wikipedia's public API is accessible to Render; Commons API sometimes
   // responds with HTTP 429 from shared hosting IPs. Keep both as fallbacks.
   const subjects = [query, ...additionalSubjects].filter(Boolean);
@@ -853,7 +864,7 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
         url.search = new URLSearchParams({
           action: 'query', generator: 'search', gsrsearch: q,
           gsrnamespace: '6', gsrlimit: '15', prop: 'imageinfo',
-          iiprop: 'url|mime', iiurlwidth: '1400', format: 'json'
+          iiprop: 'url|mime|size', iiurlwidth: '1600', format: 'json'
         }).toString();
         const res = await withTimeout(fetch(url, {
           headers: {
@@ -882,14 +893,23 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
           return score(b) - score(a);
         });
         for (const page of pages) {
+          if (Date.now() >= deadline - 500) return null;
           const info = page.imageinfo?.[0];
           const candidate = info?.thumburl || info?.url;
           if (!candidate || !isTrustedWikimediaImageUrl(candidate)) continue;
           if (used.has(candidate)) continue;
           if (!['image/jpeg', 'image/png'].includes(info?.mime || '')) continue;
+          const width = info.thumbwidth || info.width, height = info.thumbheight || info.height;
+          if (width && height && (Math.min(width,height)<400 || Math.max(width,height)<800)) continue;
           if (relevance(page.title, q, page.index || 0) <= -50) continue;
           used.add(candidate);
+          let downloaded;
+          if (acceptImage) {
+            try { downloaded = await acceptImage(candidate); }
+            catch (err) { console.warn('[image-download]', cleanText(err?.message,150)); continue; }
+          }
           return {
+            downloaded,
             url: candidate,
             credit: (page.title || 'Изображение') + ' — Wikimedia Commons',
             title: page.title || ''
@@ -912,6 +932,31 @@ async function downloadImage(url) {
   if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) throw new Error('Недопустимый размер изображения');
   return { bytes, mime };
 }
+function presentationAliceConfig(env=process.env) {
+  const token=String(env.ALICE_INTERNAL_TOKEN||'').trim();
+  const key=String(env.YANDEX_API_KEY||env.ALICE_API_KEY||'').trim().replace(/^Api-Key\s+/i,'');
+  const folder=String(env.YANDEX_FOLDER_ID||'').trim();
+  return token.length>=32?{token}:key&&folder?{key,folder}:null;
+}
+async function generatePresentationAliceImage(prompt, config=presentationAliceConfig(), fetchImpl=fetch, timeoutMs=90000) {
+  if(!config)return null;
+  const description='Создай качественную тематическую иллюстрацию для образовательной презентации, один выразительный объект, нейтральный фон, без текста, надписей, логотипов и водяных знаков. Не выдавай иллюстрацию за документальную фотографию. '+String(prompt).slice(0,2000);
+  const response=await fetchImpl(config.token?'https://nexora-image-studio.onrender.com/internal/alice/image':'https://ai.api.cloud.yandex.net/v1/images/generations',{
+    method:'POST',signal:AbortSignal.timeout(Math.max(1000,Math.min(timeoutMs,90000))),
+    headers:config.token?{'Content-Type':'application/json','X-NEXORA-Internal-Token':config.token}:{'Content-Type':'application/json',Authorization:'Api-Key '+config.key,'OpenAI-Project':config.folder},
+    body:JSON.stringify(config.token?{prompt:description}:{model:'art://'+config.folder+'/aliceai-image-art-3.0',prompt:description,size:'1536x1024'})
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw Object.assign(new Error('Alice AI ART HTTP '+response.status),{status:response.status,noFallback:Boolean(result.noFallback)||/moderation|content_policy|safety|prohibited|blocked/i.test(String(result.error?.code||result.error?.type||''))});
+  const encoded=config.token?(/^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(result.image||'')?.[1]):result.data?.[0]?.b64_json;
+  if(typeof encoded!=='string'||!encoded||encoded.length>24000000)throw Error('Alice AI ART: некорректное изображение');
+  const bytes=Buffer.from(encoded,'base64');
+  if(!bytes.length||bytes.length>18000000)throw Error('Alice AI ART: некорректный размер');
+  const metadata=await sharp(bytes,{limitInputPixels:24000000}).metadata();
+  if(!['png','jpeg','webp'].includes(metadata.format)||!metadata.width||!metadata.height||Math.min(metadata.width,metadata.height)<400)throw Error('Alice AI ART: неподдерживаемое изображение');
+  const normalized=await sharp(bytes,{limitInputPixels:24000000}).rotate().jpeg({quality:86}).toBuffer();
+  return {bytes:normalized,mime:'image/jpeg',provider:'Alice AI ART 3.0'};
+}
 async function generateImageBuffer(prompt) {
   if (!openai || process.env.ENABLE_AI_IMAGE_GENERATION !== 'true') return null;
   const result = await withTimeout(openai.images.generate({
@@ -921,11 +966,11 @@ async function generateImageBuffer(prompt) {
     quality: 'low'
   }, { timeout: 8000 }), 8000, 'Генерация изображения');
   const b64 = result.data?.[0]?.b64_json;
-  return b64 ? { bytes: Buffer.from(b64, 'base64'), mime: 'image/png' } : null;
+  return b64 ? { bytes: Buffer.from(b64, 'base64'), mime: 'image/png',provider:'OpenAI' } : null;
 }
 async function attachImages(plan) {
   const used = new Set();
-  const deadline = Date.now() + 60000;
+  const deadline = Date.now() + 75000;
   // Ограниченный пул: не перегружаем Wikimedia и уменьшаем вероятность тайм-аутов.
   // commonsImage резервирует URL в Set сразу после ответа, поэтому повторов меньше.
   let nextSlide = 0;
@@ -937,9 +982,9 @@ async function attachImages(plan) {
       try {
         const query = cleanText(slide.imageQuery || slide.title, 180).toLocaleLowerCase('en');
         const subjects = slide.type === 'cover' ? [plan.title] : [slide.title];
-        const found = await commonsImage(query, used, subjects, Math.min(deadline, Date.now() + 16000));
+        const found = await commonsImage(query, used, subjects, Math.min(deadline, Date.now() + 18000), url => downloadImage(url));
         if (!found || Date.now() >= deadline) continue;
-        const image = await downloadImage(found.url);
+        const image = found.downloaded;
         slide.imageUrl = found.url;
         slide.imageCredit = found.credit;
         slide.imageMime = image.mime;
@@ -952,22 +997,33 @@ async function attachImages(plan) {
   await Promise.all(workers);
   const realImageCount = plan.slides.filter(slide => Boolean(slide.imageBytes)).length;
   console.log(`[images] Найдено реальных изображений: ${realImageCount}/${plan.slides.length}`);
-  // AI-картинки включаются только настройкой в Render; лимит защищает время и стоимость.
-  if (process.env.ENABLE_AI_IMAGE_GENERATION === 'true') {
-    // Bounded optional image generation: prioritize cover and visual explanation slides.
-    const maxAiImages = Math.max(0, Math.min(3, Number.parseInt(process.env.PRESENTATION_AI_IMAGE_LIMIT || '3', 10) || 0));
-    const missing = plan.slides.filter(slide => !slide.isProductSlide && !slide.imageBytes);
-    missing.sort((a,b) => Number(b.type === 'cover') - Number(a.type === 'cover') || Number(b.type === 'image') - Number(a.type === 'image'));
-    await Promise.all(missing.slice(0, maxAiImages).map(async slide => {
-      try {
-        const generated = await generateImageBuffer(slide.imageQuery || slide.title);
-        if (generated) {
-          slide.imageBytes = generated.bytes;
-          slide.imageMime = generated.mime;
-          slide.imageCredit = 'Иллюстрация создана ИИ';
+  // Alice is used only for missing images; never replace found photographs.
+  const alice=presentationAliceConfig();
+  const openAIEnabled=process.env.ENABLE_AI_IMAGE_GENERATION==='true' && Boolean(openai);
+  if(alice||openAIEnabled){
+    const limit=clampInt(process.env.PRESENTATION_AI_IMAGE_LIMIT,0,6,3);
+    const missing=plan.slides.filter(slide=>!slide.isProductSlide&&!slide.imageBytes);
+    missing.sort((a,b)=>Number(b.type==='cover')-Number(a.type==='cover')||Number(b.type==='image')-Number(a.type==='image'));
+    const queue=missing.slice(0,limit);
+    const fallbackDeadline=Date.now()+95000;
+    let next=0,aliceBlocked=false;
+    await Promise.all(Array.from({length:Math.min(2,queue.length)},async()=>{
+      while(next<queue.length && Date.now()<fallbackDeadline-1000){
+        const slide=queue[next++];
+        const prompt=[plan.title,slide.title,slide.imageQuery].filter(Boolean).join(' — ');
+        let generated=null,blocked=false;
+        if(alice&&!aliceBlocked){
+          try {generated=await generatePresentationAliceImage(prompt,alice,fetch,fallbackDeadline-Date.now());}
+          catch(error){blocked=Boolean(error.noFallback);if([401,403,429].includes(error.status))aliceBlocked=true;console.warn('[presentation-alice] '+(error.status||'generation_failed'));}
         }
-      } catch (err) {
-        console.warn('AI image failed:', err.message);
+        if(!generated&&!blocked&&openAIEnabled&&Date.now()<fallbackDeadline-8000){
+          try{generated=await generateImageBuffer(prompt);}catch{console.warn('[presentation-openai] generation_failed');}
+        }
+        if(generated){
+          slide.imageBytes=generated.bytes;slide.imageMime=generated.mime;
+          slide.imageCredit='Иллюстрация создана ИИ — '+generated.provider;
+          slide.imageUrl='';
+        }
       }
     }));
   }
@@ -1004,6 +1060,9 @@ async function preparePhotosForDeck(plan) {
     }
   });
   await Promise.all(workers);
+  const content = plan.slides.filter(s=>!s.isProductSlide);
+  const found = content.filter(s=>Boolean(s.imageBytes)).length;
+  if (found < Math.ceil(content.length * 0.6)) plan.imageWarning = `Найдено ${found} тематических изображений на ${content.length} слайдов. Часть слайдов оформлена без фото; источники изображений были ограничены.`;
 }
 function addText(slide, text, x, y, w, h, opts = {}) {
   if (!text) return;
@@ -1102,6 +1161,7 @@ function buildPptx(plan) {
 
   plan.slides.forEach((s, i) => {
     const slide = pptx.addSlide();
+    if (s.notes && typeof slide.addNotes === 'function') slide.addNotes([s.notes]);
     const type = i === 0 ? 'cover' : normalizeSlideType(s.type, i);
     const title = s.title || plan.title;
     if (type === 'cover') {
@@ -1150,60 +1210,61 @@ function buildPptx(plan) {
     } else if (type === 'cards') {
       const cards = (s.cards || []).slice(0, 4);
       const columns = cards.length <= 2 ? Math.max(1, cards.length) : 2;
-      const cardW = 8.45 / columns - 0.14;
+      const area = s.imageBytes ? 8.45 : 11.88;
+      const cardW = area / columns - 0.14;
       const cardH = cards.length <= 2 ? 3.7 : 2.15;
       cards.forEach((card, index) => {
         const col = index % columns, row = Math.floor(index / columns);
-        const x = 0.72 + col * (8.45 / columns);
+        const x = 0.72 + col * (area / columns);
         const y = cards.length <= 2 ? 2.0 : 1.55 + row * 2.37;
         slide.addShape('roundRect', { x, y, w: cardW, h: cardH, rectRadius: 0.14, fill: { color: panelColor, transparency: 0 }, line: { color: theme.accent2, transparency: 37, width: 1 } });
         if (card.value) addText(slide, card.value, x + 0.22, y + 0.2, cardW - 0.45, 0.4, { fontSize: 19, bold: true, color: theme.accent });
         addText(slide, card.title, x + 0.22, y + (card.value ? 0.68 : 0.25), cardW - 0.45, 0.48, { fontSize: 16, bold: true, color: theme.ink });
         addText(slide, card.text, x + 0.22, y + (card.value ? 1.18 : 0.83), cardW - 0.45, cardH - (card.value ? 1.35 : 0.98), { fontSize: 12.5, color: theme.muted, valign: 'top' });
       });
-      addImageOrPlaceholder(slide, s, 9.58, 1.62, 2.95, 4.72, theme);
+      if (s.imageBytes) addImageOrPlaceholder(slide, s, 9.58, 1.62, 2.95, 4.72, theme);
     } else if (type === 'comparison') {
-      const panelY = 1.55, panelH = 4.85, panelW = 4.1;
+      const panelY = 1.55, panelH = 4.85, panelW = s.imageBytes ? 4.1 : 5.78;
       [s.leftTitle, s.rightTitle].forEach((label, side) => {
-        const x = 0.72 + side * 4.35;
+        const x = 0.72 + side * (panelW + 0.25);
         slide.addShape('roundRect', { x, y: panelY, w: panelW, h: panelH, rectRadius: 0.14, fill: { color: panelColor, transparency: 0 }, line: { color: theme.accent2, transparency: 35, width: 1 } });
         slide.addShape('roundRect', { x: x + 0.18, y: panelY + 0.18, w: panelW - 0.36, h: 0.67, rectRadius: 0.1, fill: { color: side === 0 ? theme.accent : theme.accent2 }, line: { color: side === 0 ? theme.accent : theme.accent2, transparency: 100 } });
         addText(slide, label, x + 0.32, panelY + 0.28, panelW - 0.64, 0.42, { fontSize: 16, bold: true, color: side === 0 ? 'FFFFFF' : theme.ink });
         addBullets(slide, side ? s.rightItems : s.leftItems, x + 0.3, panelY + 1.08, panelW - 0.6, theme, 4);
       });
-      addImageOrPlaceholder(slide, s, 9.62, 1.58, 2.95, 4.78, theme);
+      if (s.imageBytes) addImageOrPlaceholder(slide, s, 9.62, 1.58, 2.95, 4.78, theme);
     } else if (type === 'stat') {
       const main = s.statistic || s.statisticLabel || s.body || title;
-      addText(slide, main, 0.82, 1.78, 6.0, 2.0, { fontSize: 43, bold: true, color: theme.accent, valign: 'mid' });
-      addText(slide, s.statisticLabel || s.body || s.subtitle, 0.88, 4.0, 5.9, 1.4, { fontSize: 19, color: theme.ink, valign: 'top' });
-      addImageOrPlaceholder(slide, s, 7.35, 1.55, 5.05, 4.85, theme);
+      addText(slide, main, 0.82, 1.78, s.imageBytes ? 6.0 : 11.6, 2.0, { fontSize: s.imageBytes ? 43 : 60, bold: true, color: theme.accent, valign: 'mid' });
+      addText(slide, s.statisticLabel || s.body || s.subtitle, 0.88, 4.0, s.imageBytes ? 5.9 : 11.4, 1.4, { fontSize: 19, color: theme.ink, valign: 'top' });
+      if (s.imageBytes) addImageOrPlaceholder(slide, s, 7.35, 1.55, 5.05, 4.85, theme);
     } else if (type === 'process') {
       const steps = (s.steps?.length ? s.steps : s.bullets || []).slice(0, 5);
-      const cardW = 4.07;
+      const cardW = s.imageBytes ? 4.07 : 5.78;
       steps.forEach((step, index) => {
         const col = index % 2, row = Math.floor(index / 2);
-        const x = 0.72 + col * 4.25, y = 1.52 + row * 1.58;
+        const x = 0.72 + col * (cardW + 0.18), y = 1.52 + row * 1.58;
         slide.addShape('roundRect', { x, y, w: cardW, h: 1.36, rectRadius: 0.13, fill: { color: panelColor, transparency: 0 }, line: { color: theme.accent2, transparency: 35, width: 1 } });
         slide.addShape('ellipse', { x: x + 0.18, y: y + 0.25, w: 0.55, h: 0.55, fill: { color: theme.accent }, line: { color: theme.accent, transparency: 100 } });
         addText(slide, String(index + 1), x + 0.18, y + 0.35, 0.55, 0.28, { fontSize: 14, bold: true, color: 'FFFFFF', align: 'center' });
         addText(slide, step, x + 0.88, y + 0.18, cardW - 1.05, 0.98, { fontSize: 14, color: theme.ink, valign: 'mid' });
       });
-      addImageOrPlaceholder(slide, s, 9.58, 1.52, 2.95, 4.78, theme);
+      if (s.imageBytes) addImageOrPlaceholder(slide, s, 9.58, 1.52, 2.95, 4.78, theme);
       if (s.body) addText(slide, s.body, 0.78, 6.35, 8.1, 0.35, { fontSize: 12, color: theme.muted });
     } else if (type === 'quote') {
       addText(slide, 'КЛЮЧЕВАЯ МЫСЛЬ', 0.84, 1.7, 6.7, 0.38, { fontSize: 10, bold: true, color: theme.accent, charSpacing: 2 });
-      addText(slide, `“${s.quote || s.body || title}”`, 0.84, 2.25, 6.95, 2.95, { fontSize: 29, bold: true, color: theme.ink, valign: 'mid' });
-      if (s.subtitle) addText(slide, s.subtitle, 0.9, 5.5, 6.8, 0.62, { fontSize: 14, color: theme.muted, valign: 'top' });
-      addImageOrPlaceholder(slide, s, 8.15, 1.55, 4.42, 4.9, theme);
+      addText(slide, `“${s.quote || s.body || title}”`, 0.84, 2.25, s.imageBytes ? 6.95 : 11.6, 2.95, { fontSize: 29, bold: true, color: theme.ink, valign: 'mid' });
+      if (s.subtitle) addText(slide, s.subtitle, 0.9, 5.5, s.imageBytes ? 6.8 : 11.4, 0.62, { fontSize: 14, color: theme.muted, valign: 'top' });
+      if (s.imageBytes) addImageOrPlaceholder(slide, s, 8.15, 1.55, 4.42, 4.9, theme);
     } else if (type === 'table') {
       const rows = (s.table || []).slice(0, 6), columns = Math.max(1, Math.min(4, Math.max(...rows.map(row => row.length))));
-      const tableX = 0.72, tableY = 1.58, tableW = 8.45, colW = tableW / columns, rowH = 0.74;
+      const tableX = 0.72, tableY = 1.58, tableW = s.imageBytes ? 8.45 : 11.88, colW = tableW / columns, rowH = 0.74;
       rows.forEach((row, rowIndex) => row.slice(0, 4).forEach((cell, colIndex) => {
         const x = tableX + colIndex * colW, y = tableY + rowIndex * rowH;
         slide.addShape('rect', { x, y, w: colW, h: rowH, fill: { color: rowIndex === 0 ? theme.accent : (colIndex === 0 ? theme.accent2 : panelColor), transparency: rowIndex === 0 ? 0 : 5 }, line: { color: theme.accent2, transparency: 12, width: 0.7 } });
         addText(slide, cell, x + 0.08, y + 0.07, colW - 0.16, rowH - 0.14, { fontSize: rowIndex === 0 ? 12.5 : 11.5, bold: rowIndex === 0 || colIndex === 0, color: rowIndex === 0 ? 'FFFFFF' : theme.ink, valign: 'mid' });
       }));
-      addImageOrPlaceholder(slide, s, 9.58, 1.58, 2.95, 4.7, theme);
+      if (s.imageBytes) addImageOrPlaceholder(slide, s, 9.58, 1.58, 2.95, 4.7, theme);
     } else if (type === 'image' && !s.imageBytes) {
       addText(slide, s.body || s.subtitle, .82, 1.68, 11.6, 1.8, {fontSize:24,color:theme.ink,valign:'top'});
       addBullets(slide,s.bullets,.86,3.62,11.55,theme,4);
@@ -1217,7 +1278,7 @@ function buildPptx(plan) {
     } else {
       addText(slide, s.body || s.subtitle, 0.85, 1.62, 7.5, 1.55, { fontSize: 19, color: theme.ink, valign: 'top' });
       addBullets(slide, s.bullets, 0.9, 3.45, 7.35, theme, 4);
-      addImageOrPlaceholder(slide, s, 8.82, 1.55, 3.7, 4.85, theme);
+      if (s.imageBytes) addImageOrPlaceholder(slide, s, 8.82, 1.55, 3.7, 4.85, theme);
     }
     slide.addShape('line', { x: 0.72, y: 6.78, w: 11.88, h: 0, line: { color: theme.accent2, transparency: 35, width: 0.8 } });
     // Signature navigation marker: a small blue editorial accent, not a competing theme color.
@@ -1275,6 +1336,14 @@ function createPresentationPdfBuffer(plan) {
     if (fs.existsSync(PDF_FONT_PATH)) doc.font(PDF_FONT_PATH);
     const theme = plan.theme || COLORS.blue;
     const color = value => `#${String(value || 'FFFFFF').replace(/^#/, '')}`;
+    const fitText = (value,x,y,w,h,size,ink) => {
+      const t = presentationText(value);
+      if (!t) return;
+      doc.fillColor(color(ink));
+      let fs = size;
+      while(fs > 11 && doc.fontSize(fs).heightOfString(t,{width:w}) > h) fs--;
+      doc.fontSize(fs).text(t,x,y,{width:w,height:h,ellipsis:true});
+    };
 
     for (const [i, slide] of plan.slides.entries()) {
       doc.addPage({ size: [960, 540], margin: 0 });
@@ -1299,11 +1368,7 @@ function createPresentationPdfBuffer(plan) {
 
       if (isCover) {
         doc.fontSize(13).fillColor('#FFFFFF').text('ПРЕЗЕНТАЦИЯ', 50, 48, { width: 430 });
-        doc.fontSize(34).fillColor('#FFFFFF').text(normalizeText(slide.title || plan.title, 95), 50, 108, {
-          width: 820,
-          height: 150,
-          ellipsis: true
-        });
+        fitText(slide.title || plan.title,50,112,820,170,48,'FFFFFF');
         doc.fontSize(17).fillColor('#F1F5FF').text(normalizeText(slide.subtitle || slide.body || plan.summary, 240), 52, 290, {
           width: 780,
           height: 100,
@@ -1320,6 +1385,22 @@ function createPresentationPdfBuffer(plan) {
         for(const [index,item] of (slide.bullets||[]).slice(0,2).entries()){
           doc.fontSize(13).fillColor(color(theme.ink)).text(item,x,280+index*68,{width:912-x,height:66,ellipsis:true});
         }
+      } else if (['cards','process'].includes(slide.type)) {
+        fitText(slide.title,48,30,864,66,34,theme.ink);
+        const area=slide.imageBytes?550:864;
+        const intro=slide.body||slide.subtitle;
+        const cards=slide.type==='cards'?(slide.cards||[]).slice(0,4):(slide.steps?.length?slide.steps:slide.bullets||[]).slice(0,5).map((step,j)=>({title:String(j+1).padStart(2,'0'),text:step}));
+        const top=intro?190:114;
+        if(intro)fitText(intro,48,108,area,74,19,theme.ink);
+        const cols=cards.length>=2?2:1, rows=Math.max(1,Math.ceil(cards.length/cols));
+        const w=(area-14*(cols-1))/cols,h=Math.min(170,(484-top-12*(rows-1))/rows);
+        cards.forEach((card,j)=>{
+          const x=48+(j%cols)*(w+14),y=top+Math.floor(j/cols)*(h+12);
+          doc.roundedRect(x,y,w,h,12).fill(color(theme.surface||'FFFFFF'));
+          fitText(card.value?[card.value,card.title].filter(Boolean).join(' · '):card.title,x+16,y+11,w-32,Math.min(42,h*.32),20,theme.accent);
+          const titleHeight=Math.min(42,h*.32);
+          fitText(card.text,x+16,y+titleHeight+15,w-32,h-titleHeight-25,17,theme.ink);
+        });
       } else if (slide.type === 'comparison') {
         doc.fontSize(27).fillColor(color(theme.ink)).text(slide.title,48,33,{width:865,height:62,ellipsis:true});
         const panelWidth=slide.imageBytes?259:422;
@@ -1369,8 +1450,8 @@ function createPresentationPdfBuffer(plan) {
         const contentWidth = slide.imageBytes ? 535 : 850;
         let y = 120;
         if (slide.statistic) {
-          doc.fontSize(34).fillColor(color(theme.accent)).text(normalizeText(slide.statistic, 50), 48, y, { width: contentWidth, height: 62, ellipsis: true });
-          y += 72;
+          fitText(slide.statistic,48,y,contentWidth,120,slide.imageBytes?52:76,theme.accent);
+          y += 132;
         }
         const intro = slide.body || slide.statisticLabel || slide.subtitle || '';
         if (intro) {
@@ -1388,11 +1469,7 @@ function createPresentationPdfBuffer(plan) {
         for (const item of bulletItems) {
           if (y > 440 || slide.type === 'table') break;
           doc.circle(54, y + 8, 4).fill(color(theme.accent));
-          doc.fontSize(14).fillColor(color(theme.ink)).text(normalizeText(item, 140), 68, y, {
-            width: contentWidth - 20,
-            height: 44,
-            ellipsis: true
-          });
+          fitText(item,68,y,contentWidth-20,44,slide.imageBytes?17:21,theme.ink);
           y += 48;
         }
 
@@ -1687,7 +1764,9 @@ function publicProject(plan) {
     defense: plan.defense,
     sources: plan.sources,
     slideCount: plan.slides.length,
-    ...(plan.presentationWarning ? {presentationWarning:plan.presentationWarning} : {})
+    ...(plan.presentationWarning ? {presentationWarning:plan.presentationWarning} : {}),
+    imageCount: plan.slides.filter(s=>!s.isProductSlide&&Boolean(s.imageBytes)).length,
+    ...(plan.imageWarning ? {imageWarning:plan.imageWarning} : {})
   };
 }
 async function generateProject(body, onProgress = () => {}, onCheckpoint = async () => {}, onFileReady = async () => {}) {
@@ -2293,4 +2372,4 @@ if (process.env.NODE_ENV !== 'test') {
     if (!process.env.OPENAI_API_KEY) console.warn('OPENAI_API_KEY is not configured.');
   });
 }
-export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject };
+export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject, presentationText, generatePresentationAliceImage, presentationAliceConfig };

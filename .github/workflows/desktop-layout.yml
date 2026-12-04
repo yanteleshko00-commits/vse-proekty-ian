@@ -36,7 +36,7 @@ jobs:
       - run: npm --prefix nexora-math-studio ci --ignore-scripts --no-audit --no-fund
       - run: npm --prefix nexora-math-studio test
       - run: npx playwright install --with-deps chromium webkit
-      - run: node --test test/desktop-layout.test.mjs test/pwa-dock.test.mjs test/lobby-discovery.test.mjs
+      - run: node --test test/desktop-layout.test.mjs test/mobile-scroll.test.mjs test/pwa-dock.test.mjs test/lobby-discovery.test.mjs
       - name: Game Studio browser regression (Chromium and WebKit)
         if: always() && !cancelled()
         run: node --test test/game-browser.test.mjs

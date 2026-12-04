@@ -40,4 +40,14 @@ footer{display:flex;align-items:center;gap:8px;margin-top:24px;padding-top:16px;
 </section>
 <div class="feedback" id="feedback"><span id="message" role="status" aria-live="polite">Проверяем доступность оплаты…</span><a id="login" href="/auth/start?billing=1" hidden>Войти в NEXORA</a><button type="button" id="retry" hidden>Повторить</button><button type="button" id="check" hidden>Проверить предыдущую оплату</button></div>
 <footer><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>Оплата и её подтверждение — на защищённой странице ЮKассы.</footer>
-</main><script src="/assets/yookassa-checkout.js?v=20261204-polish" defer></script></body></html>
+</main><script src="/assets/yookassa-checkout.js?v=20261204-polish" defer></script><style id="nx-mobile-scroll-stability-v1">
+/* Keep the page itself within the viewport, without trapping nested scrollers. */
+@media (max-width:900px),(pointer:coarse){
+ html,body{width:100%!important;max-width:100%!important;min-width:0!important;overflow-x:hidden!important;overscroll-behavior-x:none!important;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ @supports(overflow:clip){html,body{overflow-x:clip!important}}
+ html{overscroll-behavior-y:none;touch-action:manipulation}
+ :where(a,button,input,textarea,select,summary,[role="button"]){touch-action:manipulation}
+ body :is(input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],input[type=tel],input[type=url],input[type=date],input[type=time],textarea,select,[contenteditable=true]){font-size:max(16px,1em)!important;min-width:0;max-width:100%;box-sizing:border-box}
+}
+</style>
+</body></html>
