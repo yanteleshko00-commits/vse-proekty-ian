@@ -3,6 +3,8 @@ const httpGuard=createHttpGuard();
 import {createStudioTicketStore} from './studio-ticket-store.js';
 import {serviceConfig,publicHtml,boundedInt,allowStartupSmoke,createRateLimiter,clientIP} from './runtime-config.js';
 const serviceUrls=serviceConfig();
+import {publicAccountsEnabled,renderAccountControls} from './public-account-controls.js';
+const publicAccounts=publicAccountsEnabled();
 import {createStudioGateway,unifiedNavigation} from './studio-gateway.js';
 const studioGateway=createStudioGateway(serviceUrls);
 import {readPublicFile,sendPublicAsset} from './public-performance.js';
@@ -778,6 +780,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
 
   const adminHeaders={'Content-Type':'text/html; charset=utf-8','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",'Referrer-Policy':'no-referrer'};
   if(req.method==='POST' && url.pathname==='/api/admin-ticket'){
+    if(publicAccounts)return send(res,403,JSON.stringify({error:'use_separate_developer_login'}),{'Content-Type':'application/json; charset=utf-8'});
     const origin=String(req.headers.origin||'');
     if(origin!==new URL(base).origin||!String(req.headers['content-type']||'').startsWith('application/json'))return send(res,403,JSON.stringify({error:'forbidden'}),{'Content-Type':'application/json; charset=utf-8'});
     const user=readSession(req),owner=String(process.env.NEXORA_ADMIN_EMAIL||'').trim().toLowerCase(),secret=String(process.env.NEXORA_CONSOLE_SECRET||'');
@@ -787,7 +790,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     const signature=crypto.createHmac('sha256',secret).update(payload).digest('base64url');
     return send(res,200,JSON.stringify({ticket:Buffer.from(payload).toString('base64url')+'.'+signature}),{'Content-Type':'application/json; charset=utf-8'});
   }
-  const adminLoggedIn=()=>passwordConfigured()?validAdminSession(parseCookies(req).nexora_admin):isUsageAdmin(readSession(req));
+  const adminLoggedIn=()=>passwordConfigured()?validAdminSession(parseCookies(req).nexora_admin):(!publicAccounts&&isUsageAdmin(readSession(req)));
   if(req.method==='GET' && url.pathname==='/admin/login'){
     if(adminLoggedIn())return redirect(res,'/admin/deepseek');
     return send(res,200,adminLoginPage(passwordConfigured()?'':'unavailable'),adminHeaders);
@@ -1076,7 +1079,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
 
   if (url.pathname === '/' || url.pathname === '/index.html') {
     try {
-      const html=Buffer.from(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))),serviceUrls));
+      const html=Buffer.from(renderAccountControls(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))),serviceUrls),publicAccounts));
       return sendPublicAsset(req,res,'index.html',html,{
         'Content-Type': 'text/html; charset=utf-8',
         'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'",
