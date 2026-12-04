@@ -65,29 +65,43 @@
   if(source!==lastSource||!source){pre.textContent=source||"Ожидаю первые строки кода…";pre.scrollTop=pre.scrollHeight;lastSource=source;}
  }
  const pad=player.querySelector(".ai-dpad"),padButtons=[...pad.querySelectorAll("[data-game-arrow]")];
+ const actionLabels={jump:"Прыжок",shoot:"Выстрел",interact:"Взаимодействие",boost:"Ускорение",brake:"Тормоз",drift:"Дрифт"};
+ const arrowGlyphs={up:"↑",down:"↓",left:"←",right:"→"};
+ const arrowLabels={up:"Вверх",down:"Вниз",left:"Влево",right:"Вправо"};
  function updateControls(){
   const controls=Array.isArray(runtimeQA?.controls)?runtimeQA.controls:null;
   const has=mode=>controls?.includes(mode);
-  const horizontal=!controls||has("horizontal"),vertical=!controls||has("vertical");
-  const action=has("jump")?"Прыжок":has("shoot")?"Выстрел":has("interact")?"Взаимодействие":controls?"":"Действие";
+  const native=has("native")||runtimeQA?.nativeControls===true;
+  const pedals=has("pedals");
+  const horizontal=!controls||has("horizontal"),vertical=!controls||has("vertical")||pedals;
+  const action=controls?(actionLabels[controls.find(mode=>Object.hasOwn(actionLabels,mode))]||""):"Действие";
   const look=has("look")||(!controls&&gameDimension==="3d");
   const pointer=has("pointer");
   for(const button of padButtons){
    const dir=button.dataset.gameArrow;
    button.hidden=dir==="space"?!action:["left","right"].includes(dir)?!horizontal:!vertical;
-   if(dir==="space"){button.textContent=action;button.setAttribute("aria-label",action);}
+   const pedal=pedals&&dir==="up"?"Газ":pedals&&dir==="down"?"Тормоз":"";
+   button.textContent=dir==="space"?action:pedal||arrowGlyphs[dir];
+   button.setAttribute("aria-label",dir==="space"?action:pedal||arrowLabels[dir]);
   }
-  pad.hidden=!(horizontal||vertical||action);
+  pad.hidden=native||!(horizontal||vertical||action);
   pad.classList.toggle("single-axis",!horizontal||!vertical);
   const touch=matchMedia("(any-pointer:coarse)").matches;
   player.classList.toggle("nx-has-touch",touch);
   const movement=horizontal||vertical?(touch?"Движение — экранные стрелки":"Движение — стрелки или WASD"):"";
-  $("ai-control-hint").textContent=[movement,action?(touch?action:action+" — пробел"):"",
+  const driving=pedals?(touch?"Газ и тормоз — кнопки":"Газ / тормоз — ↑ / ↓"):"";
+  $("ai-control-hint").textContent=native?"Управление в игре":[movement,driving,action?(touch?action:action+" — пробел"):"",
    look?(touch?"Обзор — свайп по сцене":"Обзор — перетаскивание мышью"):"",
    pointer?(touch?"Касайтесь объектов":"Мышь — взаимодействие"):""].filter(Boolean).join(" · ");
  }
  function focusGame(){
   if(playing&&matchMedia("(any-pointer:fine)").matches)frame.focus({preventScroll:true});
+ }
+ function fitPlayer(){
+  const viewport=window.visualViewport;
+  if(!playing||!viewport||Math.abs(viewport.scale-1)>.02)return;
+  player.style.setProperty("--nx-player-height",Math.floor(viewport.height)+"px");
+  player.style.setProperty("--nx-player-top",Math.round(viewport.offsetTop)+"px");
  }
  function saveDraft(value){
   try{localStorage.setItem(DRAFT_KEY,value.slice(0,500));}catch{}
@@ -166,11 +180,18 @@
   playerAnchor=document.createComment("NEXORA game player");player.before(playerAnchor);document.body.append(player);
   document.documentElement.style.overflow="hidden";document.body.style.overflow="hidden";player.classList.add("nx-game-playing");
   launch.hidden=true;close.hidden=false;frame.addEventListener("load",focusGame,{once:true});frame.src=previewUrl;
+  fitPlayer();
+  window.visualViewport?.addEventListener("resize",fitPlayer);
+  window.visualViewport?.addEventListener("scroll",fitPlayer);
   close.focus({preventScroll:true});
  }
  function closeGame(){
   if(!playing)return;
   releaseDesktop();releasePad();playing=false;frame.src="about:blank";player.classList.remove("nx-game-playing");
+  window.visualViewport?.removeEventListener("resize",fitPlayer);
+  window.visualViewport?.removeEventListener("scroll",fitPlayer);
+  player.style.removeProperty("--nx-player-height");
+  player.style.removeProperty("--nx-player-top");
   if(playerAnchor?.isConnected){playerAnchor.replaceWith(player);playerAnchor=null;}
   document.documentElement.style.overflow=restoreOverflow;document.body.style.overflow=restoreBodyOverflow;close.hidden=true;launch.hidden=false;launch.focus({preventScroll:true});
  }

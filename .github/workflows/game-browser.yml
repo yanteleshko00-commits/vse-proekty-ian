@@ -2,7 +2,7 @@ name: Game browser smoke
 on:
   push:
     branches: [main]
-    paths: ['nexora/game-code.js','nexora/game-review.js','nexora/game-visual-qa.js','nexora/public/game*','test/game-browser.test.mjs','.github/workflows/game-browser.yml']
+    paths: ['nexora/game-*.js','nexora/public/game*','nexora/public/ridge-race.html','nexora/server.js','test/game-browser.test.mjs','.github/workflows/game-browser.yml']
   workflow_dispatch:
 jobs:
   browser:
@@ -14,5 +14,5 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: node --test test/game-browser.test.mjs

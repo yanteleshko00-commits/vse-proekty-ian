@@ -174,3 +174,101 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]){
   }finally{await browser?.close();child.kill();}
  });
 }
+
+test('mobile racing controls keep one button row and map acceleration to Space',{timeout:60000},async()=>{
+ const origin='http://127.0.0.1:26979';
+ const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26979',NODE_ENV:'test'},stdio:'ignore'});
+ let browser;
+ try{
+  let live=false;
+  for(let i=0;i<60;i++){
+   try{if((await fetch(origin+'/health')).ok){live=true;break}}catch{}
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.ok(live);
+  browser=await chromium.launch();
+  const page=await browser.newPage({viewport:{width:320,height:560},isMobile:true,hasTouch:true});
+  const race=valid
+   .replace('<title>','<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="nexora-controls" content="horizontal boost"><title>')
+   .replace('<body>','<body><p data-nx-game-help>Объедьте трафик. Пробел — ускорение.</p><button data-nx-game-start onclick="this.hidden=true">Играть</button><button data-nx-game-restart onclick="n=0">Заново</button><div data-nx-game-touch><button>◀️</button><button>▶️</button></div>')
+   .replace('<canvas','<canvas style="width:100%;height:auto"')
+   .replace('e=>n++','e=>document.body.dataset.key=e.code');
+  let source=race;
+  await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
+  await page.route('**/api/game/code',route=>route.fulfill({json:{ok:true,source:'ai',html:source,dimension:'2d',checkControls:true,review:{status:'passed',issues:[]}}}));
+  await page.goto(origin+'/game');
+  await page.locator('#ai-idea').fill('Горная гонка');
+  await page.locator('#ai-build').click();
+  await page.locator('#ai-open-game').click({timeout:20000});
+  const game=page.frameLocator('#ai-frame');
+  await game.locator('[data-nx-game-start]').tap();
+  assert.equal(await game.locator('[data-nx-game-touch]').isVisible(),false);
+  assert.equal(await page.locator('[data-game-arrow=space]').textContent(),'Ускорение');
+  await page.locator('[data-game-arrow=space]').tap();
+  await game.locator('body[data-key=Space]').waitFor();
+  const {bottom,viewport}=await page.locator('[data-game-arrow=space]').evaluate(button=>({bottom:button.getBoundingClientRect().bottom,viewport:visualViewport.height}));
+  assert.ok(bottom<=viewport);
+  await page.locator('#ai-close-game').tap();
+  // The earlier generator added an unmarked steering row even when declaring a jump.
+  source=race.replace(' data-nx-game-touch','').replace('horizontal boost','horizontal jump');
+  await page.locator('#ai-build').click();
+  await page.locator('#ai-open-game').click({timeout:20000});
+  await game.locator('[data-nx-game-start]').tap();
+  assert.equal(await page.locator('.ai-dpad').isVisible(),false);
+  assert.match(await page.locator('#ai-control-hint').textContent(),/Управление в игре/);
+  await game.getByRole('button',{name:'◀️'}).waitFor();
+ }finally{await browser?.close();child.kill();}
+});
+
+test('Mountain Sprint renders WebGL and supports mobile steering, nitro and restart',{timeout:60000},async()=>{
+ const origin='http://127.0.0.1:26980';
+ const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26980',NODE_ENV:'test'},stdio:'ignore'});
+ let browser;
+ try{
+  let live=false;
+  for(let i=0;i<60;i++){
+   try{if((await fetch(origin+'/health')).ok){live=true;break}}catch{}
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.ok(live);
+  browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const page=await browser.newPage({viewport:{width:320,height:560},isMobile:true,hasTouch:true});
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(origin+'/game');
+  await page.getByRole('link',{name:'Играть в «Горный спринт»'}).tap();
+  await page.locator('#start').tap();
+  await page.waitForFunction(()=>state.position>4&&gl.drawingBufferWidth>0);
+  const client=await page.context().newCDPSession(page);
+  async function hold(selector,condition){
+   const box=await page.locator(selector).boundingBox();
+   assert.ok(box);
+   await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]});
+   await page.waitForFunction(condition);
+   await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }
+  await hold('[data-key=ArrowRight]',()=>state.x>1);
+  await hold('[data-key=Space]',()=>state.charge<36&&state.speed>35);
+  await page.locator('#again').tap();
+  await page.waitForFunction(()=>state.x===0&&state.charge===45&&state.integrity===3&&state.position<10);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+  const result=await page.evaluate(()=>{
+   // Advance the actual simulation at 60 Hz to exercise a complete route.
+   for(let i=0;i<2000&&state.active;i++)update(1/60);
+   const collision=state.integrity<3;
+   restart();
+   for(let i=0;i<3900&&state.active;i++){
+    const player=state.position+playerZ;
+    const nearby=state.traffic.filter(car=>car.z-player>-4&&car.z-player<72);
+    const safe=[-laneWidth,0,laneWidth].filter(lane=>!nearby.some(car=>Math.abs(lane-car.x)<1.9));
+    const target=safe.sort((a,b)=>Math.abs(a-state.x)-Math.abs(b-state.x))[0]??state.x;
+    keys.clear();
+    if(Math.abs(target-state.x)>.15)keys.add(target>state.x?'ArrowRight':'ArrowLeft');
+    if(!nearby.length)keys.add('Space');
+    update(1/60);
+   }
+   return {collision,finished:state.position>=finish,passes:state.passes};
+  });
+  assert.ok(result.collision&&result.finished&&result.passes>0);
+  assert.deepEqual(errors,[]);
+ }finally{await browser?.close();child.kill();}
+});
