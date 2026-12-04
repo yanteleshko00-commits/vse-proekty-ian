@@ -65,3 +65,18 @@ test('startup readiness probes credentials without enabling checkout or creating
  assert.equal(await verifyBillingReadiness({env:{...env,YOOKASSA_READINESS_CHECK:'0'},authOrigin,fetchImpl}),null);
  assert.equal(calls.length,2);
 });
+
+test('readiness independently diagnoses both services without logging secrets or response bodies',async()=>{
+ const env={YOOKASSA_MODE:'disabled',YOOKASSA_READINESS_CHECK:'1',YOOKASSA_SHOP_ID:'12345',YOOKASSA_SECRET_KEY:'live_fake',PAYMENT_WEBHOOK_SECRET:'x'.repeat(32),YOOKASSA_RETURN_ORIGIN:'https://project.example'};
+ for(const [providerStatus,grantStatus,expected] of [[401,400,['provider=http_401','grant=ok']],[200,401,['provider=ok','grant=http_401']],[403,503,['provider=http_403','grant=http_503']]]){
+  const calls=[],logs=[];
+  const fetchImpl=async(url,opt)=>{calls.push([url,opt.method,opt.body]);return url.startsWith(authOrigin)?Response.json({error:grantStatus===400?'invalid_payment_event':'private_error_body'},{status:grantStatus}):Response.json({items:[],secret:'private_error_body'},{status:providerStatus});};
+  assert.equal(await verifyBillingReadiness({env,authOrigin,fetchImpl,log:x=>logs.push(x)}),false);
+  assert.equal(calls.length,2);
+  assert.equal(calls[0][1],'GET');assert.equal(calls[1][2],'{}');
+  for(const marker of expected)assert.ok(logs.some(x=>x.includes(marker)));
+  assert.ok(!logs.join(' ').includes('private_error_body'));
+  assert.ok(!logs.join(' ').includes(env.YOOKASSA_SECRET_KEY));
+  assert.ok(!logs.join(' ').includes(env.PAYMENT_WEBHOOK_SECRET));
+ }
+});
