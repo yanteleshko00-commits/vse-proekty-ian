@@ -850,8 +850,8 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
   const queries = [...new Set(subjects.flatMap(value => imageSearchQueries(value)))].slice(0, 8);
   const relevance = (title, q, index) => Math.max(imageCandidateScore(title, query, index), imageCandidateScore(title, q, index));
   const endpoints = [
-    'https://commons.wikimedia.org/w/api.php',
     'https://en.wikipedia.org/w/api.php',
+    'https://commons.wikimedia.org/w/api.php',
     'https://ru.wikipedia.org/w/api.php'
   ];
   for (const [sourceIndex, endpoint] of endpoints.entries()) {
