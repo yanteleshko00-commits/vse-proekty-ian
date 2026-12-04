@@ -10,6 +10,5 @@ export function renderAccountControls(html,enabled) {
     '<a class="login-button" id="public-login-link" href="/auth/start">Войти</a><a class="register-button" id="register-link" href="/auth/start?mode=register">Регистрация</a>')
   .replace(/<div class="auth-backdrop" id="auth-backdrop"[\s\S]*?(?=<script>)/,'')
   .replace(/<script>\s*\(function\(\)\{\s*const \$=id=>document\.getElementById\(id\);\s*const backdrop=\$\('auth-backdrop'\)[\s\S]*?<\/script>/,'')
-  .replace('<form id="logout-form"','<form id="logout-form"')
   .replace('</body>', '<style>#public-login-link,#register-link{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;white-space:nowrap}body.nx-account-signed-in #public-login-link,body.nx-account-signed-in #register-link{display:none!important}</style><script>fetch("/api/me",{credentials:"same-origin"}).then(r=>{if(r.ok)document.body.classList.add("nx-account-signed-in")}).catch(()=>{});</script></body>');
 }
