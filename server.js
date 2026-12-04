@@ -2007,7 +2007,7 @@ app.post('/api/generate-project/start', asyncRoute(async (req,res)=>{
   const requestedId=typeof req.body?.requestId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.body.requestId)?req.body.requestId:null;
   if(requestedId){const account=await projectWorkAccount(req);const existing=generationJobs.get(requestedId)||await loadPersistedGenerationJob(requestedId,account.user.id);if(existing){if(existing.ownerId!==account.user.id)return res.status(404).json({error:'Задание не найдено.'});return res.status(202).json({jobId:existing.id,status:existing.status,progress:existing.progress,stage:existing.stage,message:existing.message});}}
   const work=await beginProjectWork(req);
-  await pruneGenerationJobs();
+  try { await pruneGenerationJobs(); } catch(error) { await endProjectWork(work,'failure'); throw error; }
   for(const [key,job] of generationJobs)if(job.status!=='running'&&generationJobs.size>=12)generationJobs.delete(key);
   const id=requestedId||crypto.randomUUID();
   if(generationJobs.has(id)){const existing=generationJobs.get(id);await endProjectWork(work,'failure');if(existing.ownerId!==work.id)return res.status(404).json({error:'Задание не найдено.'});return res.status(202).json({jobId:id,status:existing.status,progress:existing.progress,stage:existing.stage,message:existing.message});}
@@ -2182,7 +2182,7 @@ app.post(['/api/nexora-chat/internal','/api/nexora-game/internal'], asyncRoute(a
   const errors = [];
   const deadline = Date.now() + (gameMode?95000:65000);
   const gamePhase=gameMode&&/^NEXORA_GAME_DESIGN:/.test(input)?'design':gameMode&&/^NEXORA_GAME_REVIEW:/.test(input)?'review':'code';
-  for (const provider of (gameMode?providers:providers.slice(0, data.model === 'auto' ? 5 : 1))) {
+  for (const provider of (gameMode?providers.slice(0,3):providers.slice(0, data.model === 'auto' ? 3 : 1))) {
     const remaining = deadline - Date.now();
     if (remaining < 4000) break;
     try {
@@ -2367,9 +2367,13 @@ app.use((err, req, res, _next) => {
 
 // Test mode can create real PPTX/PDF without binding a network port.
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Presentation server listening on port ${PORT}`);
     if (!process.env.OPENAI_API_KEY) console.warn('OPENAI_API_KEY is not configured.');
   });
+  server.headersTimeout=15000;
+  server.requestTimeout=30000;
+  server.keepAliveTimeout=5000;
+  server.maxHeadersCount=80;
 }
 export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject, presentationText, generatePresentationAliceImage, presentationAliceConfig };
