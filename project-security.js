@@ -55,10 +55,12 @@ function readProjectSession(req) {
 }
 
 const requestRates = new Map();
+let lastRateSweep=0;
 function takeRate(key, limit, period=60000) {
   const now=Date.now();
-  for(const [k,v] of requestRates) if(v.until<=now)requestRates.delete(k);
+  if(now-lastRateSweep>=60000){for(const [k,v] of requestRates) if(v.until<=now)requestRates.delete(k);lastRateSweep=now;}
   let entry=requestRates.get(key);
+  if(entry&&entry.until<=now){requestRates.delete(key);entry=undefined;}
   if(!entry){if(requestRates.size>=5000)return false;entry={count:0,until:now+period};requestRates.set(key,entry);}
   return ++entry.count<=limit;
 }
@@ -82,13 +84,17 @@ async function liveProjectAccount(req) {
 }
 const guestKey=PROJECT_SESSION_SECRET.length>=32?PROJECT_SESSION_SECRET:crypto.randomBytes(32);
 function guestSignature(id){return crypto.createHmac('sha256',guestKey).update('project-guest:'+id).digest('hex');}
+function validGuestSignature(id,signature){
+  const expected=Buffer.from(guestSignature(id));const actual=Buffer.from(signature||'');
+  return expected.length===actual.length&&crypto.timingSafeEqual(expected,actual);
+}
 function guestAccount(req){
   const bridge=validInternalToken(req.get('x-nexora-chat-token'),process.env.NEXORA_CHAT_INTERNAL_TOKEN||'');
   const bridged=req.get('x-nexora-guest-id')||'';
   if(bridge&&/^[a-f0-9]{64}$/.test(bridged))return {user:{id:'guest:'+bridged},guest:true};
   const [candidate,signature]=String(readRequestCookie(req,'projects_guest')||'').split('.');
   let id=candidate;
-  if(!/^[a-f0-9]{64}$/.test(id||'')||signature!==guestSignature(id)){
+  if(!/^[a-f0-9]{64}$/.test(id||'')||!validGuestSignature(id,signature)){
     id=crypto.randomBytes(32).toString('hex');
     req.res.cookie('projects_guest',id+'.'+guestSignature(id),projectCookieOptions(86400*7));
   }
@@ -104,12 +110,11 @@ const activeProjectUsers=new Set();
 async function beginProjectWork(req){
   const live=await projectWorkAccount(req);
   const id=live.user.id;
-  if(live.guest&&!takeRate('guest-ip:'+req.ip,6,3600000))throw Object.assign(Error('Гостевой лимит: 6 запросов в час. Повторите позже.'),{status:429});
+  if(live.guest)throw Object.assign(Error('Войдите в NEXORA ID и подтвердите email для генерации.'),{status:401});
   if(!takeRate('user:'+id,8))throw Object.assign(Error('Слишком много запросов.'),{status:429});
   if(activeProjectWork>=1||activeProjectUsers.has(id))throw Object.assign(Error('Генератор занят. Повторите запрос позже.'),{status:429});
   activeProjectWork++;activeProjectUsers.add(id);
   try{
-    if(live.guest)return {id,guest:true};
     const reserved=await projectAuthCall('/v1/internal/usage/reserve',{userId:id,sessionId:live.sessionId,idempotencyKey:crypto.randomUUID(),product:'project'});
     if(!reserved.reservationId)throw Error('Не получен резерв кредитов.');
     return {id,reservationId:reserved.reservationId};
@@ -120,7 +125,7 @@ async function endProjectWork(work,outcome){
     if(work.guest)return;
     for(let attempt=0;attempt<3;attempt++){
       try{await projectAuthCall('/v1/internal/usage/'+encodeURIComponent(work.reservationId)+'/finalize',{outcome});break;}
-      catch(error){if(attempt===2)console.error('[usage-finalize]',work.reservationId,outcome,error.message);}
+      catch(error){if(attempt===2)console.error('[usage-finalize]',work.reservationId,outcome,error.message);else await new Promise(resolve=>setTimeout(resolve,500*2**attempt));}
     }
   }finally{activeProjectWork--;activeProjectUsers.delete(work.id);}
 }
