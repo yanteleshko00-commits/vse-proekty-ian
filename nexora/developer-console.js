@@ -59,7 +59,7 @@ function setCookie(token){return cookieName+'='+token+'; Path=/; Secure; HttpOnl
 async function body(req){let size=0,parts=[];for await(const c of req){size+=c.length;if(size>8192)throw Error('body');parts.push(c);}return Buffer.concat(parts).toString('utf8');}
 const headers={'Content-Type':'text/html; charset=utf-8','X-Frame-Options':'DENY','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; img-src 'self'; manifest-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 function login(message='',nonce=''){return '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEXORA Security</title><link rel="icon" href="/nexora-admin-mark.svg?v=3" type="image/svg+xml"><link rel="apple-touch-icon" sizes="180x180" href="/admin-icon-180.png?v=3"><link rel="manifest" href="/nexora-admin.webmanifest"><style>:root{color-scheme:dark;--bg:#111315;--surface:#1b1e20;--line:#303538;--text:#f3f5f3;--muted:#a1aaa5;--accent:#caff9d;--ink:#192b15;--error:#ffbca9}:root[data-theme=light]{color-scheme:light;--bg:#f3f5f3;--surface:#fff;--line:#dce3dc;--text:#17231d;--muted:#5d6c62;--accent:#29693f;--ink:#fff;--error:#9a3324}*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:max(20px,env(safe-area-inset-top)) 18px max(20px,env(safe-area-inset-bottom));font:15px/1.55 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:radial-gradient(ellipse at 50% 0%,#537b3920,transparent 55%),var(--bg);color:var(--text)}main{width:min(100%,420px);padding:clamp(22px,6vw,36px);background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:0 18px 65px #0002}header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px}header img{display:block;width:58px;height:58px;border-radius:14px}small{display:block;font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:700}h1{font-size:clamp(25px,6vw,32px);letter-spacing:-.04em;line-height:1.15;margin:12px 0}p{color:var(--muted);line-height:1.6;margin:12px 0 24px}label{display:block;margin-bottom:8px;font-weight:650;font-size:13px}input,button{width:100%;min-height:48px;border-radius:12px;font:inherit}input{background:var(--bg);border:1px solid var(--line);color:var(--text);padding:14px;text-align:center;letter-spacing:.35em;font-size:26px;font-variant-numeric:tabular-nums}button{background:var(--accent);border:0;color:var(--ink);font-weight:700;cursor:pointer;margin-top:12px}button:hover{opacity:.88}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.theme{margin:0;width:44px;min-height:44px;background:var(--bg);color:var(--text);border:1px solid var(--line);display:grid;place-items:center}.theme svg{width:20px;height:20px}.security-note{border-top:1px solid var(--line);padding-top:16px;margin:24px 0 0;font-size:12px;display:flex;gap:8px;align-items:center}.security-note svg{width:16px;height:16px;flex:none}.message{color:var(--error);margin:16px 0 0;font-size:13px;overflow-wrap:anywhere}.message:empty{display:none}</style><main><header><img src="/nexora-admin-mark.svg?v=3" alt="NEXORA" width="58" height="58"><button class="theme" id="console-theme" type="button" aria-label="Переключить тему"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg></button></header><small>NEXORA / SECURITY</small><h1>Вход разработчика</h1><p>Введите шестизначный код из приложения «Пароли» на iPhone.</p><form method="post" action="/developer/login"><input type="hidden" name="csrf" value="'+nonce+'"><label for="code">Код подтверждения</label><input id="code" name="code" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><button>Войти</button></form><p class="message" role="status">'+message+'</p><p class="security-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Закрытая панель · только для разработчика</p></main><script>(function(){var b=document.getElementById("console-theme");function set(t){document.documentElement.dataset.theme=t;b.setAttribute("aria-pressed",String(t==="light"))}try{set(localStorage.getItem("nexora-console-theme")==="light"?"light":"dark")}catch(e){set("dark")}b.onclick=function(){var t=document.documentElement.dataset.theme==="light"?"dark":"light";set(t);try{localStorage.setItem("nexora-console-theme",t)}catch(e){}}})();</script></html>';}
-export async function developerRoute(req,res,url,base,send){
+export async function developerRoute(req,res,url,base,send,forgetLobbyUser){
  if(!(url.pathname==='/developer'||url.pathname.startsWith('/developer/')))return false;
  const path=url.pathname,method=req.method,key=decodeSecret(process.env.NEXORA_ADMIN_TOTP_SECRET);
  const json=(status,data)=>send(res,status,JSON.stringify(data),{'Content-Type':'application/json; charset=utf-8'});
@@ -135,10 +135,44 @@ export async function developerRoute(req,res,url,base,send){
  }catch{json(502,{error:'Операция не подтверждена. Проверьте историю перед повтором.'});}return true;
  }
  if(path==='/developer/api/users'&&['GET','POST'].includes(method)){
- const secret=String(process.env.NEXORA_CONSOLE_SECRET||'');if(secret.length<32){json(503,{error:'API NEXORA ID не настроен'});return true;}
- try{const options={method,headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},signal:AbortSignal.timeout(20000),redirect:'error'};
- if(method==='POST'){const data=JSON.parse(await body(req));if(!/^[0-9a-f-]{36}$/i.test(data.id||'')||!['ban','unban','subscribe','revoke'].includes(data.action)){json(400,{error:'invalid_request'});return true;}options.body=JSON.stringify({id:data.id,action:data.action,until:data.until});}
- const response=await fetch(runtimeUrls.auth+'/v1/console/users',options);const data=await response.json();if(method==='POST'&&response.ok)remember(audit,{name:'Управление аккаунтом',time:new Date().toISOString(),detail:'Действие подтверждено NEXORA ID'});json(response.status,data);
- }catch{json(502,{error:'NEXORA ID не ответил'});}return true;}
+ const secret=String(process.env.NEXORA_CONSOLE_SECRET||'');
+ if(secret.length<32){json(503,{error:'API NEXORA ID не настроен'});return true;}
+ const options={method,headers:{Authorization:'Bearer '+secret,'Content-Type':'application/json'},signal:AbortSignal.timeout(20000),redirect:'error'};
+ let update;
+ if(method==='POST'){
+   let input;
+   try{input=JSON.parse(await body(req));}catch{json(400,{error:'invalid_request'});return true;}
+   if(typeof input?.id!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.id)||
+     !['ban','unban','subscribe','revoke','sign_out','forget'].includes(input.action)){
+     json(400,{error:'invalid_request'});return true;
+   }
+   const {id,action,until,confirmation}=input;
+   if(action==='forget'&&(typeof confirmation!=='string'||!confirmation.trim()||confirmation.length>254)){
+     json(400,{error:'confirmation_required'});return true;
+   }
+   const ownerEmail = String(process.env.NEXORA_ADMIN_EMAIL || '').trim().toLowerCase();
+   if (action === 'forget' && confirmation.trim().toLowerCase() === ownerEmail) {
+     json(409,{error:'owner_account'});return true;
+   }
+   update={id:id.toLowerCase(),action,until,confirmation};
+   options.body=JSON.stringify(update);
+ }
+ let response,data;
+ try{
+   response=await fetch(runtimeUrls.auth+'/v1/console/users',options);
+   data=await response.json();
+ }catch{json(502,{error:'NEXORA ID не ответил'});return true;}
+ if(response.ok&&update){
+   if(update.action==='forget'){
+     if(data?.forgotten!==true){json(502,{error:'Удаление не подтверждено NEXORA ID'});return true;}
+     try{await forgetLobbyUser(update.id);}
+     catch{json(502,{error:'Аккаунт удалён из NEXORA ID. Повторите действие, чтобы очистить данные в лобби.'});return true;}
+   }
+   const detail={forget:'Аккаунт удалён',sign_out:'Все сеансы завершены'}[update.action]||'Действие подтверждено NEXORA ID';
+   remember(audit,{name:'Управление аккаунтом',time:new Date().toISOString(),detail});
+ }
+ json(response.status,data);
+ return true;
+ }
  json(404,{error:'not_found'});return true;
 }

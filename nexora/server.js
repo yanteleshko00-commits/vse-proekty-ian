@@ -265,6 +265,7 @@ async function studioInternal(req,res){
     if(body.action==='exchange'){
       const t=await studioTickets.consume(body.ticket,body.state,studio);
       if(!t||t.expiresAt<=Date.now()||t.state!==body.state)return send(res,401,JSON.stringify({error:'invalid_ticket'}),studioHeaders);
+      await authSessionCall('/v1/internal/session/validate', {userId:t.userId, sessionId:t.sessionId});
       return send(res,200,JSON.stringify({userId:t.userId,sessionId:t.sessionId}),studioHeaders);
     }
     if(body.action==='reserve'){
@@ -635,6 +636,10 @@ function bridgeIdentity(req,res,account){
 }
 const chatActivity = new Map();
 const chatInFlight = new Set();
+async function forgetLobbyUser(userId) {
+  chatActivity.delete(userId);
+  await studioTickets.forgetUser(userId);
+}
 const maxChatInFlight=8;
 async function nexoraChatReply(req, res) {
   const jsonHeaders = { 'Content-Type': 'application/json; charset=utf-8' };
@@ -767,7 +772,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     return send(res,200,req.method==='HEAD'?undefined:bytes,{'Content-Type':type,'Content-Length':bytes.length,'Cache-Control':'public, max-age=3600','Cross-Origin-Resource-Policy':'same-origin'});
   }
 
-  try { if (await developerRoute(req,res,url,base,send)) return; } catch (error) { console.error('Developer console error:',error.name); if(!res.headersSent) return send(res,500,'Консоль временно недоступна.'); res.end(); return; }
+  try { if (await developerRoute(req,res,url,base,send,forgetLobbyUser)) return; } catch (error) { console.error('Developer console error:',error.name); if(!res.headersSent) return send(res,500,'Консоль временно недоступна.'); res.end(); return; }
 
   if(req.method==='POST'&&activeMaintenance(url.pathname)) return send(res,503,JSON.stringify({error:'maintenance',message:'Сервис временно на техническом обслуживании.'}),{'Content-Type':'application/json; charset=utf-8','Retry-After':'60'});
 
