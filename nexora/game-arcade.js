@@ -1,4 +1,5 @@
 import {OFFLINE_CAMPAIGN,OFFLINE_HUD,OFFLINE_STYLE} from './game-campaign.js';
+import {GAME_TOUCH_CSS,GAME_TOUCH_GUARD} from './game-controls.js';
 
 // Fully offline, editable HTML5 arcade games for when an AI provider is
 // unavailable. Unlike the old three-mechanic fallback, these are distinct.
@@ -13,6 +14,7 @@ const PAGE=[
 '.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:11px}',
 '.hint{font-size:14px;color:#b7c6e0}button{min-height:44px;padding:10px 16px;background:#667def;color:white;border:0;border-radius:12px;font-weight:750}',
 OFFLINE_STYLE,
+GAME_TOUCH_CSS,
 '</style></head><body><main class="app">',
 '<div class="head"><strong id="title"></strong><span id="score">Очки: 0</span></div>',
 OFFLINE_HUD,
@@ -21,6 +23,7 @@ OFFLINE_HUD,
 '</main><script>',
 '(function(){',
 '"use strict";',
+GAME_TOUCH_GUARD,
 'const CONFIG=__GAME_SETTINGS__;',
 'const canvas=document.getElementById("play"),ctx=canvas.getContext("2d"),W=720,H=420;',
 'const mode=CONFIG.mode,pressed=new Set();let state,last=performance.now();',

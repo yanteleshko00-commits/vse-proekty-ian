@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import {serviceConfig} from './runtime-config.js';
 import {requestGameDesign,gameDesignPrompt,parseGameDesign,attachGameDesign,designForProvider,racingGameGuidance} from './game-design.js';
 import {GAME_VISUAL_QA} from './game-visual-qa.js';
-import {GAME_CONTROLS,GAME_PLAYER_REQUIREMENTS,SPACE_ACTIONS} from './game-controls.js';
+import {GAME_CONTROLS,GAME_PLAYER_REQUIREMENTS,GAME_TOUCH_CSS,GAME_TOUCH_GUARD,SPACE_ACTIONS} from './game-controls.js';
 import {CAMPAIGN_PROBE,CAMPAIGN_REQUIREMENTS,LEVEL_COUNT} from './game-campaign.js';
 import { reviewAndRepairGame, gatewayGameRequest, gameProviderTier, prioritizeGameProviders, requestGameVerdict } from './game-review.js';
 import {Script} from 'node:vm';
@@ -69,7 +69,7 @@ export function normalizeGameHTML(text){
 // Keyboard bridge for every game (including 3D WebGL games), plus a native
 // camera-look gesture for generated 3D games. Touch input stays in the sandbox.
 const gameAdapter=legacyLook=>String.raw`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
-<style>html,body{overscroll-behavior:none}canvas{touch-action:none;-webkit-user-select:none;user-select:none}
+<style>html,body{overscroll-behavior:none}${GAME_TOUCH_CSS}
 html[data-nx-game-embedded]:has(meta[name="nexora-controls"]:not([content~="native"])) [data-nx-game-touch]{display:none!important}</style>
 <script>
 (function(){
@@ -91,6 +91,7 @@ html[data-nx-game-embedded]:has(meta[name="nexora-controls"]:not([content~="nati
  if(embedded)document.documentElement.dataset.nxGameEmbedded='';
  window.__NEXORA_GAME_BRIDGE__=embedded;
  const useBridge=()=>embedded?!profile()?.includes('native'):!profile();
+ ${GAME_TOUCH_GUARD}
  ${GAME_VISUAL_QA}
  const levelCount=${LEVEL_COUNT};
  ${CAMPAIGN_PROBE}

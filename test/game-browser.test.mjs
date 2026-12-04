@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import {chromium,webkit} from 'playwright';
 import {spawn} from 'node:child_process';
 const port=26974,base='http://127.0.0.1:'+port;
+async function assertGameTouchGuard(locator){
+ const result=await locator.evaluate(element=>{
+  const style=getComputedStyle(element);
+  return {
+   selection:style.getPropertyValue('user-select')||style.getPropertyValue('-webkit-user-select'),
+   callout:CSS.supports('-webkit-touch-callout','none')?style.getPropertyValue('-webkit-touch-callout'):'none',
+   canceled:['contextmenu','selectstart','dragstart'].every(type=>!element.dispatchEvent(new Event(type,{bubbles:true,cancelable:true})))
+  };
+ });
+ assert.deepEqual(result,{selection:'none',callout:'none',canceled:true});
+}
 const valid='<!doctype html><html><head><meta charset="utf-8"><title>Game</title></head><body><canvas width="720" height="420"></canvas><script>const c=document.querySelector("canvas"),x=c.getContext("2d");let n=0;document.addEventListener("keydown",e=>n++);function frame(){x.fillStyle="#284561";x.fillRect(0,0,720,420);x.fillStyle="#ffd34a";x.fillRect(n++%600,60,100,80);x.fillStyle="#63bd7b";x.fillRect(0,300,720,120);requestAnimationFrame(frame)}frame();</script></body></html>';
 test('mobile game QA runs in an isolated browser; click opens, cross closes and broken code stays blocked',{timeout:90000},async()=>{
  const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:String(port),NODE_ENV:'test'},stdio:'ignore'});
@@ -166,6 +177,8 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]){
    await page.locator('#ai-open-game').click({timeout:30000});
    const game=page.frameLocator('#ai-frame');
    await game.locator('[data-nx-game-start]').click();
+   await assertGameTouchGuard(game.locator('[data-nx-game-restart]'));
+   await assertGameTouchGuard(page.locator('[data-game-arrow=right]'));
    await page.locator('[data-game-arrow=right]').tap();
    await game.locator('#position').filter({hasText:'80'}).waitFor();
    await game.locator('[data-nx-game-restart]').click();
@@ -239,15 +252,22 @@ test('Mountain Sprint renders WebGL and supports mobile steering, nitro and rest
   await page.locator('#start').tap();
   await page.waitForFunction(()=>state.position>4&&gl.drawingBufferWidth>0);
   const client=await page.context().newCDPSession(page);
-  async function hold(selector,condition){
-   const box=await page.locator(selector).boundingBox();
+  async function hold(selector,condition,checkGuard=false){
+   const button=page.locator(selector);
+   const box=await button.boundingBox();
    assert.ok(box);
    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]});
    await page.waitForFunction(condition);
+   if(checkGuard){
+    const charge=await page.evaluate(()=>state.charge);
+    await assertGameTouchGuard(button);
+    await page.waitForFunction(charge=>state.boosting&&state.charge<charge-2,charge);
+   }
    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   }
   await hold('[data-key=ArrowRight]',()=>state.x>1);
-  await hold('[data-key=Space]',()=>state.charge<36&&state.speed>35);
+  await hold('[data-key=Space]',()=>state.charge<36&&state.speed>35,true);
+  await page.waitForFunction(()=>!state.boosting);
   await page.locator('#again').tap();
   await page.waitForFunction(()=>state.x===0&&state.charge===45&&state.integrity===3&&state.position<10);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
@@ -345,6 +365,8 @@ test('classic games show a ten-level campaign and keep stage goals on mobile',{t
    assert.ok((await page.locator('#classic-goal').textContent()).trim());
    assert.ok(Number(await page.locator('#classic-progress').getAttribute('max'))>=3);
   }
+  await assertGameTouchGuard(page.locator('[data-dir=left]'));
+  assert.equal(await page.locator('#ai-source').evaluate(editor=>editor.dispatchEvent(new Event('contextmenu',{bubbles:true,cancelable:true}))),true);
   await page.locator('#start').tap();
   for(let stage=1;stage<=10;stage++){
    await page.locator('#classic-level[data-nx-level="'+stage+'"]').waitFor();
