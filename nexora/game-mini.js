@@ -2,7 +2,7 @@ import {OFFLINE_CAMPAIGN,OFFLINE_HUD,OFFLINE_STYLE} from './game-campaign.js';
 import {GAME_TOUCH_CSS,GAME_TOUCH_GUARD} from './game-controls.js';
 
 // Three compact offline games. Never embed the NEXORA Game Studio page in a preview.
-const TEMPLATE=String.raw`<!doctype html><html lang="ru"><head><meta charset="utf-8">
+const TEMPLATE=String.raw`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="nexora-game-source" content="built-in">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#10192d;color:#eef4ff;font:600 14px system-ui}

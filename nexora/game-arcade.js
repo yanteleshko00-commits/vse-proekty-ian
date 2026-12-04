@@ -4,7 +4,7 @@ import {GAME_TOUCH_CSS,GAME_TOUCH_GUARD} from './game-controls.js';
 // Fully offline, editable HTML5 arcade games for when an AI provider is
 // unavailable. Unlike the old three-mechanic fallback, these are distinct.
 const PAGE=[
-'<!doctype html><html lang="ru"><head><meta charset="utf-8">',
+'<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="nexora-game-source" content="built-in">',
 '<meta name="viewport" content="width=device-width,initial-scale=1">',
 '<style>',
 '*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#10192b;color:#e9f1ff;font:600 14px system-ui}',

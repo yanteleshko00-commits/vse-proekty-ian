@@ -309,7 +309,8 @@ test('Game Studio requests AI for arbitrary names and custom mechanics, never se
  const page=await readFile(join(root,'public/game.html'),'utf8');
  const frontend=await readFile(join(root,'public/game-builder.js'),'utf8');
  const backend=await readFile(join(root,'game-code.js'),'utf8');
- assert.match(page,/любое название, жанр или свою механику игры/i);
+ assert.match(page,/что делает игрок, как реагирует мир и как победить/i);
+ assert.match(page,/<button id="ai-build"[^>]*>Создать игру с ИИ<\/button>/);
  assert.doesNotMatch(page,/id="ai-login-required"/);
  assert.doesNotMatch(page,/href="\/auth\/start"/);
  assert.match(page,/Без входа в аккаунт/);
@@ -790,6 +791,66 @@ test('AI QA cannot approve invalid source or repeatedly review unchanged repairs
  const result=await reviewAndRepairGame({...common,verdictImpl:async()=>{reviews++;return {ok:false,issues:['missing controls'],reviewer:'B'}}});
  assert.equal(reviews,1);assert.equal(result.review.status,'needs_review');
 });
+test('AI generation rejects bundled games and repairs a missing mechanic against the original brief',async()=>{
+ const {createServer}=await import('node:http');
+ const {makeCodeGame,fallbackGameHTML}=await import('../game-code.js');
+ const oldKey=process.env.GROQ_API_KEY;
+ process.env.GROQ_API_KEY='local-test-groq-key';
+ const brief='Остров маяков: поворачивай зеркала, чтобы луч открывал мост';
+ const bundled=await fallbackGameHTML('Лови звёзды');
+ const unrelated='<!doctype html><html><head><title>Остров маяков</title></head><body><canvas width="720" height="420"></canvas><script>const canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");let x=10;document.addEventListener("keydown",()=>x+=10);function draw(){ctx.fillRect(x,10,20,20);requestAnimationFrame(draw)}draw();</script></body></html>';
+ const custom=unrelated.replace('let x=10;document.addEventListener("keydown",()=>x+=10);','let x=0,bridgeOpen=false;function rotateMirror(){x=(x+1)%4;bridgeOpen=x===2;}document.addEventListener("keydown",rotateMirror);').replace('ctx.fillRect(x,10,20,20)','ctx.fillRect(x*10,10,20,20);if(bridgeOpen)ctx.fillRect(50,50,100,20)');
+ const mismatch='В описании луч открывает мост, а код только передвигает квадрат';
+ let mode='bundled',repairs=0;
+ const fetchImpl=async(url,options)=>{
+  const prompt=JSON.parse(options.body).messages.map(message=>message.content).join('\n');
+  let content;
+  if(prompt.includes('NEXORA_GAME_DESIGN')){
+   assert.match(prompt,/наблюдаемый признак реализации/);
+   content=JSON.stringify({...JSON.parse(designFixture),requirements:[{action:'Повернуть зеркало',outcome:'Луч открывает мост'}]});
+  }else if(prompt.includes('NEXORA_GAME_REVIEW')){
+   assert.match(prompt,/через состояние игры до наблюдаемого результата/);
+   content=JSON.stringify({ok:true,issues:[],mismatches:prompt.includes('rotateMirror')?[]:[mismatch]});
+  }else if(prompt.includes('NEXORA_GAME_REPAIR')){
+   repairs++;
+   assert.ok(prompt.includes(brief));
+   assert.ok(prompt.includes(mismatch));
+   content=mode==='repair'?custom:unrelated;
+  }else{
+   assert.ok(prompt.includes(brief));
+   assert.match(prompt,/Повернуть зеркало/);
+   content=mode==='bundled'?bundled:unrelated;
+  }
+  return new Response(JSON.stringify({choices:[{message:{content}}]}),{status:200});
+ };
+ const server=createServer((req,res)=>void makeCodeGame(req,res,{fetchImpl}));
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const generate=()=>fetch('http://127.0.0.1:'+server.address().port,{
+  method:'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':'192.0.2.178'},
+  body:JSON.stringify({idea:brief,dimension:'2d'})
+ });
+ try{
+  const rejected=await generate();
+  assert.equal(rejected.status,503);
+  assert.equal((await rejected.json()).html,undefined);
+  mode='mismatch';
+  const wrong=await generate();
+  assert.equal(wrong.status,422);
+  const error=await wrong.json();
+  assert.equal(error.error,'idea_mismatch');assert.equal(error.html,undefined);
+  mode='repair';
+  const fixed=await generate();
+  assert.equal(fixed.status,200);
+  const result=await fixed.json();
+  assert.equal(result.html,custom);assert.equal(result.source,'ai');
+  assert.equal(result.review.repaired,true);assert.equal(result.review.status,'passed');
+  assert.deepEqual(result.design.requirements,[{action:'Повернуть зеркало',outcome:'Луч открывает мост'}]);
+  assert.equal(repairs,2);
+ }finally{
+  await new Promise(resolve=>server.close(resolve));
+  if(oldKey===undefined)delete process.env.GROQ_API_KEY;else process.env.GROQ_API_KEY=oldKey;
+ }
+});
 test('game instructions request complete gameplay, detailed visuals and stable restart',async()=>{
  const {gameCodePrompt,sandboxGameHTML,fallbackGameHTML}=await import('../game-code.js');
  const prompt=gameCodePrompt('3D гонки с соперниками',{dimension:'3d'});
@@ -819,11 +880,11 @@ test('DeepSeek and Gemini generate simultaneously and a successful reviewed alte
  const first=game('DeepSeek'),second=game('Gemini');let started=0,planned=0,release;const barrier=new Promise(r=>release=r);
  const mock=async(url,options)=>{const gemini=url.includes('googleapis.com'),review=options.body.includes('NEXORA_GAME_REVIEW');let answer;
   if(options.body.includes('NEXORA_GAME_DESIGN')){planned++;answer=designFixture;}
-  else if(review)answer=options.body.includes('DeepSeek')?'{"ok":false,"issues":["missing requested mechanic"]}':'{"ok":true,"issues":[]}';
+  else if(review)answer=options.body.includes('DeepSeek')?'{"ok":false,"issues":[],"mismatches":["missing requested mechanic"]}':'{"ok":true,"issues":[]}';
   else{assert.equal(planned,2,'both designs must precede coding');assert.match(options.body,/NEXORA_APPROVED_DESIGN/);started++;if(started===2)release();await Promise.race([barrier,new Promise((_,reject)=>setTimeout(()=>reject(Error('not parallel')),500))]);answer=gemini?second:first;}
   return new Response(JSON.stringify(gemini?{candidates:[{content:{parts:[{text:answer}]}}]}:{choices:[{message:{content:answer}}]}),{status:200});};
  const server=createServer((req,res)=>void makeCodeGame(req,res,{fetchImpl:mock}));await new Promise(r=>server.listen(0,'127.0.0.1',r));
- try{const response=await fetch('http://127.0.0.1:'+server.address().port,{method:'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':'192.0.2.175'},body:JSON.stringify({idea:'Игра с перемещением героя'})});const data=await response.json();assert.equal(response.status,200,JSON.stringify(data));assert.equal(started,2);assert.equal(data.parallel,true);assert.equal(data.designProviders.length,2);assert.equal(data.design.title,'Игровой мир');assert.equal(data.provider,'Gemini');assert.equal(data.html,second);assert.equal(data.review.status,'passed');assert.equal(data.alternative.html,first);assert.equal(data.alternative.review.status,'needs_review');}
+ try{const response=await fetch('http://127.0.0.1:'+server.address().port,{method:'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':'192.0.2.175'},body:JSON.stringify({idea:'Игра с перемещением героя'})});const data=await response.json();assert.equal(response.status,200,JSON.stringify(data));assert.equal(started,2);assert.equal(data.parallel,true);assert.equal(data.designProviders.length,2);assert.equal(data.design.title,'Игровой мир');assert.equal(data.provider,'Gemini');assert.equal(data.html,second);assert.equal(data.review.status,'passed');assert.equal(data.alternative,null);}
  finally{await new Promise(r=>server.close(r));for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}}
 });
 test('existing game job polling bypasses account generation reservations',async()=>{const server=await readFile(join(root,'server.js'),'utf8');assert.match(server,/if\(typeof input\.jobId==='string'\|\|existingGameJob\(input\)\)return handler\(req,res\)/);});
