@@ -1543,5 +1543,15 @@ body .nx-pwa-dock{background-color:var(--nx-ui-glass)!important}
 }
 @media(prefers-reduced-transparency:reduce){body .nx-pwa-dock{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
 
-body #problem{line-height:1.6}body.nx-redesign .workspace{scroll-margin-top:90px}body .solution-content :is(p,li){line-height:1.65}</style></body>
+body #problem{line-height:1.6}body.nx-redesign .workspace{scroll-margin-top:90px}body .solution-content :is(p,li){line-height:1.65}</style><style id="nx-mobile-scroll-stability-v1">
+/* Keep the page itself within the viewport, without trapping nested scrollers. */
+@media (max-width:900px),(pointer:coarse){
+ html,body{width:100%!important;max-width:100%!important;min-width:0!important;overflow-x:hidden!important;overscroll-behavior-x:none!important;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ @supports(overflow:clip){html,body{overflow-x:clip!important}}
+ html{overscroll-behavior-y:none;touch-action:manipulation}
+ :where(a,button,input,textarea,select,summary,[role="button"]){touch-action:manipulation}
+ body :is(input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],input[type=tel],input[type=url],input[type=date],input[type=time],textarea,select,[contenteditable=true]){font-size:max(16px,1em)!important;min-width:0;max-width:100%;box-sizing:border-box}
+}
+</style>
+</body>
 </html>
