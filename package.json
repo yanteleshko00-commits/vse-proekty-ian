@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node scripts/playwright-runtime.mjs start",
     "postinstall": "npm run build",
-    "test": "node --check server.js && node --check public/assets/project-script-1.js && node --test scripts/presentation-smoke.test.mjs",
+    "test": "node --check server.js && node --check public/assets/project-script-1.js && node --test scripts/presentation-smoke.test.mjs && node --test scripts/yookassa-billing.test.mjs",
     "audit:report": "node scripts/audit-dependencies.mjs",
     "build": "node scripts/playwright-runtime.mjs install"
   },
