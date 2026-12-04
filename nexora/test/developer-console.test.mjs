@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
+import {handlePasskey} from '../developer-passkeys.js';
 import {decodeSecret,totp,developerRoute,activeMaintenance,trustedPost,validLoginNonce} from '../developer-console.js';
 test('TOTP matches RFC 6238 SHA1 test vector',()=>{
  const secret=decodeSecret('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
@@ -19,6 +20,38 @@ test('unrelated routes remain unaffected',async()=>{
 test('cross-origin mutation is rejected',async()=>{
  let output;await developerRoute({method:'POST',headers:{origin:'https://other.example'}},{},new URL('https://example.com/developer/api/users'),'https://example.com',(_,status)=>{output=status});
  assert.equal(output,403);
+});
+
+test('passkey challenges are tied to the login form and can only be used once', async t => {
+ const origin = 'https://example.com';
+ const challenge = 'a'.repeat(43);
+ const credential = {id: 'synthetic-key'};
+ let backendCalls = 0;
+ t.mock.method(globalThis, 'fetch', async (_url, options) => {
+   backendCalls++;
+   const payload = JSON.parse(options.body);
+   if (payload.action === 'login_options') return Response.json({challenge});
+   assert.deepEqual(payload, {action:'login_verify', challenge, response:credential});
+   return Response.json({ok:true});
+ });
+ async function request(action, csrf, data = {}, overrides = {}) {
+   let result;
+   await handlePasskey({headers:{origin,'content-type':'application/json'}, socket:{remoteAddress:'192.0.2.2'}}, {
+     action, origin, authUrl:'https://auth.example.com',
+     read:async () => JSON.stringify({csrf, ...data}), validNonce:nonce => nonce === csrf,
+     json:(status, body) => {result = {status,body};},
+     login:id => {result = {status:200,id};},
+     ...overrides
+   });
+   return result;
+ }
+ assert.equal((await request('register_options', 'test')).status, 401);
+ const first = await request('login_options', 'original-form');
+ const data = {requestId:first.body.requestId, credential};
+ assert.equal((await request('login_verify', 'different-form', data)).status, 403);
+ assert.deepEqual(await request('login_verify', 'original-form', data), {status:200,id:credential.id});
+ assert.equal((await request('login_verify', 'original-form', data)).status, 403);
+ assert.equal(backendCalls, 2);
 });
 
 test('developer console forwards verified account deletion and clears lobby data only on success', async t => {
