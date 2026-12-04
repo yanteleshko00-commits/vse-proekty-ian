@@ -92,3 +92,29 @@ test('provider failure after project foundation still produces a booklet and a t
  assert.ok(pptx.includes(Buffer.from('ppt/slides/slide'+result.project.slideCount+'.xml')));
  assert.ok(!pptx.includes(Buffer.from('ppt/slides/slide'+(result.project.slideCount+1)+'.xml')));
 });
+
+
+test('structured AI content is rendered as readable text, not object coercion',async()=>{
+ const {presentationText}=await import('../server.js');
+ assert.equal(presentationText({title:'Replacement',description:'Замена животных альтернативами'}),'Replacement: Замена животных альтернативами');
+ assert.equal(presentationText({label:'Reduction',text:'Сокращение числа животных'}),'Reduction: Сокращение числа животных');
+ assert.equal(presentationText({unknown:{bad:true}}),'');
+ assert.equal(presentationText('[object Object]'),'');
+ assert.equal(presentationText(0),'0');
+});
+test('photo search retries the next candidate after a failed download',async t=>{
+ const {commonsImage}=await import('../server.js');
+ t.mock.method(globalThis,'fetch',async()=>Response.json({query:{pages:{
+  1:{title:'File:Solar panels first.jpg',index:1,imageinfo:[{url:'https://upload.wikimedia.org/first.jpg',mime:'image/jpeg',width:1600,height:1200}]},
+  2:{title:'File:Solar panels second.jpg',index:2,imageinfo:[{url:'https://upload.wikimedia.org/second.jpg',mime:'image/jpeg',width:1600,height:1200}]}
+ }}}));
+ let attempts=0;
+ const result=await commonsImage('solar panels',new Set(),[],Date.now()+10000,async url=>{
+  attempts++;
+  if(url.endsWith('first.jpg'))throw Error('HTTP 429');
+  return {bytes:Buffer.from('fixture'),mime:'image/jpeg'};
+ });
+ assert.equal(attempts,2);
+ assert.match(result.url,/second.jpg$/);
+ assert.equal(result.downloaded.mime,'image/jpeg');
+});
