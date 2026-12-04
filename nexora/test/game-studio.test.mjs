@@ -60,7 +60,7 @@ test('Game Studio UI has bold text, playable mobile controls and standalone expo
  assert.ok(css);
  assert.equal((css.match(/{/g)||[]).length,(css.match(/}/g)||[]).length);
 });
-test('Lobby serves Game Studio and handles generation with built-in fallback',async()=>{
+test('Lobby serves Game Studio but blocks unauthenticated generation',async()=>{
  const port=22000+process.pid%20000;
  const child=spawn(process.execPath,[join(root,'server.js')],{
   env:{...process.env,PORT:String(port),OPENROUTER_API_KEY:'',GROQ_API_KEY:''},stdio:'ignore'
@@ -85,17 +85,12 @@ test('Lobby serves Game Studio and handles generation with built-in fallback',as
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({idea:'Космическая змейка с фруктами',type:'snake',level:'easy',color:'blue'})
   });
-  assert.equal(result.status,200);
-  const answer=await result.json();
-  assert.equal(answer.ok,true);
-  assert.equal(answer.game.type,'snake');
-  assert.equal(answer.game.color,'blue');
-  assert.equal(answer.game.difficulty,'easy');
-  assert.equal(answer.game.aiUsed,false);
+  assert.equal(result.status,401);
+  assert.equal((await result.json()).error,'authentication_required');
   const invalid=await fetch('http://127.0.0.1:'+port+'/api/game/generate',{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea:'x'})
   });
-  assert.equal(invalid.status,400);
+  assert.equal(invalid.status,401);
  }finally{child.kill()}
 });
 
@@ -183,7 +178,7 @@ test('Game Studio supports genuine editable HTML code and swipe-to-arrow control
  assert.match(gameEngine,/activeGameGenerations/);
  assert.doesNotMatch(gameEngine,/if\(!authenticated\)return send\(res,401/);
 });
-test('Public game maker returns a clear provider error without silently substituting a template',async()=>{
+test('Public game maker rejects guest requests while classic preview remains accessible',async()=>{
  const port=24000+process.pid%15000;
  const child=spawn(process.execPath,[join(root,'server.js')],{
   env:{...process.env,PORT:String(port),NEXORA_CHAT_INTERNAL_TOKEN:'',SESSION_SECRET:'',OPENROUTER_API_KEY:'',GROQ_API_KEY:'',NODE_ENV:'test'},stdio:'ignore'
@@ -202,10 +197,10 @@ test('Public game maker returns a clear provider error without silently substitu
   assert.equal(client.status,200);
   const request=(path,data)=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const generated=await request('/api/game/code',{idea:'Змейка космос'});
-  assert.equal(generated.status,503);
+  assert.equal(generated.status,401);
   const body=await generated.json();
   assert.equal(body.ok,false);
-  assert.equal(body.error,'generation_unavailable');
+  assert.equal(body.error,'authentication_required');
   assert.match(body.message,/ИИ|генераци/);
   assert.equal(body.html,undefined);
   const {fallbackGameHTML}=await import('../game-code.js');
@@ -225,19 +220,23 @@ test('Public game maker returns a clear provider error without silently substitu
   const blocked=await request('/api/game/preview',{html:'<html>not a game</html>'});
   assert.equal(blocked.status,400);
   const invalid=await request('/api/game/code',{idea:'A'});
-  assert.equal(invalid.status,400);
+  assert.equal(invalid.status,401);
  }finally{child.kill();}
 });
 
 
-test('Unauthenticated players can create an original game through the protected AI gateway',async()=>{
+test('Authenticated players create an original game through the protected AI gateway and settle after result',async()=>{
  const {createServer}=await import('node:http');
- const secret='m'.repeat(48);
+ const secret='m'.repeat(48),key='k'.repeat(48),usage=[];
+ const {createHmac}=await import('node:crypto');
+ const payload=Buffer.from(JSON.stringify({id:'learner',name:'Learner',sessionId:'learner-session',issuedAt:Date.now()})).toString('base64url');
+ const cookie='nexora_session='+payload+'.'+createHmac('sha256',key).update(payload).digest('base64url');
  const resultHtml='<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>AI Game</title><style>canvas{display:block;width:100%;background:black}body{margin:0}</style></head><body><canvas width="720" height="420"></canvas><script>const canvas=document.querySelector("canvas");const context=canvas.getContext("2d");let t=0;document.addEventListener("keydown",event=>{t+=event.key==="ArrowLeft"?1:2});function loop(){t++;context.fillRect(t%720,0,10,10);requestAnimationFrame(loop)}loop();</script></body></html>';
  const longDesign={...JSON.parse(designFixture),visual:'Визуальный стиль '.repeat(30),mechanics:'Прыжки и сбор монет '.repeat(35),controls:'Клавиши и сенсорные жесты '.repeat(18),progression:'Раунды и препятствия '.repeat(20),technical:'Сцена и коллизии '.repeat(35),checks:'Проверить перезапуск после победы, SEEN_LAST_FIELD'};
  assert.ok(JSON.stringify(longDesign).length>2350);
  let calls=0;
  const mock=createServer(async(req,res)=>{
+  if(req.url.startsWith('/v1/internal/')){const parts=[];for await(const c of req)parts.push(c);const data=JSON.parse(Buffer.concat(parts).toString());usage.push({url:req.url,data});res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify(req.url.endsWith('/reserve')?{reservationId:'test-reservation'}:req.url.endsWith('/validate')?{user:{id:'learner'}}:{status:'succeeded'}));}
   calls++;
   assert.equal(req.url,'/api/nexora-game/internal');
   assert.equal(req.headers['x-nexora-chat-token'],secret);
@@ -262,7 +261,7 @@ test('Unauthenticated players can create an original game through the protected 
  await new Promise(resolve=>mock.listen(0,'127.0.0.1',resolve));
  const port=22500+process.pid%17000;
  const child=spawn(process.execPath,[join(root,'server.js')],{
-  env:{...process.env,PORT:String(port),NODE_ENV:'test',SESSION_SECRET:'',
+  env:{...process.env,PORT:String(port),NODE_ENV:'test',SESSION_SECRET:key,AUTH_SERVICE_API_KEY:'s'.repeat(48),AUTH_PUBLIC_URL:'http://127.0.0.1:'+mock.address().port,
    OPENROUTER_API_KEY:'',GROQ_API_KEY:'',NEXORA_CHAT_INTERNAL_TOKEN:secret,
    PROJECT_GENERATOR_URL:'http://127.0.0.1:'+mock.address().port},
   stdio:'ignore'
@@ -274,12 +273,17 @@ test('Unauthenticated players can create an original game through the protected 
    await new Promise(resolve=>setTimeout(resolve,130));
   }
   assert.ok(ready);
-  const response=await fetch('http://127.0.0.1:'+port+'/api/game/code',{
-   method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({idea:'Платформер с монетами'})
-  });
-  assert.equal(response.status,200);
-  const game=await response.json();
+  const base='http://127.0.0.1:'+port+'/api/game/code';
+  const headers={'Content-Type':'application/json',Cookie:cookie,'x-nexora-async':'1'};
+  const response=await fetch(base,{method:'POST',headers,body:JSON.stringify({idea:'Платформер с монетами'})});
+  assert.equal(response.status,202);
+  const {jobId}=await response.json();
+  assert.ok(jobId);
+  let game;
+  for(let i=0;i<100;i++){const r=await fetch(base,{method:'POST',headers,body:JSON.stringify({jobId})});game=await r.json();if(r.status!==202){assert.equal(r.status,200);break;}await new Promise(r=>setTimeout(r,50));}
+  assert.equal(usage.filter(x=>x.url.endsWith('/reserve')).length,1);
+  assert.equal(usage.filter(x=>x.url.endsWith('/finalize')).length,1);
+  assert.equal(usage.find(x=>x.url.endsWith('/finalize')).data.outcome,'success');
   assert.equal(game.source,'ai');
   assert.equal(game.levelCount,10);
   assert.equal(game.provider,'Alice AI LLM');
@@ -312,8 +316,8 @@ test('Game Studio requests AI for arbitrary names and custom mechanics, never se
  assert.match(page,/что делает игрок, как реагирует мир и как победить/i);
  assert.match(page,/<button id="ai-build"[^>]*>Создать игру с ИИ<\/button>/);
  assert.doesNotMatch(page,/id="ai-login-required"/);
- assert.doesNotMatch(page,/href="\/auth\/start"/);
- assert.match(page,/Без входа в аккаунт/);
+ assert.match(page,/href="\/auth\/start"/);
+ assert.match(page,/Войти/);
  assert.match(frontend,/data\.source!=="ai"/);
  assert.match(frontend,/nexora-game-idea-draft-v1/);
  assert.doesNotMatch(frontend,/login_required|response\.status===401/);
