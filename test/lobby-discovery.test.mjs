@@ -32,7 +32,7 @@ async function start(t, entry, extra={}){
   throw Error(entry+' failed to start: '+output);
 }
 
-test('Lobby search, mobile geometry and examples through actual gateway', {timeout:90000}, async t=>{
+test('Lobby search, mobile geometry and tool navigation through actual gateway', {timeout:90000}, async t=>{
   const [images,math,project]=await Promise.all([
     start(t,'nexora-image-studio/server.js'),
     start(t,'nexora-math-studio/server.js'),
@@ -69,18 +69,23 @@ test('Lobby search, mobile geometry and examples through actual gateway', {timeo
       await search.fill('текст');
       await search.press('Escape');
       assert.equal(await search.inputValue(),'');
+      for(const label of ['Солнечная система','Квадратное уравнение','Афиша фестиваля']){
+        assert.equal(await page.getByRole('link',{name:label,exact:true}).count(),0,'Removed example link: '+label);
+      }
       if(width!==390)continue;
-      for(const [label,destination,field,value] of [
-        ['Солнечная система','project','topic',/Солнечная система/],
-        ['Квадратное уравнение','math','problem',/x² − 5x \+ 6/],
-        ['Афиша фестиваля','image','prompt',/Афиша школьного фестиваля/]
-      ]){
+      for(const [destination,field] of [['project','topic'],['math','problem'],['image','prompt']]){
         await page.goto(lobby,{waitUntil:'domcontentloaded'});
-        await page.getByRole('link',{name:label}).click();
-        await page.waitForURL(new RegExp('/studio/'+destination+'/'));
-        await page.waitForFunction(field=>document.getElementById(field)?.value,field,{timeout:5000}).catch(async e=>{throw Error(destination+' '+page.url()+' '+(await page.title())+' '+e.message)});
-        assert.match(await page.locator('#'+field).inputValue(),value);
-        if(destination==='project')assert.equal(await page.locator('#slides').inputValue(),'8');
+        const tile=page.locator('#tools a[data-tool="'+destination+'"]');
+        const href=await tile.getAttribute('href');
+        assert.equal(href,'/studio/'+destination+'/');
+        const target=await tile.getAttribute('target');
+        let studio=page;
+        if(target==='_blank'){
+          [studio]=await Promise.all([page.waitForEvent('popup'),tile.click()]);
+        }else await tile.click();
+        await studio.waitForURL(new RegExp('/studio/'+destination+'/'));
+        await studio.locator('#'+field).waitFor({state:'attached',timeout:15000});
+        if(studio!==page)await studio.close();
       }
       assert.deepEqual(generation,[]);
     }finally{await context.close()}
