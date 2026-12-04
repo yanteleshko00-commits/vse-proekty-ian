@@ -118,3 +118,23 @@ test('photo search retries the next candidate after a failed download',async t=>
  assert.match(result.url,/second.jpg$/);
  assert.equal(result.downloaded.mime,'image/jpeg');
 });
+
+
+test('Alice presentation image fallback uses private relay and validates actual image',async()=>{
+ const {presentationAliceConfig,generatePresentationAliceImage}=await import('../server.js');
+ const token='test-private-token-'.repeat(3);
+ assert.deepEqual(presentationAliceConfig({ALICE_INTERNAL_TOKEN:token}),{token});
+ assert.equal(presentationAliceConfig({}),null);
+ const sharp=(await import('sharp')).default;
+ const png=await sharp({create:{width:800,height:600,channels:3,background:'#537d9a'}}).png().toBuffer();
+ const generated=await generatePresentationAliceImage('Учебная иллюстрация',{token},async(url,options)=>{
+  assert.equal(url,'https://nexora-image-studio.onrender.com/internal/alice/image');
+  assert.equal(options.headers['X-NEXORA-Internal-Token'],token);
+  assert.match(JSON.parse(options.body).prompt,/Учебная иллюстрация/);
+  return Response.json({image:'data:image/png;base64,'+png.toString('base64')});
+ });
+ assert.equal(generated.provider,'Alice AI ART 3.0');
+ assert.equal(generated.mime,'image/jpeg');
+ assert.equal((await sharp(generated.bytes).metadata()).width,800);
+ await assert.rejects(generatePresentationAliceImage('test',{token},async()=>Response.json({error:'blocked',noFallback:true},{status:400})),e=>e.noFallback===true);
+});
