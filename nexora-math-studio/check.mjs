@@ -161,7 +161,8 @@ try {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ problem: '2x + 3 = 7' })
   });
-  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.status, 401);
+  assert.equal((await unavailable.json()).error,'authentication_required');
   console.log('Math Studio checks passed: topic modes, grade/level/textbook inputs, attachments, JS, responsive CSS, health and safe API.');
 } finally {
   child.kill();

@@ -51,17 +51,49 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
   return {id:p.id,status:p.status,confirmationUrl:p.status==='pending'?url:null,test:p.test};
  }
  async function read(id){if(!uuid.test(id||''))throw fail(400,'Некорректный номер платежа.');return provider('/'+id);}
+ function refundedKopecks(p,info){
+  if(p.refunded_amount==null)return 0;
+  const {currency,value}=p.refunded_amount;
+  if(currency!=='RUB'||typeof value!=='string'||!/^\d{1,6}\.\d{2}$/.test(value))throw fail(502,'Некорректная сумма возврата.');
+  const [rub,kop]=value.split('.');const amount=Number(rub)*100+Number(kop);
+  if(amount>Math.round(Number(info.plan.amount)*100))throw fail(502,'Возврат превышает сумму платежа.');
+  return amount;
+ }
  async function settle(p,info){
   if(p.status!=='succeeded'||p.paid!==true||!info)return false;
   if(mode==='test')return false; // Never issue usable credits for test money.
-  let r;try{r=await fetchImpl(authOrigin+'/v1/internal/payments/grant',{method:'POST',headers:{'Content-Type':'application/json','x-payment-webhook-secret':secret},body:JSON.stringify({eventId:'yookassa:'+shop+':'+p.id,userId:info.userId,packageId:info.packageId,amountRub:Number(info.plan.amount)}),redirect:'error',signal:AbortSignal.timeout(12000)});}catch{throw fail(503,'Начисление временно недоступно.');}
+  let r;try{r=await fetchImpl(authOrigin+'/v1/internal/payments/grant',{method:'POST',headers:{'Content-Type':'application/json','x-payment-webhook-secret':secret},body:JSON.stringify({eventId:'yookassa:'+shop+':'+p.id,userId:info.userId,packageId:info.packageId,amountRub:Number(info.plan.amount),refundedKopecks:refundedKopecks(p,info)}),redirect:'error',signal:AbortSignal.timeout(12000)});}catch{throw fail(503,'Начисление временно недоступно.');}
   if(!r.ok)throw fail(503,'Начисление временно недоступно.');
   const data=await r.json().catch(()=>null);if(data?.ok!==true)throw fail(503,'Начисление не подтверждено.');
   return true;
  }
  async function status(userId,id){const p=await read(id),info=verified(p);if(!info||info.userId!==userId||p.id!==id)throw fail(404,'Платёж не найден.');const credited=await settle(p,info);return {id:p.id,status:p.status,credited,test:p.test,credits:info.plan.credits};}
- async function webhook(body){ready();if(body?.type!=='notification'||body.event!=='payment.succeeded')return;const p=await read(body.object?.id);if(p.id!==body.object.id)throw fail(502,'Не совпадает номер платежа.');const info=verified(p);if(!info)return;if(p.status!=='succeeded'||p.paid!==true)throw fail(503,'Платёж пока не подтверждён.');await settle(p,info);}
- return {enabled,mode,origin,canPurchase,preflight,verifyProvider,verifyGrant,create,status,webhook};
+ async function webhook(body){
+  ready();if(body?.type!=='notification'||!['payment.succeeded','refund.succeeded'].includes(body.event))return;
+  const refund=body.event==='refund.succeeded';const id=refund?body.object?.payment_id:body.object?.id;
+  const p=await read(id);if(p.id!==id)throw fail(502,'Не совпадает номер платежа.');
+  const info=verified(p);if(!info)return;
+  if(p.status!=='succeeded'||p.paid!==true||refund&&refundedKopecks(p,info)===0)throw fail(503,'Платёж или возврат пока не подтверждён.');
+  await settle(p,info);
+ }
+ let reconciling=false;
+ async function reconcile({now=Date.now(),maxPages=5}={}){
+  if(!enabled||mode!=='live'||reconciling)return {skipped:true};
+  reconciling=true;let checked=0,failed=0,cursor=null;
+  try{
+   for(let page=0;page<maxPages;page++){
+    const q=new URLSearchParams({limit:'100',status:'succeeded','created_at.gte':new Date(now-7*86400000).toISOString()});
+    if(cursor)q.set('cursor',cursor);
+    const list=await provider('?'+q.toString(),{method:'GET'});
+    if(!Array.isArray(list?.items))throw fail(502,'Некорректный список платежей.');
+    for(const p of list.items){const info=verified(p);if(!info||p.status!=='succeeded'||p.paid!==true)continue;try{await settle(p,info);checked++;}catch{failed++;}}
+    cursor=typeof list.next_cursor==='string'&&list.next_cursor?list.next_cursor:null;
+    if(!cursor)break;
+   }
+   return {checked,failed,truncated:Boolean(cursor)};
+  }finally{reconciling=false;}
+ }
+ return {enabled,mode,origin,canPurchase,preflight,verifyProvider,verifyGrant,create,status,webhook,reconcile};
 }
 export function mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly=false}){
  const guard=fn=>async(req,res)=>{res.set('Cache-Control','no-store');try{await fn(req,res);}catch(e){res.status(Number.isInteger(e.status)&&e.status>=400&&e.status<=599?e.status:503).json({error:e.status?e.message:'Оплата временно недоступна.'});}};

@@ -91,7 +91,7 @@ const imageConcurrency=boundedInt(process.env.IMAGE_CONCURRENCY,2,1,4);
 let imageInFlight=0;
 async function protectedImage(req,res){
   const account=readStudioSession(req);
-  // Guests use the existing IP limiter and global concurrency limit.
+  if(!account)return send(res,401,JSON.stringify({error:'authentication_required',message:'Войдите в NEXORA ID для генерации.',loginUrl:'/auth/start'}),studioJson);
   if(imageInFlight>=imageConcurrency)return send(res,503,JSON.stringify({error:'busy',message:'Генератор занят. Повторите запрос позже.'}),{...studioJson,'Retry-After':'5'});
   imageInFlight++;
   let reservationId=null,outcome='failure';
@@ -106,7 +106,7 @@ async function protectedImage(req,res){
   }catch(error){
     if(!res.headersSent){const status=Number(error.status);return send(res,status>=400&&status<600?status:503,JSON.stringify({error:'image_request_failed',message:String(error.message||'Сервис временно недоступен.').slice(0,160)}),studioJson);}
   }finally{
-    if(reservationId)for(let i=0;i<3;i++){try{await studioCall({action:'finalize',reservationId,outcome});break;}catch(error){if(i===2)console.error('Image usage finalization failed:',reservationId,error.name);}}
+    if(reservationId)for(let i=0;i<3;i++){try{await studioCall({action:'finalize',reservationId,outcome});break;}catch(error){if(i===2)console.error('Image usage finalization failed:',reservationId,error.name);else await new Promise(resolve=>setTimeout(resolve,500*2**i));}}
     imageInFlight--;
   }
 }

@@ -11,12 +11,12 @@ export function createHttpGuard({env=process.env,clock=Date.now,maxActive=bounde
   if(write&&req.headers['sec-fetch-site']==='cross-site')return reject(res,403,'cross_site_request');
   if(write&&Number(req.headers['content-length']||0)>32*1024*1024)return reject(res,413,'request_too_large');
   if(!write&&(path==='/health'||path==='/api/health'))return true;
-  const now=clock();if(now-lastSweep>=60000||rates.size>=maxKeys){for(const [k,v] of rates)if(v.until<=now)rates.delete(k);lastSweep=now;}
+  const now=clock();if(now-lastSweep>=60000){for(const [k,v] of rates)if(v.until<=now)rates.delete(k);lastSweep=now;}
   const id=clientIP(req,env)+(write?':write':':read');let entry=rates.get(id);
   if(entry&&entry.until<=now){rates.delete(id);entry=undefined;}
   if(!entry){if(rates.size>=maxKeys)return reject(res,429,'rate_capacity');entry={count:0,until:now+60000};rates.set(id,entry);}
   if(++entry.count>(write?60:300))return reject(res,429,'rate_limited');
-  const expensive=write;
+  const expensive=write && !/^\/(?:v1\/auth\/|api\/(?:auth(?:\/|$)|billing(?:\/|$)|payment(?:s)?(?:\/|$)))/.test(path);
   if(active>=maxActive||expensive&&writes>=maxWrites)return reject(res,503,'server_busy');
   active++;if(expensive)writes++;counts.accepted++;
   let done=false;function finish(){if(done)return;done=true;active--;if(expensive)writes--;if(res.statusCode>=500)counts.errors++;}

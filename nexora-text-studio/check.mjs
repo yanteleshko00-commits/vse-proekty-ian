@@ -98,8 +98,12 @@ await assert.rejects(decodeAttachments([txtFile,txtFile,txtFile,txtFile]),/не 
 assert.equal(readTextResponse({choices:[{message:{content:'Вот готовый текст: Хорошая книга помогает раскрыть воображение.'}}]}),'Хорошая книга помогает раскрыть воображение.');
 
 const mockKey='c'.repeat(64);
+const {createHmac}=await import('node:crypto');
+const payload=Buffer.from(JSON.stringify({userId:'test-user',sessionId:'test-session',exp:Date.now()+60000})).toString('base64url');
+const cookie='nx_text_session='+payload+'.'+createHmac('sha256',mockKey).update('text:session:'+payload).digest('base64url');
 let lastBody=null;
 const upstream=createServer(async(req,res)=>{
+  if(req.url==='/internal/studio-auth'&&req.headers['x-nexora-studio-token']===mockKey){let raw='';for await(const chunk of req)raw+=chunk;const d=JSON.parse(raw);res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify(d.action==='reserve'?{reservationId:'test-reservation'}:{status:'succeeded'}));}
   if(req.url!=='/api/text/internal/generate'||req.headers['x-nexora-text-key']!==mockKey){
     res.writeHead(403);return res.end('{}');
   }
@@ -130,10 +134,12 @@ try{
   assert.match(await page.text(),/NEXORA Text Studio/);
   assert.match(page.headers.get('content-security-policy')||'',/frame-ancestors 'none'/);
   assert.ok(page.headers.get('content-security-policy').includes('frame-src http://127.0.0.1:'+upstreamPort));
-  const invalid=await fetch('http://127.0.0.1:'+port+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'create',topic:'к'})});
+  const guest=await fetch('http://127.0.0.1:'+port+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'create',topic:'Гостевой запрос'})});
+  assert.equal(guest.status,401);assert.equal(lastBody,null);
+  const invalid=await fetch('http://127.0.0.1:'+port+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify({action:'create',topic:'к'})});
   assert.equal(invalid.status,400);
   const generation=await fetch('http://127.0.0.1:'+port+'/api/generate',{
-    method:'POST',headers:{'Content-Type':'application/json'},
+    method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie},
     body:JSON.stringify({action:'create',topic:'Пост о пользе чтения',format:'post',tone:'friendly',size:'short',targetWords:500,language:'ru',requirements:'Для кого: Подписчикам.\nЦель текста: Заинтересовать.\nОбязательно включить: пример из жизни.'})
   });
   assert.equal(generation.status,200);
@@ -147,13 +153,13 @@ try{
   assert.match(lastBody.requirements,/Цель текста: Заинтересовать/);
   assert.match(lastBody.requirements,/Обязательно включить: пример из жизни/);
   const sourceRequest=await fetch('http://127.0.0.1:'+port+'/api/generate',{
-    method:'POST',headers:{'Content-Type':'application/json'},
+    method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie},
     body:JSON.stringify({action:'create',topic:'Сделай краткий рассказ по заметкам',format:'story',attachments:[txtFile]})
   });
   assert.equal(sourceRequest.status,200);
   assert.match(lastBody.source,/краткие заметки/);
   const photoRequest=await fetch('http://127.0.0.1:'+port+'/api/generate',{
-    method:'POST',headers:{'Content-Type':'application/json'},
+    method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie},
     body:JSON.stringify({action:'rewrite',format:'free',attachments:[jpegFile]})
   });
   assert.equal(photoRequest.status,200);

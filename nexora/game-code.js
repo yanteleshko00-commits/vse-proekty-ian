@@ -646,7 +646,7 @@ async function parseBody(req){
  return JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}');
 }
 export function existingGameJob(input){return Boolean(validGameJobId(input?.requestId)&&gameJobs.has(input.requestId));}
-export async function makeCodeGame(req,res,{fetchImpl=fetch,input:providedInput}={}){
+export async function makeCodeGame(req,res,{fetchImpl=fetch,input:providedInput,ownerId=null,onAccepted,onComplete}={}){
  let input;
  try{input=providedInput===undefined?await parseBody(req):providedInput;if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Некорректный запрос.');}catch(error){return send(res,400,{ok:false,message:error.message||'Неверный запрос.'});}
  // A random unguessable job token lets the browser poll without holding an HTTP
@@ -654,13 +654,13 @@ export async function makeCodeGame(req,res,{fetchImpl=fetch,input:providedInput}
  pruneGameJobs(Date.now());
  if(typeof input.jobId==='string'){
   const job=validGameJobId(input.jobId)?gameJobs.get(input.jobId):null;
-  if(!job)return send(res,404,{ok:false,error:'job_missing',message:'Сервер не нашёл задание. Можно восстановить генерацию по исходному описанию.'});
+  if(!job||job.ownerId!==ownerId)return send(res,404,{ok:false,error:'job_missing',message:'Сервер не нашёл задание. Можно восстановить генерацию по исходному описанию.'});
   return gameJobResponse(res,input.jobId,job);
  }
  const asyncMode=req.headers['x-nexora-async']==='1';
  const requestId=asyncMode&&validGameJobId(input.requestId)?input.requestId:null;
  // Retrying the start after a dropped connection must not spend tokens twice.
- if(requestId&&gameJobs.has(requestId))return gameJobResponse(res,requestId,gameJobs.get(requestId));
+ if(requestId&&gameJobs.has(requestId)){const job=gameJobs.get(requestId);return job.ownerId===ownerId?gameJobResponse(res,requestId,job):send(res,404,{ok:false,error:'job_missing'});}
  const idea=typeof input.idea==='string'?input.idea.trim():'';
  const dimension=inferGameDimension(idea,['auto','2d','3d'].includes(input.dimension)?input.dimension:'auto');
  if(idea.length<2||idea.length>500)return send(res,400,{ok:false,message:'Введите название или описание игры: от 2 до 500 символов.'});
@@ -718,10 +718,11 @@ export async function makeCodeGame(req,res,{fetchImpl=fetch,input:providedInput}
  };
  if(asyncMode){
   const id=requestId||crypto.randomUUID();
-  const job={createdAt:Date.now(),result:null,progress:null};
+  const job={createdAt:Date.now(),result:null,progress:null,ownerId};
   gameJobs.set(id,job);
   // This promise belongs to the server, not the lifetime of the browser request.
-  void generate(progress=>{if(!job.result)job.progress=progress;}).then(result=>{job.result=result;job.progress=null;job.finishedAt=Date.now();});
+  onAccepted?.();
+  void generate(progress=>{if(!job.result)job.progress=progress;}).then(async result=>{try{await onComplete?.(result.status===200&&result.data?.ok===true?'success':'failure');}finally{job.result=result;job.progress=null;job.finishedAt=Date.now();}}).catch(error=>console.error('[game-accounting]',error.name));
   return gameJobResponse(res,id,job);
  }
  const result=await generate();

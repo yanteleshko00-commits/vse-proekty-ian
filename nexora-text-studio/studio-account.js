@@ -27,11 +27,11 @@ export function studioAccount({name,lobby,key,production=process.env.NODE_ENV===
   return false;
  }
  async function run(req,res,handler){
-  const a=account(req);if(!a)return handler(req,res);
+  const a=account(req);if(!a)return send(res,401,JSON.stringify({error:'authentication_required',message:'Войдите в NEXORA ID для генерации.',loginUrl:'/auth/start'}),{'Content-Type':'application/json; charset=utf-8'});
   let reservation;try{reservation=(await call({action:'reserve',userId:a.userId,sessionId:a.sessionId})).reservationId;if(!reservation)throw Error('reservation missing');}
   catch(e){const status=[401,402,429].includes(e.status)?e.status:503;return send(res,status,JSON.stringify({message:status===402?'Лимит исчерпан. Откройте NEXORA ID.':'Не удалось подтвердить аккаунт или достигнут лимит.'}),{'Content-Type':'application/json; charset=utf-8'});}
   let outcome='failure';try{await handler(req,res);if(res.statusCode>=200&&res.statusCode<300)outcome='success';}
-  finally{for(let i=0;i<3;i++)try{await call({action:'finalize',reservationId:reservation,outcome});break;}catch(e){if(i===2)console.warn('Usage finalization failed',e.name);}}
+  finally{for(let i=0;i<3;i++)try{await call({action:'finalize',reservationId:reservation,outcome});break;}catch(e){if(i===2)console.warn('Usage finalization failed',e.name);else await new Promise(resolve=>setTimeout(resolve,500*2**i));}}
  }
  return {route,account,run};
 }

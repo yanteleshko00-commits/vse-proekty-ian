@@ -184,8 +184,8 @@ test('signed-in chat forwards only validated messages to the internal AI server'
     const blocked=await fetch(url+'/api/nexora-chat',{method:'POST',headers:{Cookie:'nexora_session='+payload+'.'+sign,Origin:url,'Content-Type':'application/json'},body:JSON.stringify(sample)});
     assert.equal(blocked.status,401);assert.equal(upstreamCalls.length,1);
     const guest=await fetch(url+'/api/nexora-chat',{method:'POST',headers:{Origin:url,'Content-Type':'application/json'},body:JSON.stringify({...sample,model:'alice'})});
-    assert.equal(guest.status,200);assert.equal((await guest.json()).answer,'Объясняю: 4.');
-    assert.equal(upstreamCalls.length,2);assert.equal(authCalls.length,2);
+    assert.equal(guest.status,401);assert.equal((await guest.json()).error,'authentication_required');
+    assert.equal(upstreamCalls.length,1);assert.equal(authCalls.length,2);
   }finally{child.kill();await new Promise(resolve=>mock.close(resolve));}
 });
 
