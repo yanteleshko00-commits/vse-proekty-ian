@@ -92,3 +92,26 @@ test('provider failure after project foundation still produces a booklet and a t
  assert.ok(pptx.includes(Buffer.from('ppt/slides/slide'+result.project.slideCount+'.xml')));
  assert.ok(!pptx.includes(Buffer.from('ppt/slides/slide'+(result.project.slideCount+1)+'.xml')));
 });
+
+
+test('book method accepts meaningful text-led slides, rejects missing photo queries and dense text',async()=>{
+ const {validatePresentationPlan}=await import('../server.js');
+ const slides=[
+  {type:'cover',title:'Как читать быстрее',subtitle:'Что помогает понимать прочитанное с первого раза?',imageQuery:'student reading open book desk',notes:'Начните с вопроса и сделайте короткую паузу.'},
+  {type:'stat',title:'Число как визуальный центр',statistic:'10',statisticLabel:'Страниц в условном примере',imageQuery:'',notes:'Поясните, что это условный пример, а не научная статистика.'},
+  {type:'comparison',title:'Два способа чтения',leftTitle:'Обзор',rightTitle:'Анализ',leftItems:['Посмотреть заголовки','Определить тему'],rightItems:['Разобрать аргументы','Проверить смысл'],imageQuery:'',notes:'Объясните, когда полезен каждый из способов.'}
+ ];
+ assert.deepEqual(validatePresentationPlan({slides},3),[]);
+ assert.ok(validatePresentationPlan({slides:[{...slides[0],imageQuery:''},...slides.slice(1)]},3).some(x=>x.includes('imageQuery')));
+ assert.ok(validatePresentationPlan({slides:[slides[0],{...slides[1],body:'лишний текст '.repeat(60)},slides[2]]},3).some(x=>x.includes('слишком много текста')));
+});
+test('speaker notes are embedded in PowerPoint without extra slides',async()=>{
+ const slidePlan={title:'Проверка заметок',summary:'Устное объяснение',slides:[
+  {type:'cover',title:'Проверка заметок',subtitle:'Как объяснить мысль?',notes:'Начните с вопроса.'},
+  {type:'stat',title:'Условный пример',statistic:'10',statisticLabel:'Страниц',imageQuery:'',notes:'Объясните пример и вернитесь к вопросу.'}
+ ]};
+ const data=await createPptxBuffer(slidePlan);
+ assert.ok(data.includes(Buffer.from('ppt/notesSlides/notesSlide1.xml')));
+ assert.ok(data.includes(Buffer.from('ppt/notesSlides/notesSlide2.xml')));
+ assert.ok(!data.includes(Buffer.from('ppt/slides/slide3.xml')));
+});

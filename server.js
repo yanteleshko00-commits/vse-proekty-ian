@@ -213,7 +213,7 @@ function createProductPdfBuffer(plan) {
 }
 
 
-const DEFENSE_INSTRUCTIONS = 'Ты — методист, который готовит школьника к защите индивидуального проекта. Верни только JSON: speech (связная речь на 3-5 минут, с приветствием, проблемой, целью, задачами, кратким содержанием, практической частью, демонстрацией итогового продукта и выводом), questions [{question,answer}] (минимум 5 вероятных вопросов комиссии с точными, понятными ответами). Используй только переданные сведения. Не утверждай, что опрос или эксперимент уже проведён, если это не подтверждено. Пиши естественно, без канцелярита, от первого лица ученика.';
+const DEFENSE_INSTRUCTIONS = 'Ты — методист, который готовит школьника к защите индивидуального проекта. Верни только JSON: speech (связная речь на 3-5 минут, с коротким приветствием, цепляющей первой смысловой фразой (вопрос, проверенный необычный факт или контраст), проблемой, целью, задачами, кратким содержанием, практической частью, демонстрацией итогового продукта и запоминающимся выводом, который отвечает на вступительный вопрос или возвращает к исходной мысли. Перед началом и после финальной фразы обозначь короткую паузу в квадратных скобках. Комментируй ключевые изображения, не повторяй слайды дословно. Если уместно, задай аудитории содержательный вопрос), questions [{question,answer}] (минимум 5 вероятных вопросов комиссии с точными, понятными ответами). Используй только переданные сведения. Не утверждай, что опрос или эксперимент уже проведён, если это не подтверждено. Пиши естественно, без канцелярита, от первого лица ученика.';
 async function generateDefenseMaterial(topic,projectContent,plan,product) {
   const raw=await aiJson(DEFENSE_INSTRUCTIONS,{
     topic,projectContent,
@@ -226,6 +226,10 @@ async function generateDefenseMaterial(topic,projectContent,plan,product) {
   return {speech,questions};
 }
 
+// Explicitly empty image queries are valid on self-explanatory visual layouts.
+function isTextLedSlide(slide) {
+  return ['stat','quote','comparison','table','process','cards'].includes(slide?.type) && slide?.imageQuery === '';
+}
 function normalizePlan(raw, topic, requestedCount, theme, diagramsOnly=false) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('ИИ вернул неверную структуру презентации.');
   if (containsCorruptedText(raw) || containsCorruptedText(topic)) {
@@ -256,9 +260,9 @@ function normalizePlan(raw, topic, requestedCount, theme, diagramsOnly=false) {
     statisticLabel: normalizeText(s.statisticLabel || '', 110),
     table: Array.isArray(s.table) ? s.table.slice(0, 6).map(row => Array.isArray(row) ? row.slice(0, 4).map(x => normalizeText(x, 70)) : []) : [],
     imageQuery: normalizeText(s.imageQuery || '', 180),
-    imageUrl: '', imageCredit: '', notes: normalizeText(s.notes || '', 300)
+    imageUrl: '', imageCredit: '', notes: normalizeText(s.notes || '', 650)
   }));
-  if (slides.some(s => !s.title || (!diagramsOnly && !s.imageQuery))) throw new Error('В презентации есть слайд без заголовка или описания изображения.');
+  if (slides.some(s => !s.title || (!diagramsOnly && !s.imageQuery && !isTextLedSlide(s)))) throw new Error('В презентации есть слайд без заголовка или описания изображения.');
   slides[0].type = 'cover';
   const sources = (Array.isArray(raw.sources) ? raw.sources : []).slice(0, 10)
     .map(source => typeof source === 'string'
@@ -495,8 +499,10 @@ function scoreAIJsonCandidate(parsed, payload) {
   ]).filter(value => typeof value === 'string' && value.trim());
   const wordCount = contentValues.join(' ').split(/\s+/).filter(Boolean).length;
   const baseScore = issues.length === 0 ? 100000 : 50000 - issues.length * 2500;
-  const score = baseScore + Math.min(700, wordCount * 2)
-    + new Set(titles).size * 20 + new Set(queries).size * 10 + new Set(types).size * 14;
+  const averageWords = wordCount / Math.max(1, slides.length);
+  const notesCount = slides.filter(slide => cleanText(slide?.notes, 650).length >= 35).length;
+  const score = baseScore + Math.max(0, 700 - Math.abs(averageWords - 30) * 12)
+    + new Set(titles).size * 20 + new Set(types).size * 14 + notesCount * 18;
   return { score, issues, slideCount: slides.length };
 }
 
@@ -624,10 +630,12 @@ const PLANNER_INSTRUCTIONS = `
 - Верни ровно requestedSlides слайдов. Не пропускай, не объединяй и не добавляй слайды.
 - Логика: обложка → контекст/исследовательский вопрос → конкретные объяснения и факты → реальные примеры → практическое применение → ещё один содержательный аспект темы на последнем слайде.
 - Не делай отдельных слайдов «Источники», «Итоги», «Выводы». Источники укажи в поле sources. Последний слайд раскрывает тему, а не является пустым заключением.
+- Сначала спроектируй сильный финал и связанное с ним вступление. На обложке сохрани точную тему, в subtitle — короткий вопрос, неожиданный проверенный факт или интригующий контраст. В notes обложки дай первую произносимую фразу, которую можно сказать примерно за 8–9 секунд после паузы. Не обещай неподтверждённые сенсации.
+- Последний содержательный слайд должен ответить на вопрос начала, показать важное применение или обоснованный неожиданный вывод; финальную фразу речи свяжи с открытием. Не добавляй пустых финальных слайдов; итоговый продукт вставляется отдельно.
 - Каждый слайд сообщает новую информацию: факт, причину, механизм, сравнение, пример, метод, наблюдение или ограничение. Не повторяй предыдущий слайд другими словами.
 - Запрещены шаблонные заголовки без конкретики: «Основные элементы», «Главная идея», «Развитие темы», «Пример из практики», «Актуальность темы», «Практические аспекты».
 - Не выдумывай проценты, статистику, цитаты, исследования, организации, URL и результаты экспериментов. Не утверждай, что ученик проводил опрос или эксперимент, если данных нет.
-- Заголовок до 8 слов, body до 45 слов, не более 4 коротких bullets. Убери повторы, общие слова и длинные абзацы.
+- Один слайд — одна ключевая мысль. Заголовок до 8 слов, body до 30 слов, не более 3 коротких bullets по 12 слов. Не дублируй body тезисами. Для таблиц и сравнений сохраняй необходимые точные данные. Подробное объяснение вынеси в notes (2–4 естественные фразы для выступающего, до 80 слов). Убери повторы, общие слова и длинные абзацы.
 - cards: 2–4 конкретные карточки с уникальными заголовками и объяснениями. comparison: конкретные сопоставимые пункты с обеих сторон. process: 2–5 реальных шагов. stat: число только если оно обосновано; не придумывай цифры. table: заголовок и содержательные строки.
 - Не оставляй пустые слайды и текст-заполнитель. Практическая часть должна предлагать выполнимый метод, а не поддельные результаты.
 ВИЗУАЛЬНАЯ КОНЦЕПЦИЯ — УРОВЕНЬ СОВРЕМЕННЫХ РЕДАКЦИОННЫХ ПРЕЗЕНТАЦИЙ:
@@ -638,11 +646,12 @@ const PLANNER_INSTRUCTIONS = `
 - Используй только type из: cover,cards,comparison,stat,process,quote,image,table.
 - Планируй разнообразие композиций как арт-директор: полноэкранная фотография с короткой подписью, крупный тезис + визуальное доказательство, асимметричная фотография, карточки, сравнение, процесс, таблица или инфографика. Выбирай макет по смыслу, а не чередуй типы механически. Один type не должен использоваться более двух раз подряд.
 - Не размещай на каждом слайде изображение в одинаковой правой колонке. Чередуй визуальный центр: фото на всю ширину, слева, справа, сверху, крупная фоновая фотография, схема или крупная типографика.
-- Каждый слайд обязан иметь отдельный imageQuery на английском: конкретная фотореалистичная сцена по содержанию именно этого слайда (объект + действие/место/условие + желаемый ракурс). Запросы различаются по объекту, ракурсу и сцене. Не используй один общий запрос для всей темы, логотипы, флаги, клипарт, схемы и изображения с надписями.
+- Для cover и image нужен конкретный imageQuery на английском: объект + действие/место/условие. Для stat, quote, comparison, table, process, cards явно верни imageQuery: "", если цифра, цитата, сравнение или данные сами являются достаточным визуальным центром. Иначе дай один осмысленный запрос. Не добавляй фото только ради заполнения места. Историческая тема допускает подходящие картины и архивные изображения; не выдавай современные реконструкции за исторические документы. Не используй логотипы, флаги, клипарт, изображения с надписями.
+- У изображения один главный объект, расположенный в центре или по правилу третей; нейтральный фон без отвлекающих деталей. В notes поясни, что именно показывает изображение и как оно доказывает тезис. Для чисел и графиков оставляй лишь необходимую информацию, с понятными подписями и единицами; не придумывай данные.
 - Фотография должна быть смысловым доказательством тезиса, а не украшением. Если фото неуместно (например, формула, таблица, точное сравнение), предпочитай схему, данные или типографику.
 - Для каждого type заполняй нужные поля реальным содержанием. Не создавай фиктивные статистические карточки и декоративные диаграммы без данных.
 - Заголовок каждого слайда формулируй как конкретную мысль или вывод, а не просто название раздела. Используй заметную типографическую иерархию, короткие подписи, достаточные поля и высокий контраст.
-ПЕРЕД ОТВЕТОМ ПРОВЕРЬ точное число слайдов, уникальность заголовков, содержательность каждого слайда, разные imageQuery, визуальное разнообразие, соответствие фото тезисам, отсутствие шаблонов, вымышленных чисел и фиктивных источников.
+ПЕРЕД ОТВЕТОМ ПРОВЕРЬ точное число слайдов, уникальность заголовков, содержательность каждого слайда, разные непустые imageQuery, лаконичность, пояснения в notes, сильное вступление и связанный финал, визуальное разнообразие, соответствие фото тезисам, отсутствие шаблонов, вымышленных чисел и фиктивных источников.
 Верни поля: title, summary, designDirection, colorMood, practicalPart, defense, sources [{title,url}], slides [{type,title,subtitle,body,bullets,cards,leftTitle,rightTitle,leftItems,rightItems,steps,quote,statistic,statisticLabel,table,imageQuery,notes}].
 `;
 
@@ -665,7 +674,7 @@ function validatePresentationPlan(raw, requestedCount) {
     const allowedTypes = ['cover', 'cards', 'comparison', 'stat', 'process', 'quote', 'image', 'table'];
     if (!allowedTypes.includes(String(slide.type || ''))) issues.push(`${prefix}: неподдерживаемый тип макета`);
     const query = presentationQueryKey(slide.imageQuery);
-    if (!query) issues.push(`${prefix}: нужен отдельный imageQuery с конкретным объектом или сценой`);
+    if (!query && !isTextLedSlide(slide)) issues.push(`${prefix}: нужен конкретный imageQuery или явный пустой запрос для самодостаточного визуального макета`);
     if (query) imageQueries.set(query, (imageQueries.get(query) || 0) + 1);
     const parts = [
       slide.subtitle, slide.body, slide.quote, slide.statistic, slide.statisticLabel,
@@ -676,7 +685,9 @@ function validatePresentationPlan(raw, requestedCount) {
       ...(Array.isArray(slide.rightItems) ? slide.rightItems : []),
       ...(Array.isArray(slide.table) ? slide.table.flat() : [])
     ].filter(value => typeof value === 'string').map(value => value.trim()).filter(Boolean);
-    if (parts.join(' ').length < 32) issues.push(`${prefix}: недостаточно содержательного текста`);
+    if (parts.join(' ').length < 32 && !(isTextLedSlide(slide) && cleanText(slide.notes, 650).length >= 35 && (cleanText(slide.statistic, 50) || cleanText(slide.quote, 100)))) issues.push(`${prefix}: недостаточно содержательного текста`);
+    const visibleWords = parts.join(' ').split(/\s+/).filter(Boolean).length;
+    if (visibleWords > (slide.type === 'table' ? 110 : 85)) issues.push(`${prefix}: слишком много текста на экране; перенеси подробности в notes`);
     const type = normalizeSlideType(slide.type, index);
     if (type === 'cards' && !(Array.isArray(slide.cards) && slide.cards.filter(card => card?.title && card?.text).length >= 2)) {
       issues.push(`${prefix}: для макета cards нужны минимум две полностью заполненные карточки`);
@@ -702,7 +713,8 @@ function validatePresentationPlan(raw, requestedCount) {
   });
   for (const [title, count] of titleCounts) if (count > 1) issues.push(`повторяется заголовок «${title}»`);
   for (const count of repeatedBodies.values()) if (count > 1) issues.push('повторяется один и тот же текст на нескольких слайдах');
-  const requiredUniqueQueries = Math.max(1, Math.ceil(slides.length * 0.8));
+  const photoSlides = slides.filter(slide => !isTextLedSlide(slide)).length;
+  const requiredUniqueQueries = Math.ceil(photoSlides * 0.8);
   if (slides.length > 1 && imageQueries.size < requiredUniqueQueries) issues.push(`нужно не менее ${requiredUniqueQueries} разных запросов изображений, получено ${imageQueries.size}`);
   return [...new Set(issues)].slice(0, 20);
 }
@@ -850,7 +862,7 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
         url.search = new URLSearchParams({
           action: 'query', generator: 'search', gsrsearch: q,
           gsrnamespace: '6', gsrlimit: '15', prop: 'imageinfo',
-          iiprop: 'url|mime', iiurlwidth: '1400', format: 'json'
+          iiprop: 'url|mime|size', iiurlwidth: '1600', format: 'json'
         }).toString();
         const res = await withTimeout(fetch(url, {
           headers: {
@@ -884,6 +896,9 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
           if (!candidate || !isTrustedWikimediaImageUrl(candidate)) continue;
           if (used.has(candidate)) continue;
           if (!['image/jpeg', 'image/png'].includes(info?.mime || '')) continue;
+          // Reject known undersized source images rather than enlarging pixels.
+          const width = info.thumbwidth || info.width, height = info.thumbheight || info.height;
+          if (width && height && (Math.min(width,height) < 400 || Math.max(width,height) < 800)) continue;
           if (relevance(page.title, q, page.index || 0) <= -50) continue;
           used.add(candidate);
           return {
@@ -930,7 +945,7 @@ async function attachImages(plan) {
   const workers = Array.from({ length: workerCount }, async () => {
     while (nextSlide < plan.slides.length && Date.now() < deadline) {
       const slide = plan.slides[nextSlide++];
-      if (slide.isProductSlide) continue;
+      if (slide.isProductSlide || isTextLedSlide(slide)) continue;
       try {
         const query = cleanText(slide.imageQuery || slide.title, 180).toLocaleLowerCase('en');
         const subjects = slide.type === 'cover' ? [plan.title] : [slide.title];
@@ -953,7 +968,7 @@ async function attachImages(plan) {
   if (process.env.ENABLE_AI_IMAGE_GENERATION === 'true') {
     // Bounded optional image generation: prioritize cover and visual explanation slides.
     const maxAiImages = Math.max(0, Math.min(3, Number.parseInt(process.env.PRESENTATION_AI_IMAGE_LIMIT || '3', 10) || 0));
-    const missing = plan.slides.filter(slide => !slide.isProductSlide && !slide.imageBytes);
+    const missing = plan.slides.filter(slide => !slide.isProductSlide && !isTextLedSlide(slide) && !slide.imageBytes);
     missing.sort((a,b) => Number(b.type === 'cover') - Number(a.type === 'cover') || Number(b.type === 'image') - Number(a.type === 'image'));
     await Promise.all(missing.slice(0, maxAiImages).map(async slide => {
       try {
@@ -1099,6 +1114,7 @@ function buildPptx(plan) {
 
   plan.slides.forEach((s, i) => {
     const slide = pptx.addSlide();
+    if (s.notes && typeof slide.addNotes === 'function') slide.addNotes([s.notes]);
     const type = i === 0 ? 'cover' : normalizeSlideType(s.type, i);
     const title = s.title || plan.title;
     if (type === 'cover') {
@@ -1147,60 +1163,61 @@ function buildPptx(plan) {
     } else if (type === 'cards') {
       const cards = (s.cards || []).slice(0, 4);
       const columns = cards.length <= 2 ? Math.max(1, cards.length) : 2;
-      const cardW = 8.45 / columns - 0.14;
+      const cardArea = isTextLedSlide(s) ? 11.88 : 8.45;
+      const cardW = cardArea / columns - 0.14;
       const cardH = cards.length <= 2 ? 3.7 : 2.15;
       cards.forEach((card, index) => {
         const col = index % columns, row = Math.floor(index / columns);
-        const x = 0.72 + col * (8.45 / columns);
+        const x = 0.72 + col * (cardArea / columns);
         const y = cards.length <= 2 ? 2.0 : 1.55 + row * 2.37;
         slide.addShape('roundRect', { x, y, w: cardW, h: cardH, rectRadius: 0.14, fill: { color: panelColor, transparency: 0 }, line: { color: theme.accent2, transparency: 37, width: 1 } });
         if (card.value) addText(slide, card.value, x + 0.22, y + 0.2, cardW - 0.45, 0.4, { fontSize: 19, bold: true, color: theme.accent });
         addText(slide, card.title, x + 0.22, y + (card.value ? 0.68 : 0.25), cardW - 0.45, 0.48, { fontSize: 16, bold: true, color: theme.ink });
         addText(slide, card.text, x + 0.22, y + (card.value ? 1.18 : 0.83), cardW - 0.45, cardH - (card.value ? 1.35 : 0.98), { fontSize: 12.5, color: theme.muted, valign: 'top' });
       });
-      addImageOrPlaceholder(slide, s, 9.58, 1.62, 2.95, 4.72, theme);
+      if (!isTextLedSlide(s)) addImageOrPlaceholder(slide, s, 9.58, 1.62, 2.95, 4.72, theme);
     } else if (type === 'comparison') {
-      const panelY = 1.55, panelH = 4.85, panelW = 4.1;
+      const panelY = 1.55, panelH = 4.85, panelW = isTextLedSlide(s) ? 5.78 : 4.1;
       [s.leftTitle, s.rightTitle].forEach((label, side) => {
-        const x = 0.72 + side * 4.35;
+        const x = 0.72 + side * (panelW + 0.25);
         slide.addShape('roundRect', { x, y: panelY, w: panelW, h: panelH, rectRadius: 0.14, fill: { color: panelColor, transparency: 0 }, line: { color: theme.accent2, transparency: 35, width: 1 } });
         slide.addShape('roundRect', { x: x + 0.18, y: panelY + 0.18, w: panelW - 0.36, h: 0.67, rectRadius: 0.1, fill: { color: side === 0 ? theme.accent : theme.accent2 }, line: { color: side === 0 ? theme.accent : theme.accent2, transparency: 100 } });
         addText(slide, label, x + 0.32, panelY + 0.28, panelW - 0.64, 0.42, { fontSize: 16, bold: true, color: side === 0 ? 'FFFFFF' : theme.ink });
         addBullets(slide, side ? s.rightItems : s.leftItems, x + 0.3, panelY + 1.08, panelW - 0.6, theme, 4);
       });
-      addImageOrPlaceholder(slide, s, 9.62, 1.58, 2.95, 4.78, theme);
+      if (!isTextLedSlide(s)) addImageOrPlaceholder(slide, s, 9.62, 1.58, 2.95, 4.78, theme);
     } else if (type === 'stat') {
       const main = s.statistic || s.statisticLabel || s.body || title;
-      addText(slide, main, 0.82, 1.78, 6.0, 2.0, { fontSize: 43, bold: true, color: theme.accent, valign: 'mid' });
-      addText(slide, s.statisticLabel || s.body || s.subtitle, 0.88, 4.0, 5.9, 1.4, { fontSize: 19, color: theme.ink, valign: 'top' });
-      addImageOrPlaceholder(slide, s, 7.35, 1.55, 5.05, 4.85, theme);
+      addText(slide, main, 0.82, 1.78, isTextLedSlide(s) ? 11.6 : 6.0, 2.0, { fontSize: isTextLedSlide(s) ? 64 : 43, bold: true, color: theme.accent, valign: 'mid' });
+      addText(slide, s.statisticLabel || s.body || s.subtitle, 0.88, 4.0, isTextLedSlide(s) ? 11.4 : 5.9, 1.4, { fontSize: 19, color: theme.ink, valign: 'top' });
+      if (!isTextLedSlide(s)) addImageOrPlaceholder(slide, s, 7.35, 1.55, 5.05, 4.85, theme);
     } else if (type === 'process') {
       const steps = (s.steps?.length ? s.steps : s.bullets || []).slice(0, 5);
-      const cardW = 4.07;
+      const cardW = isTextLedSlide(s) ? 5.78 : 4.07;
       steps.forEach((step, index) => {
         const col = index % 2, row = Math.floor(index / 2);
-        const x = 0.72 + col * 4.25, y = 1.52 + row * 1.58;
+        const x = 0.72 + col * (cardW + 0.18), y = 1.52 + row * 1.58;
         slide.addShape('roundRect', { x, y, w: cardW, h: 1.36, rectRadius: 0.13, fill: { color: panelColor, transparency: 0 }, line: { color: theme.accent2, transparency: 35, width: 1 } });
         slide.addShape('ellipse', { x: x + 0.18, y: y + 0.25, w: 0.55, h: 0.55, fill: { color: theme.accent }, line: { color: theme.accent, transparency: 100 } });
         addText(slide, String(index + 1), x + 0.18, y + 0.35, 0.55, 0.28, { fontSize: 14, bold: true, color: 'FFFFFF', align: 'center' });
         addText(slide, step, x + 0.88, y + 0.18, cardW - 1.05, 0.98, { fontSize: 14, color: theme.ink, valign: 'mid' });
       });
-      addImageOrPlaceholder(slide, s, 9.58, 1.52, 2.95, 4.78, theme);
+      if (!isTextLedSlide(s)) addImageOrPlaceholder(slide, s, 9.58, 1.52, 2.95, 4.78, theme);
       if (s.body) addText(slide, s.body, 0.78, 6.35, 8.1, 0.35, { fontSize: 12, color: theme.muted });
     } else if (type === 'quote') {
       addText(slide, 'КЛЮЧЕВАЯ МЫСЛЬ', 0.84, 1.7, 6.7, 0.38, { fontSize: 10, bold: true, color: theme.accent, charSpacing: 2 });
-      addText(slide, `“${s.quote || s.body || title}”`, 0.84, 2.25, 6.95, 2.95, { fontSize: 29, bold: true, color: theme.ink, valign: 'mid' });
-      if (s.subtitle) addText(slide, s.subtitle, 0.9, 5.5, 6.8, 0.62, { fontSize: 14, color: theme.muted, valign: 'top' });
-      addImageOrPlaceholder(slide, s, 8.15, 1.55, 4.42, 4.9, theme);
+      addText(slide, `“${s.quote || s.body || title}”`, 0.84, 2.25, isTextLedSlide(s) ? 11.6 : 6.95, 2.95, { fontSize: 29, bold: true, color: theme.ink, valign: 'mid' });
+      if (s.subtitle) addText(slide, s.subtitle, 0.9, 5.5, isTextLedSlide(s) ? 11.4 : 6.8, 0.62, { fontSize: 14, color: theme.muted, valign: 'top' });
+      if (!isTextLedSlide(s)) addImageOrPlaceholder(slide, s, 8.15, 1.55, 4.42, 4.9, theme);
     } else if (type === 'table') {
       const rows = (s.table || []).slice(0, 6), columns = Math.max(1, Math.min(4, Math.max(...rows.map(row => row.length))));
-      const tableX = 0.72, tableY = 1.58, tableW = 8.45, colW = tableW / columns, rowH = 0.74;
+      const tableX = 0.72, tableY = 1.58, tableW = isTextLedSlide(s) ? 11.88 : 8.45, colW = tableW / columns, rowH = 0.74;
       rows.forEach((row, rowIndex) => row.slice(0, 4).forEach((cell, colIndex) => {
         const x = tableX + colIndex * colW, y = tableY + rowIndex * rowH;
         slide.addShape('rect', { x, y, w: colW, h: rowH, fill: { color: rowIndex === 0 ? theme.accent : (colIndex === 0 ? theme.accent2 : panelColor), transparency: rowIndex === 0 ? 0 : 5 }, line: { color: theme.accent2, transparency: 12, width: 0.7 } });
         addText(slide, cell, x + 0.08, y + 0.07, colW - 0.16, rowH - 0.14, { fontSize: rowIndex === 0 ? 12.5 : 11.5, bold: rowIndex === 0 || colIndex === 0, color: rowIndex === 0 ? 'FFFFFF' : theme.ink, valign: 'mid' });
       }));
-      addImageOrPlaceholder(slide, s, 9.58, 1.58, 2.95, 4.7, theme);
+      if (!isTextLedSlide(s)) addImageOrPlaceholder(slide, s, 9.58, 1.58, 2.95, 4.7, theme);
     } else if (type === 'image' && !s.imageBytes) {
       addText(slide, s.body || s.subtitle, .82, 1.68, 11.6, 1.8, {fontSize:24,color:theme.ink,valign:'top'});
       addBullets(slide,s.bullets,.86,3.62,11.55,theme,4);
@@ -1240,6 +1257,7 @@ async function createDocxBuffer(plan) {
     if (s.body) children.push(new Paragraph(s.body));
     for (const b of s.bullets || []) children.push(new Paragraph({ text: b, bullet: { level: 0 } }));
     for (const c of s.cards || []) children.push(new Paragraph({ children: [new TextRun({ text: `${c.title}: `, bold: true }), new TextRun(c.text)] }));
+    if (s.notes) children.push(new Paragraph({children:[new TextRun({text:'Подсказка для выступления: ',bold:true}),new TextRun(s.notes)]}));
   });
   if (plan.product) {
     children.push(new Paragraph({ text: 'Итоговый продукт проекта: ' + plan.product.format, heading: HeadingLevel.HEADING_1 }));
@@ -1739,7 +1757,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
     },
     extraRequirements: cleanText(body.extraRequirements || body.requirements, 1200),
     requiredStructure: ['обложка и введение', 'исследовательский вопрос или проблема', 'факты и объяснения', 'практическая часть', 'содержательное раскрытие темы на последнем слайде'],
-    outputRules: 'Верни ровно requestedSlides слайдов, каждый с конкретным содержанием и собственным imageQuery. Свяжи практическую часть с finalProduct. Не добавляй фиктивную статистику, результаты, шаблоны или вымышленные ссылки.'
+    outputRules: 'Верни ровно requestedSlides слайдов, каждый с конкретным содержанием, notes и осмысленным imageQuery (пустая строка допустима для самодостаточных визуальных макетов). Свяжи практическую часть с finalProduct. Не добавляй фиктивную статистику, результаты, шаблоны или вымышленные ссылки.'
   };
   let plan;
   try {
@@ -2290,4 +2308,4 @@ if (process.env.NODE_ENV !== 'test') {
     if (!process.env.OPENAI_API_KEY) console.warn('OPENAI_API_KEY is not configured.');
   });
 }
-export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject };
+export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject, validatePresentationPlan };
