@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createBilling,plans} from '../nexora/yookassa-billing.js';
+const user='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',order='33333333-3333-4333-8333-333333333333',id='44444444-4444-4444-8444-444444444444';
+const authOrigin='https://auth.example';
+function fixture(mode='test',overrides={}){
+ const env={YOOKASSA_MODE:mode,YOOKASSA_SHOP_ID:'12345',YOOKASSA_SECRET_KEY:mode+'_fake',PAYMENT_WEBHOOK_SECRET:'x'.repeat(32),YOOKASSA_RETURN_ORIGIN:'https://project.example',YOOKASSA_LIVE_APPROVED:'1',...overrides};
+ let payment, calls=[], grants=[];
+ const billing=createBilling({env,authOrigin,fetchImpl:async(url,options)=>{
+  calls.push({url,options});
+  if(url===authOrigin+'/v1/internal/payments/grant'){grants.push(JSON.parse(options.body));return Response.json({ok:true,duplicate:grants.length>1});}
+  if(options.method==='POST'){const d=JSON.parse(options.body);payment={id,status:'pending',paid:false,amount:d.amount,metadata:d.metadata,test:mode==='test',recipient:{account_id:'12345'},confirmation:{confirmation_url:'https://yoomoney.ru/checkout/test'}};}
+  return Response.json(payment);
+ }});
+ return {billing,calls,grants,complete:()=>{payment.status='succeeded';payment.paid=true;},mutate:fn=>fn(payment)};
+}
+test('disabled by default and rejects wrong key mode',async()=>{
+ for(const env of [{YOOKASSA_MODE:undefined},{YOOKASSA_SECRET_KEY:'live_fake'},{PAYMENT_WEBHOOK_SECRET:''}]){
+ const f=fixture('test',env);assert.equal(f.billing.enabled,false);await assert.rejects(f.billing.create(user,'mini',order),{status:503});assert.equal(f.calls.length,0);}
+ assert.equal(fixture('live',{YOOKASSA_LIVE_APPROVED:'0'}).billing.enabled,false);
+});
+test('server fixes exact package price and stable request idempotence',async()=>{
+ for(const [name,p] of Object.entries(plans)){const f=fixture();await f.billing.create(user,name,order);await f.billing.create(user,name,order);const [a,b]=f.calls;assert.equal(a.options.headers['Idempotence-Key'],b.options.headers['Idempotence-Key']);assert.deepEqual(JSON.parse(a.options.body).amount,{value:p.amount,currency:'RUB'});}
+ const f=fixture();await assert.rejects(f.billing.create(user,'constructor',order),{status:400});assert.equal(f.calls.length,0);
+});
+test('test payment cannot add usable credits',async()=>{
+ const f=fixture();await f.billing.create(user,'pro',order);f.complete();await f.billing.webhook({type:'notification',event:'payment.succeeded',object:{id}});const r=await f.billing.status(user,id);assert.equal(r.credited,false);assert.equal(r.test,true);assert.equal(f.grants.length,0);
+});
+test('fake success notification cannot grant; verified repeated live delivery uses same grant id',async()=>{
+ const f=fixture('live');await f.billing.create(user,'max',order);const body={type:'notification',event:'payment.succeeded',object:{id,status:'succeeded',paid:true}};await assert.rejects(f.billing.webhook(body),{status:503});assert.equal(f.grants.length,0);f.complete();await f.billing.webhook(body);await f.billing.webhook(body);assert.deepEqual(f.grants[0],f.grants[1]);assert.equal(f.grants[0].amountRub,499);
+});
+test('wrong account and tampered metadata are not credited',async()=>{
+ const f=fixture('live');await f.billing.create(user,'mini',order);f.complete();await assert.rejects(f.billing.status(other,id),{status:404});f.mutate(p=>p.metadata.userId=other);await f.billing.webhook({type:'notification',event:'payment.succeeded',object:{id}});assert.equal(f.grants.length,0);
+});
+test('wrong amount, test flag or merchant never grants',async()=>{
+ for(const mutate of [p=>p.amount.value='1.00',p=>p.test=true,p=>p.recipient.account_id='999']){
+ const f=fixture('live');await f.billing.create(user,'mini',order);f.complete();f.mutate(mutate);await assert.rejects(f.billing.status(user,id),{status:404});assert.equal(f.grants.length,0);}
+});
+test('untrusted confirmation URL rejected',async()=>{
+ const env={YOOKASSA_MODE:'test',YOOKASSA_SHOP_ID:'12345',YOOKASSA_SECRET_KEY:'test_fake',PAYMENT_WEBHOOK_SECRET:'x'.repeat(32),YOOKASSA_RETURN_ORIGIN:'https://project.example'};
+ const b=createBilling({env,authOrigin,fetchImpl:async(_url,opt)=>{const d=JSON.parse(opt.body);return Response.json({id,status:'pending',paid:false,amount:d.amount,metadata:d.metadata,test:true,recipient:{account_id:'12345'},confirmation:{confirmation_url:'https://evil.example'}});}});await assert.rejects(b.create(user,'mini',order),{status:502});
+});
+
+test('live purchases are restricted to the designated owner',()=>{
+ assert.equal(fixture('live').billing.canPurchase(user),false);
+ const b=fixture('live',{YOOKASSA_PILOT_USER_ID:user}).billing;
+ assert.equal(b.canPurchase(user),true);assert.equal(b.canPurchase(other),false);
+});
+test('live preflight is read-only on provider and rejects unavailable grant authorization',async()=>{
+ const env={YOOKASSA_MODE:'live',YOOKASSA_LIVE_APPROVED:'1',YOOKASSA_SHOP_ID:'12345',YOOKASSA_SECRET_KEY:'live_fake',PAYMENT_WEBHOOK_SECRET:'x'.repeat(32),YOOKASSA_RETURN_ORIGIN:'https://project.example',YOOKASSA_PILOT_USER_ID:user};
+ let calls=[],authOK=false;
+ const b=createBilling({env,authOrigin,fetchImpl:async(url,opt)=>{calls.push([url,opt.method,opt.body]);return url.startsWith(authOrigin)?Response.json({error:authOK?'invalid_payment_event':'payment_webhook_authentication_failed'},{status:authOK?400:401}):Response.json({items:[]});}});
+ await assert.rejects(b.preflight(),{status:503});authOK=true;await b.preflight();
+ assert.equal(calls[0][1],'GET');assert.equal(calls[0][2],undefined);assert.equal(calls[1][2],'{}');
+});

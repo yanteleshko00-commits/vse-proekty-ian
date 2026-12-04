@@ -1,3 +1,4 @@
+import {createBilling,mountBilling} from './nexora/yookassa-billing.js';
 import {badAnswer} from './nexora/deepseek-quality.js';
 import {enrichProjectInParallel} from './project-enrichment.js';
 const PROJECT_PIPELINE_VERSION = 'parallel-enrichment-v1';
@@ -97,6 +98,7 @@ app.use((req,res,next)=>{
 });
 app.use(express.json({ limit: '4mb' }));
 app.use(express.urlencoded({ extended: false, limit: '256kb' }));
+mountBilling(app,{billing:createBilling({authOrigin:AUTH_PUBLIC_URL}),liveProjectAccount,takeRate});
 
 
 
@@ -833,13 +835,13 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
   const queries = [...new Set(subjects.flatMap(value => imageSearchQueries(value)))].slice(0, 8);
   const relevance = (title, q, index) => Math.max(imageCandidateScore(title, query, index), imageCandidateScore(title, q, index));
   const endpoints = [
-    'https://commons.wikimedia.org/w/api.php',
     'https://en.wikipedia.org/w/api.php',
+    'https://commons.wikimedia.org/w/api.php',
     'https://ru.wikipedia.org/w/api.php'
   ];
   for (const [sourceIndex, endpoint] of endpoints.entries()) {
     // Do not repeatedly hammer an already rate-limited Commons endpoint.
-    for (const q of (sourceIndex === 0 ? queries.slice(0, 3) : sourceIndex === 2 ? queries.filter(q => /[а-яё]/i.test(q)).slice(0, 2) : queries.slice(0, 2))) {
+    for (const q of (sourceIndex === 1 ? queries.slice(0, 3) : sourceIndex === 2 ? queries.filter(q => /[а-яё]/i.test(q)).slice(0, 2) : queries.slice(0, 2))) {
       const remaining = deadline - Date.now();
       if (remaining < 500) return null;
       try {
