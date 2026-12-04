@@ -7,6 +7,7 @@ document.addEventListener('click',event=>{
   case 'action-2': go('tariffs'); break;
   case 'action-3': openModal('info'); break;
   case 'action-4': go('generator'); break;
+  case 'billing-mini': case 'billing-pro': case 'billing-max': location.assign('/billing.html?plan='+target.dataset.projectAction.slice(8)); break;
   case 'action-5': suggestProjectTopics(); break;
   case 'action-6': startProjectQuiz(); break;
   case 'action-7': editProject(); break;
