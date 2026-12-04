@@ -86,3 +86,12 @@ export function mountBilling(app,{billing,liveProjectAccount,takeRate}){
  }));
  app.post('/api/billing/yookassa/webhook',guard(async(req,res)=>{await billing.webhook(req.body);res.sendStatus(200);}));
 }
+
+ // Optional startup diagnostic. Does not enable checkout or create payments.
+ export async function verifyBillingReadiness({env=process.env,authOrigin,fetchImpl=fetch,log=console.info}={}){
+  if(env.YOOKASSA_READINESS_CHECK!=='1')return null;
+  const probe=createBilling({env:{...env,YOOKASSA_MODE:'live',YOOKASSA_LIVE_APPROVED:'1'},authOrigin,fetchImpl});
+  if(!probe.enabled){log('[billing-readiness] missing or invalid configuration');return false;}
+  try{await probe.preflight();log('[billing-readiness] provider authentication and grant authentication passed; no payment created');return true;}
+  catch{log('[billing-readiness] provider or grant authentication failed; no payment created');return false;}
+ }
