@@ -267,4 +267,14 @@ function clearWorkspace() {
 }
 el('workspace-close').onclick = () => {if (!workspaceBusy) clearWorkspace();};
 el('workspace-form').onsubmit=async e=>{e.preventDefault();if(!selectedWorkspace||workspaceBusy)return;const id=selectedWorkspace,kind=el('workspace-kind').value,payload={kind};if(kind==='project'){payload.topic=el('workspace-topic').value.trim();payload.slides=Number(el('workspace-slides').value);if(payload.topic.length<3||payload.slides<7||payload.slides>30||!Number.isInteger(payload.slides)){el('workspace-status').textContent='Введите тему и число слайдов от 7 до 30.';return;}}else if(kind==='credits'){payload.credits=Number(el('workspace-amount').value);if(!Number.isInteger(payload.credits)||payload.credits<1||payload.credits>1000){el('workspace-status').textContent='Введите число от 1 до 1000.';return;}}else{payload.body=el('workspace-body').value.trim();if(!payload.body){el('workspace-status').textContent='Введите текст.';return;}}if(!confirm('Выполнить действие для выбранного аккаунта?'))return;workspaceBusy=true;el('workspace-submit').disabled=true;el('workspace-status').textContent='Выполняется…';try{await api('workspace/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});el('workspace-body').value='';el('workspace-topic').value='';workspaceBusy=false;await openWorkspace(id);el('workspace-status').textContent=kind==='project'?'Генерация запущена. Запись доставлена в личный раздел.':'Действие подтверждено сервером.';}catch(e){el('workspace-status').textContent=e.message;}finally{workspaceBusy=false;el('workspace-submit').disabled=false;}};
-</script></body></html>
+</script><style id="nx-mobile-scroll-stability-v1">
+/* Keep the page itself within the viewport, without trapping nested scrollers. */
+@media (max-width:900px),(pointer:coarse){
+ html,body{width:100%!important;max-width:100%!important;min-width:0!important;overflow-x:hidden!important;overscroll-behavior-x:none!important;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ @supports(overflow:clip){html,body{overflow-x:clip!important}}
+ html{overscroll-behavior-y:none}
+ :where(a,button,input,textarea,select,summary,[role="button"]){touch-action:manipulation}
+ body :is(input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],input[type=tel],input[type=url],input[type=date],input[type=time],textarea,select,[contenteditable=true]){font-size:max(16px,1em)!important;min-width:0;max-width:100%;box-sizing:border-box}
+}
+</style>
+</body></html>
