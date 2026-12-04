@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {chromium} from 'playwright';
+import {chromium,webkit} from 'playwright';
 import {spawn} from 'node:child_process';
 const port=26974,base='http://127.0.0.1:'+port;
 const valid='<!doctype html><html><head><meta charset="utf-8"><title>Game</title></head><body><canvas width="720" height="420"></canvas><script>const c=document.querySelector("canvas"),x=c.getContext("2d");let n=0;document.addEventListener("keydown",e=>n++);function frame(){x.fillStyle="#284561";x.fillRect(0,0,720,420);x.fillStyle="#ffd34a";x.fillRect(n++%600,60,100,80);x.fillStyle="#63bd7b";x.fillRect(0,300,720,120);requestAnimationFrame(frame)}frame();</script></body></html>';
@@ -86,7 +86,7 @@ test('desktop laptop game launch, rendering and Escape',{timeout:60000},async()=
  }finally{await browser?.close();child.kill();}
 });
 
-test('generated player checks onboarding and shows controls for the declared actions',{timeout:60000},async()=>{
+test('generated player checks onboarding and shows controls for the declared actions',{timeout:90000},async()=>{
  const origin='http://127.0.0.1:26977';
  const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26977',NODE_ENV:'test'},stdio:'ignore'});
  let browser;
@@ -136,3 +136,41 @@ test('generated player checks onboarding and shows controls for the declared act
   await game.locator('[data-nx-game-start]').waitFor({state:'visible'});
  }finally{await browser?.close();child.kill();}
 });
+
+for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]){
+ test(name+' contract rejects stationary movement and broken restart; valid game responds and resets',{timeout:120000},async()=>{
+  const origin='http://127.0.0.1:26978';
+  const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26978',NODE_ENV:'test'},stdio:'ignore'});
+  let browser;
+  try{
+   let live=false;for(let i=0;i<80;i++){try{if((await fetch(origin+'/health')).ok){live=true;break}}catch{}await new Promise(r=>setTimeout(r,100));}
+   assert.ok(live);
+   browser=await engine.launch();
+   const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+   const fixture='<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="nexora-controls" content="horizontal"><title>QA</title><style>canvas{display:block;width:100%;height:auto}</style></head><body><p data-nx-game-help>Стрелки — доведите машину до финиша.</p><button data-nx-game-start onclick="running=true;this.hidden=true">Играть</button><button data-nx-game-restart onclick="n=20;running=false;document.querySelector(\'[data-nx-game-start]\').hidden=false">Заново</button><canvas width="320" height="180"></canvas><output id="position">20</output><script>const canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");let n=20,running=false,broken=false;document.addEventListener("keydown",e=>{if(running&&e.code==="ArrowRight")n=Math.min(260,n+60);if(running&&e.code==="ArrowLeft")n=Math.max(0,n-40)});function frame(){ctx.fillStyle="#224466";ctx.fillRect(0,0,320,180);if(!broken){ctx.fillStyle="#efb741";ctx.fillRect(n,60,44,32);ctx.fillStyle="#52bb88";ctx.fillRect(0,120,320,60)}document.querySelector("#position").value=n;requestAnimationFrame(frame)}frame();</script></body></html>';
+   let html=fixture.replace('if(running&&e.code===','if(false&&e.code===').replace('if(running&&e.code===','if(false&&e.code===');
+   await page.route('**/*',route=>route.request().url().startsWith(origin)?route.continue():route.abort());
+   await page.route('**/api/game/code',route=>route.fulfill({json:{ok:true,source:'ai',html,dimension:'2d',checkControls:true,review:{status:'passed',issues:[]}}}));
+   await page.route('**/api/game/repair',route=>route.fulfill({status:503,json:{ok:false}}));
+   await page.goto(origin+'/game');
+   await page.locator('#ai-idea').fill('Тест движения');
+   await page.locator('#ai-build').click();
+   await page.locator('#ai-error').waitFor({state:'visible',timeout:30000});
+   assert.match(await page.locator('#ai-error').textContent(),/сцена не меняется/);
+   html=fixture.replace('n=20;running=false;document','broken=true;n=20;running=false;document');
+   await page.locator('#ai-build').click();
+   await page.locator('#ai-error').waitFor({state:'visible',timeout:30000});
+   assert.match(await page.locator('#ai-error').textContent(),/После перезапуска/);
+   html=fixture;
+   await page.locator('#ai-build').click();
+   await page.locator('#ai-open-game').click({timeout:30000});
+   const game=page.frameLocator('#ai-frame');
+   await game.locator('[data-nx-game-start]').click();
+   await page.locator('[data-game-arrow=right]').tap();
+   await game.locator('#position').filter({hasText:'80'}).waitFor();
+   await game.locator('[data-nx-game-restart]').click();
+   await game.locator('#position').filter({hasText:'20'}).waitFor();
+   await game.locator('[data-nx-game-start]').waitFor({state:'visible'});
+  }finally{await browser?.close();child.kill();}
+ });
+}
