@@ -1,6 +1,6 @@
 import {badAnswer} from './nexora/deepseek-quality.js';
 import {enrichProjectInParallel} from './project-enrichment.js';
-const PROJECT_PIPELINE_VERSION = 'parallel-enrichment-v1';
+const PROJECT_PIPELINE_VERSION = 'reference-products-v2';
 import {deepSeekProvider,museProvider} from './nexora/deepseek.js';
 import {createHttpGuard} from './nexora/http-guard.js';
 import {serviceConfig,publicHtml,boundedInt} from './nexora/runtime-config.js';
@@ -11,7 +11,7 @@ import { createProjectSecurity } from './project-security.js';
 import 'dotenv/config';
 import express from 'express';
 import OpenAI from 'openai';
-import { Document, Packer, Paragraph, HeadingLevel, TextRun, ImageRun } from 'docx';
+import { Document, Packer, Paragraph, HeadingLevel, TextRun, ImageRun, AlignmentType, Footer, PageNumber, TableOfContents } from 'docx';
 import PDFDocument from 'pdfkit';
 import PptxGenJS from 'pptxgenjs';
 import archiver from 'archiver';
@@ -157,8 +157,8 @@ function normalizeSlideType(type, index) {
   return allowed.includes(type) ? type : (index === 0 ? 'cover' : 'cards');
 }
 
-const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных проектов. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, theory [{heading,text}], practice {method,materials,steps,result,limitations}, mainPoints, conclusion, sources [{title,url}], defenseQuestions [{question,answer}]. Пиши по-русски на уровне 9 класса. Для сравнения используй конкретные данные из переданных материалов, один показатель и одинаковые единицы. Не выдумывай опросы, эксперименты, статистику, источники и ссылки. Если данных практики нет, предложи выполнимую работу и обозначь результат как планируемый.';
-const PRODUCT_INSTRUCTIONS = 'Ты — дизайнер учебных проектных продуктов. Создай самостоятельный готовый материал, который можно использовать отдельно от презентации. Верни только JSON: format, title, subtitle, audience, sections [{heading,body}], steps, checklist, takeaway. Выбери подходящий формат: памятка, буклет, чек-лист, мини-гайд, карточки, инструкция. Материал должен целиком помещаться на ОДИН лист A4 и быть красивым и читаемым: ровно 3 коротких раздела, в каждом текст не длиннее 160 символов; до 3 коротких steps и до 3 коротких checklist по 85 символов; takeaway до 125 символов. Не выдумывай факты. Всё опирай на projectContent.';
+const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных проектов. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, introduction (развёрнутое введение, 1200–2000 символов), methods (список методов), theory [{heading,text}] (4–5 самостоятельных подразделов по 1000–1800 символов), practice {method,materials,steps,result,limitations,sections [{heading,text}] (2–3 развёрнутых подраздела по 800–1400 символов)}, mainPoints, conclusion, sources [{title,url}], defenseQuestions [{question,answer}]. Пиши по-русски на уровне 9 класса. Для сравнения используй конкретные данные из переданных материалов, один показатель и одинаковые единицы. Не выдумывай опросы, эксперименты, статистику, источники и ссылки. Если данных практики нет, предложи выполнимую работу и обозначь результат как планируемый.';
+const PRODUCT_INSTRUCTIONS = 'Ты — дизайнер учебных проектных продуктов. Создай самостоятельный готовый материал, который можно использовать отдельно от презентации. Верни только JSON: format, title, subtitle, audience, sections [{heading,body}], steps, checklist, takeaway. Выбери подходящий формат: памятка, буклет, чек-лист, мини-гайд, карточки, инструкция. Материал должен помещаться на один A4: 2–3 содержательных раздела (до 210 символов), до 4 шагов и 4 пунктов проверки по 100 символов, takeaway до 150 символов. Дополнительно верни coverImageQuery и detailImageQuery (две разные конкретные англоязычные темы иллюстраций без текста), formula (только если нужна и подтверждена), formulaLegend, table {headers,rows,caption} (необязательно, максимум 4 колонки и 8 строк; неподтверждённые значения оставь пустыми; для рабочей таблицы заполни только известные названия строк), practicalTip. Для буклета: обложка, объяснение и рабочий инструмент в середине, вывод/проверка и источники справа. Для чек-листа — проверяемые действия, для карточек — независимые смысловые карточки. Не подменяй практический материал пересказом цели проекта. Не выдумывай факты. Всё опирай на projectContent.';
 async function generateProjectContent(topic, body) {
   const raw=await aiJson(PROJECT_CONTENT_INSTRUCTIONS,{topic,student:{className:cleanText(body.className,30),school:cleanText(body.school,100)},requirements:cleanText(body.extraRequirements||body.requirements,1200)},55000);
   const practice=raw.practice&&typeof raw.practice==='object'?raw.practice:{};
@@ -166,8 +166,9 @@ async function generateProjectContent(topic, body) {
     problem:normalizeText(raw.problem||'',500),goal:normalizeText(raw.goal||'',350),
     tasks:(Array.isArray(raw.tasks)?raw.tasks:[]).map(x=>normalizeText(x,220)).filter(Boolean).slice(0,8),
     relevance:normalizeText(raw.relevance||'',500),object:normalizeText(raw.object||'',250),subject:normalizeText(raw.subject||'',250),hypothesis:normalizeText(raw.hypothesis||'',350),
-    theory:(Array.isArray(raw.theory)?raw.theory:[]).map(x=>({heading:normalizeText(x?.heading||'',100),text:normalizeText(x?.text||'',650)})).filter(x=>x.heading&&x.text).slice(0,6),
-    practice:{method:normalizeText(practice.method||'',300),materials:normalizeText(practice.materials||'',350),steps:(Array.isArray(practice.steps)?practice.steps:[]).map(x=>normalizeText(x,240)).filter(Boolean).slice(0,8),result:normalizeText(practice.result||'',600),limitations:normalizeText(practice.limitations||'',350)},
+    introduction:cleanText(raw.introduction||'',2500),methods:(Array.isArray(raw.methods)?raw.methods:[]).map(x=>normalizeText(x,180)).filter(Boolean).slice(0,6),
+    theory:(Array.isArray(raw.theory)?raw.theory:[]).map(x=>({heading:normalizeText(x?.heading||'',100),text:cleanText(x?.text||'',2100)})).filter(x=>x.heading&&x.text).slice(0,6),
+    practice:{method:normalizeText(practice.method||'',300),materials:normalizeText(practice.materials||'',350),steps:(Array.isArray(practice.steps)?practice.steps:[]).map(x=>normalizeText(x,240)).filter(Boolean).slice(0,8),result:normalizeText(practice.result||'',600),limitations:normalizeText(practice.limitations||'',350),sections:(Array.isArray(practice.sections)?practice.sections:[]).map(x=>({heading:normalizeText(x?.heading||'',100),text:cleanText(x?.text||'',1800)})).filter(x=>x.heading&&x.text).slice(0,4)},
     mainPoints:(Array.isArray(raw.mainPoints)?raw.mainPoints:[]).map(x=>normalizeText(x,240)).filter(Boolean).slice(0,8),
     conclusion:normalizeText(raw.conclusion||'',700),
     defenseQuestions:(Array.isArray(raw.defenseQuestions)?raw.defenseQuestions:[]).map(x=>({question:normalizeText(x?.question||'',220),answer:normalizeText(x?.answer||'',420)})).filter(x=>x.question&&x.answer).slice(0,10),
@@ -175,6 +176,13 @@ async function generateProjectContent(topic, body) {
   };
   if(!result.problem||!result.goal||result.tasks.length<3||!result.conclusion)throw new Error('Не удалось подготовить полноценную основу проекта: отсутствуют обязательные разделы.');
   return result;
+}
+function normalizeProductTable(table) {
+  if (!Array.isArray(table?.headers) || !Array.isArray(table?.rows)) return null;
+  const headers=table.headers.slice(0,4).map(x=>normalizeText(x,25));
+  if(headers.length<2 || headers.some(x=>!x))return null;
+  const rows=table.rows.filter(Array.isArray).slice(0,8).map(row=>headers.map((_,i)=>normalizeText(row[i]??'',25)));
+  return rows.length?{headers,rows,caption:normalizeText(table.caption||'',100)}:null;
 }
 async function generateFinalProduct(topic, projectContent, requestedFormat='') {
   const format = supportedProductFormat(requestedFormat);
@@ -187,15 +195,19 @@ async function generateFinalProduct(topic, projectContent, requestedFormat='') {
     raw=productFromProject(topic, projectContent);
   }
   const material = values => (Array.isArray(values)?values:[]).filter(x=>typeof x==='string')
-    .map(x=>normalizeText(x,85)).filter(Boolean).slice(0,3);
+    .map(x=>normalizeText(x,100)).filter(Boolean).slice(0,4);
   const product={
     format:format||supportedProductFormat(raw.format)||'Памятка',title:normalizeText(raw.title||topic,80),
     subtitle:normalizeText(raw.subtitle||'Практический материал по теме проекта',110),
     audience:normalizeText(raw.audience||'Для учащихся',60),
     sections:(Array.isArray(raw.sections)?raw.sections:[]).map(x=>({heading:normalizeText(x?.heading||'',55),
-      body:normalizeText(x?.body||'',160)})).filter(x=>x.heading&&x.body).slice(0,3),
+      body:normalizeText(x?.body||'',210)})).filter(x=>x.heading&&x.body).slice(0,3),
     steps:material(raw.steps),checklist:material(raw.checklist),
-    takeaway:normalizeText(raw.takeaway||projectContent.conclusion,125)
+    takeaway:normalizeText(raw.takeaway||projectContent.conclusion,150),
+    coverImageQuery:normalizeText(raw.coverImageQuery||'',120), detailImageQuery:normalizeText(raw.detailImageQuery||'',120),
+    formula:normalizeText(raw.formula||'',60),formulaLegend:normalizeText(raw.formulaLegend||'',140), practicalTip:normalizeText(raw.practicalTip||'',140),
+    sources:(projectContent.sources||[]).slice(0,3).map(s=>normalizeText(s.title||'',100)),
+    table:normalizeProductTable(raw.table)
   };
   if(product.sections.length<2||(!product.steps.length&&!product.checklist.length))throw new Error('В материалах проекта недостаточно сведений для практического продукта.');
   return product;
@@ -210,17 +222,20 @@ function createProductPdfBuffer(plan) {
 }
 
 
-const DEFENSE_INSTRUCTIONS = 'Ты — методист, который готовит школьника к защите индивидуального проекта. Верни только JSON: speech (связная речь на 3-5 минут, с приветствием, проблемой, целью, задачами, кратким содержанием, практической частью, демонстрацией итогового продукта и выводом), questions [{question,answer}] (минимум 5 вероятных вопросов комиссии с точными, понятными ответами). Используй только переданные сведения. Не утверждай, что опрос или эксперимент уже проведён, если это не подтверждено. Пиши естественно, без канцелярита, от первого лица ученика.';
+const DEFENSE_INSTRUCTIONS = 'Ты — методист, который готовит школьника к защите индивидуального проекта. Верни только JSON: speech (связная речь 5–10 минут, разделённая на абзацы по слайдам), speechBySlide [{number,text}] (ровно один содержательный абзац на каждый переданный слайд, строго по порядку, без повторов и без заголовков внутри text; 45–80 слов на слайд при 12 слайдах), questions [{question,answer}] (минимум 5 вероятных вопросов комиссии с точными, понятными ответами). Используй только переданные сведения. Не утверждай, что опрос или эксперимент уже проведён, если это не подтверждено. Пиши естественно, без канцелярита, от первого лица ученика.';
 async function generateDefenseMaterial(topic,projectContent,plan,product) {
   const raw=await aiJson(DEFENSE_INSTRUCTIONS,{
     topic,projectContent,
-    slides:plan.slides.map((s,i)=>({number:i+1,title:s.title,summary:s.body||s.subtitle,bullets:s.bullets})),
-    finalProduct:{format:product.format,title:product.title,sections:product.sections,takeaway:product.takeaway}
+    slides:plan.slides.map((s,i)=>({number:i+1,title:s.title,summary:s.body||s.subtitle||s.quote,bullets:s.bullets,cards:s.cards,table:s.table,steps:s.steps,isProductSlide:!!s.isProductSlide})),
+    finalProduct:{format:product.format,title:product.title,sections:product.sections,takeaway:product.takeaway,formula:product.formula,table:product.table,sources:product.sources}
   },50000);
-  const speech=cleanText(raw.speech,9000);
+  const entries=Array.isArray(raw.speechBySlide)?raw.speechBySlide:[];
+  const speechBySlide=plan.slides.map((s,i)=>({number:i+1,title:s.title,text:cleanText(entries.find(x=>x?.number===i+1)?.text||'',1800)}));
+  if(speechBySlide.some(x=>x.text.length<30))throw new Error('ИИ не синхронизировал речь со всеми слайдами.');
+  const speech=speechBySlide.map(x=>'Слайд '+x.number+'. '+x.title+'\n'+x.text).join('\n\n');
   const questions=(Array.isArray(raw.questions)?raw.questions:[]).map(x=>({question:normalizeText(x?.question||'',220),answer:normalizeText(x?.answer||'',420)})).filter(x=>x.question&&x.answer).slice(0,10);
   if(speech.length<500||questions.length<3)throw new Error('Не удалось подготовить полноценную речь для защиты и ответы на вопросы комиссии.');
-  return {speech,questions};
+  return {speech,questions,speechBySlide};
 }
 
 function normalizePlan(raw, topic, requestedCount, theme, diagramsOnly=false) {
@@ -530,7 +545,7 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
         throw new Error('Неполный итоговый продукт.');
       }
       if (instructions === DEFENSE_INSTRUCTIONS &&
-          (cleanText(parsed.speech, 9000).length < 500 ||
+          ((!Array.isArray(parsed.speechBySlide) || parsed.speechBySlide.length !== payload.slides?.length || parsed.speechBySlide.some((x,i)=>x?.number!==i+1 || !validText(x?.text))) ||
           (Array.isArray(parsed.questions) ? parsed.questions.filter(x => validText(x?.question) && validText(x?.answer)).length : 0) < 3)) {
         throw new Error('Неполная речь для защиты.');
       }
@@ -833,13 +848,13 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
   const queries = [...new Set(subjects.flatMap(value => imageSearchQueries(value)))].slice(0, 8);
   const relevance = (title, q, index) => Math.max(imageCandidateScore(title, query, index), imageCandidateScore(title, q, index));
   const endpoints = [
-    'https://commons.wikimedia.org/w/api.php',
     'https://en.wikipedia.org/w/api.php',
+    'https://commons.wikimedia.org/w/api.php',
     'https://ru.wikipedia.org/w/api.php'
   ];
   for (const [sourceIndex, endpoint] of endpoints.entries()) {
     // Do not repeatedly hammer an already rate-limited Commons endpoint.
-    for (const q of (sourceIndex === 0 ? queries.slice(0, 3) : sourceIndex === 2 ? queries.filter(q => /[а-яё]/i.test(q)).slice(0, 2) : queries.slice(0, 2))) {
+    for (const q of (sourceIndex === 1 ? queries.slice(0, 3) : sourceIndex === 2 ? queries.filter(q => /[а-яё]/i.test(q)).slice(0, 2) : queries.slice(0, 2))) {
       const remaining = deadline - Date.now();
       if (remaining < 500) return null;
       try {
@@ -916,6 +931,16 @@ async function generateImageBuffer(prompt) {
   }, { timeout: 8000 }), 8000, 'Генерация изображения');
   const b64 = result.data?.[0]?.b64_json;
   return b64 ? { bytes: Buffer.from(b64, 'base64'), mime: 'image/png' } : null;
+}
+async function prepareProductArt(product) {
+  // Generate only illustrations: every letter, number and table stays in our typesetter.
+  // Existing opt-in image generation switch continues to control paid requests.
+  if (!openai || process.env.ENABLE_AI_IMAGE_GENERATION !== 'true') return;
+  const queries=[['coverArt',product.coverImageQuery||product.title],['detailArt',product.detailImageQuery]];
+  await Promise.allSettled(queries.filter(([,query])=>query).map(async ([key,query])=>{
+    const result=await generateImageBuffer(query+'; editorial illustration for an educational printed brochure, no lettering or labels');
+    if(result?.bytes) product[key]=await sharp(result.bytes,{limitInputPixels:12000000}).resize(1000,900,{fit:'inside',withoutEnlargement:true}).jpeg({quality:86}).toBuffer();
+  }));
 }
 async function attachImages(plan) {
   const used = new Set();
@@ -1226,31 +1251,44 @@ async function createPptxBuffer(plan) {
   return Buffer.from(await pptx.write({ outputType: 'nodebuffer' }));
 }
 async function createDocxBuffer(plan) {
-  const children = [
-    new Paragraph({ text: plan.title, heading: HeadingLevel.TITLE }),
-    ...(plan.projectContent ? [new Paragraph({ text: 'Проблема', heading: HeadingLevel.HEADING_1 }), new Paragraph(plan.projectContent.problem), new Paragraph({ text: 'Цель', heading: HeadingLevel.HEADING_1 }), new Paragraph(plan.projectContent.goal), new Paragraph({ text: 'Задачи', heading: HeadingLevel.HEADING_1 }), ...plan.projectContent.tasks.map(x => new Paragraph({ text: x, bullet: { level: 0 } })), new Paragraph({ text: 'Теоретическая часть', heading: HeadingLevel.HEADING_1 }), ...plan.projectContent.theory.flatMap(x => [new Paragraph({ text: x.heading, heading: HeadingLevel.HEADING_2 }), new Paragraph(x.text)]), new Paragraph({ text: 'Практическая часть', heading: HeadingLevel.HEADING_1 }), new Paragraph(plan.projectContent.practice.method), ...plan.projectContent.practice.steps.map(x => new Paragraph({ text: x, bullet: { level: 0 } })), new Paragraph(plan.projectContent.practice.result), new Paragraph({ text: 'Заключение', heading: HeadingLevel.HEADING_1 }), new Paragraph(plan.projectContent.conclusion)] : []),
-    new Paragraph({ text: plan.summary || '' }),
-    new Paragraph({ text: 'Содержание презентации', heading: HeadingLevel.HEADING_1 })
-  ];
-  plan.slides.forEach((s, i) => {
-    children.push(new Paragraph({ text: `${i + 1}. ${s.title}`, heading: HeadingLevel.HEADING_2 }));
-    if (s.body) children.push(new Paragraph(s.body));
-    for (const b of s.bullets || []) children.push(new Paragraph({ text: b, bullet: { level: 0 } }));
-    for (const c of s.cards || []) children.push(new Paragraph({ children: [new TextRun({ text: `${c.title}: `, bold: true }), new TextRun(c.text)] }));
-  });
-  if (plan.product) {
-    children.push(new Paragraph({ text: 'Итоговый продукт проекта: ' + plan.product.format, heading: HeadingLevel.HEADING_1 }));
-    children.push(new Paragraph(plan.product.title));
-    for (const section of plan.product.sections) children.push(new Paragraph({ children: [new TextRun({ text: section.heading + ': ', bold: true }), new TextRun(section.body)] }));
-    for (const item of [...plan.product.steps, ...plan.product.checklist]) children.push(new Paragraph({ text: item, bullet: { level: 0 } }));
+  const p=plan.projectContent;
+  if(!p)throw new Error('Нет текстовой основы индивидуального проекта.');
+  const student=plan.student||{};
+  const children=[];
+  const para=(text,opts={})=>new Paragraph({text:String(text||''),spacing:{after:100,line:360},alignment:AlignmentType.JUSTIFIED,indent:{firstLine:709},...opts});
+  const center=(text,opts={})=>para(text,{alignment:AlignmentType.CENTER,indent:{firstLine:0},...opts});
+  const chapter=(text)=>para(text,{heading:HeadingLevel.HEADING_1,pageBreakBefore:true,alignment:AlignmentType.CENTER,indent:{firstLine:0}});
+  const sub=(text)=>para(text,{heading:HeadingLevel.HEADING_2,keepNext:true,indent:{firstLine:0}});
+  const label=(title,value)=>new Paragraph({children:[new TextRun({text:title+': ',bold:true}),new TextRun(String(value||''))],spacing:{after:100,line:360},alignment:AlignmentType.JUSTIFIED,indent:{firstLine:709}});
+  children.push(center(student.school||'Образовательная организация'),center('ИНДИВИДУАЛЬНЫЙ ИТОГОВЫЙ ПРОЕКТ ПО ТЕМЕ:',{spacing:{before:2800,after:260}}),center('«'+plan.title+'»',{spacing:{after:2200},heading:HeadingLevel.TITLE}),
+    para('Автор работы: '+(student.name||'ФИО'),{alignment:AlignmentType.RIGHT,indent:{firstLine:0}}),
+    para('Класс: '+(student.className||'—'),{alignment:AlignmentType.RIGHT,indent:{firstLine:0}}),
+    para('Руководитель: '+(student.teacher||'—'),{alignment:AlignmentType.RIGHT,indent:{firstLine:0}}),
+    center([student.city,new Date().getFullYear()+' год'].filter(Boolean).join(' • '),{spacing:{before:1500}}));
+  children.push(center('СОДЕРЖАНИЕ',{pageBreakBefore:true,spacing:{after:360}}),new TableOfContents('Содержание',{hyperlink:true,headingStyleRange:'1-2'}));
+  children.push(chapter('ВВЕДЕНИЕ'),para(p.introduction||p.relevance));
+  for(const [title,value] of [['Актуальность',p.relevance],['Проблема',p.problem],['Цель',p.goal],['Гипотеза',p.hypothesis],['Объект исследования',p.object],['Предмет исследования',p.subject]])if(value)children.push(label(title,value));
+  children.push(label('Задачи проекта',''),...p.tasks.map((x,i)=>para((i+1)+'. '+x)));
+  if(p.methods?.length)children.push(label('Методы исследования',p.methods.join('; ')));
+  children.push(chapter('ГЛАВА I. ТЕОРЕТИЧЕСКАЯ ЧАСТЬ'));
+  for(const [i,x] of (p.theory||[]).entries())children.push(sub('1.'+(i+1)+'. '+x.heading),...x.text.split(/\n+/).filter(Boolean).map(t=>para(t)));
+  children.push(chapter('ГЛАВА II. ПРАКТИЧЕСКАЯ ЧАСТЬ'));
+  const practice=p.practice||{};
+  if(practice.sections?.length)for(const [i,x] of practice.sections.entries())children.push(sub('2.'+(i+1)+'. '+x.heading),...x.text.split(/\n+/).filter(Boolean).map(t=>para(t)));
+  else {
+    children.push(sub('2.1. Методика работы'),para(practice.method),para(practice.materials));
+    children.push(sub('2.2. Порядок выполнения'),...(practice.steps||[]).map((x,i)=>para((i+1)+'. '+x)));
   }
-  if (plan.practicalPart) {
-    children.push(new Paragraph({ text: 'Практическая часть', heading: HeadingLevel.HEADING_1 }));
-    children.push(new Paragraph(plan.practicalPart));
+  if(practice.result)children.push(label('Результат',practice.result));
+  if(practice.limitations)children.push(label('Ограничения',practice.limitations));
+  if(plan.product){
+    children.push(sub('Проектный продукт: '+plan.product.format),para(plan.product.title),para(plan.product.subtitle));
+    for(const s of plan.product.sections||[])children.push(label(s.heading,s.body));
+    if(plan.product.imageBytes){const size=productPageSize(plan.product);const w=productIsBooklet(plan.product)?480:310;children.push(new Paragraph({alignment:AlignmentType.CENTER,children:[new ImageRun({type:'png',data:plan.product.imageBytes,transformation:{width:w,height:Math.round(w*size.height/size.width)}})]}));}
   }
-  children.push(new Paragraph({ text: 'Источники', heading: HeadingLevel.HEADING_1 }));
-  for (const src of plan.sources) children.push(new Paragraph(src.url ? `${src.title}: ${src.url}` : src.title));
-  return Packer.toBuffer(new Document({ sections: [{ children }] }));
+  children.push(chapter('ЗАКЛЮЧЕНИЕ'),para(p.conclusion),chapter('СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ'));
+  for(const [i,src] of (p.sources||plan.sources||[]).entries())children.push(para((i+1)+'. '+src.title+(src.url?' — '+src.url:''),{indent:{firstLine:0}}));
+  return Packer.toBuffer(new Document({styles:{default:{document:{run:{font:'Times New Roman',size:28,color:'000000'},paragraph:{spacing:{line:360}}}},paragraphStyles:[{id:'Heading1',name:'Heading 1',basedOn:'Normal',next:'Normal',run:{font:'Times New Roman',size:28,bold:true,color:'000000'}},{id:'Heading2',name:'Heading 2',basedOn:'Normal',next:'Normal',run:{font:'Times New Roman',size:28,bold:true,color:'000000'}}]},features:{updateFields:true},sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:1134,bottom:1134,left:1701,right:850}},titlePage:true},footers:{default:new Footer({children:[new Paragraph({alignment:AlignmentType.RIGHT,children:[new TextRun({children:[PageNumber.CURRENT]})]})]})},children}]}));
 }
 function createPresentationPdfBuffer(plan) {
   return new Promise((resolve, reject) => {
@@ -1504,13 +1542,23 @@ function createDefensePdfBuffer(plan) {
     doc.moveDown(0.5);
     doc.fillColor('#' + theme.ink).fontSize(17).text(plan.title || 'Учебный проект');
     doc.moveDown();
-    doc.fillColor('#' + theme.muted).fontSize(10).text('Подготовленный текст выступления');
+    doc.fillColor('#' + theme.muted).fontSize(10).text('Ориентировочно 5–10 минут • Синхронизировано со слайдами');
     doc.moveDown();
-    doc.fillColor('#' + theme.ink).fontSize(12).text(
-      plan.defense || ('Здравствуйте. Представляю проект на тему «' + plan.title + '». ' + (plan.summary || '') + ' ' + (plan.practicalPart || 'В ходе работы были рассмотрены основные аспекты темы и сформулированы выводы.')),
-      { lineGap: 5, paragraphGap: 8 }
-    );
-    if (plan.practicalPart) {
+    if(plan.speechBySlide?.length){
+      for(const entry of plan.speechBySlide){
+        const heading='СЛАЙД '+entry.number+'. '+entry.title;
+        doc.fontSize(11);
+        const headingHeight=doc.heightOfString(heading,{width:doc.page.width-108});
+        doc.fontSize(12);
+        const bodyHeight=doc.heightOfString(entry.text,{width:doc.page.width-108,lineGap:4});
+        if(doc.y+headingHeight+Math.min(bodyHeight,100)+24>doc.page.height-54)doc.addPage();
+        doc.moveDown(.8).fillColor('#'+theme.accent).fontSize(11).text(heading);
+        doc.moveDown(.35).fillColor('#'+theme.ink).fontSize(12).text(entry.text,{lineGap:4,paragraphGap:5});
+      }
+    }else{
+      doc.fillColor('#'+theme.ink).fontSize(12).text(plan.defense||plan.summary||'',{lineGap:5,paragraphGap:8});
+    }
+    if (plan.practicalPart && !plan.speechBySlide?.length) {
       doc.moveDown();
       doc.fillColor('#' + theme.accent).fontSize(15).text('Практическая часть');
       doc.moveDown(0.4);
@@ -1674,7 +1722,8 @@ function publicProject(plan) {
     title: plan.title,
     summary: plan.summary,
     projectContent: plan.projectContent || null,
-    product: plan.product ? { format: plan.product.format, title: plan.product.title, subtitle: plan.product.subtitle, audience: plan.product.audience, sections: plan.product.sections, steps: plan.product.steps, checklist: plan.product.checklist, takeaway: plan.product.takeaway } : null,
+    student: plan.student || null, speechBySlide: plan.speechBySlide || null,
+    product: plan.product ? { format: plan.product.format, title: plan.product.title, subtitle: plan.product.subtitle, audience: plan.product.audience, sections: plan.product.sections, steps: plan.product.steps, checklist: plan.product.checklist, takeaway: plan.product.takeaway, formula:plan.product.formula, formulaLegend:plan.product.formulaLegend, table:plan.product.table, sources:plan.product.sources, practicalTip:plan.product.practicalTip } : null,
     presentation: plan.slides.map(({ imageBytes, imageMime, imageData, ...s }) => s),
     slides: plan.slides.map(({ imageBytes, imageMime, imageData, ...s }) => s),
     practicalPart: plan.practicalPart,
@@ -1683,6 +1732,13 @@ function publicProject(plan) {
     slideCount: plan.slides.length,
     ...(plan.presentationWarning ? {presentationWarning:plan.presentationWarning} : {})
   };
+}
+function placeProductBeforeConclusion(plan) {
+  const slides=plan.slides;
+  const conclusion=slides.at(-2);
+  if(slides.at(-1)?.isProductSlide && conclusion && (/вывод|заключение|итог|главное о теме/i.test(conclusion.title||'') || conclusion.type==='conclusion')){
+    slides.splice(slides.length-2,0,slides.pop());
+  }
 }
 async function generateProject(body, onProgress = () => {}, onCheckpoint = async () => {}, onFileReady = async () => {}) {
   const topic = cleanText(body.topic, 180);
@@ -1706,6 +1762,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   // Stage 2: create and render the actual project product BEFORE planning the slides.
   onProgress(22, 'product', '🧩 Создаём итоговый продукт проекта...');
   const product = await timed('productContent', () => generateFinalProduct(topic, projectContent, body.productType));
+  await timed('productIllustrations', () => prepareProductArt(product));
   product.imageBytes = await timed('productRender', () => renderProductImageFallback(product, theme));
   if (!Buffer.isBuffer(product.imageBytes) || !product.imageBytes.length) {
     throw new Error('Не удалось сохранить изображение итогового продукта. Презентация не будет собрана без него.');
@@ -1714,7 +1771,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   const productCheckpoint = {
     format: product.format, title: product.title, subtitle: product.subtitle,
     audience: product.audience, sections: product.sections, steps: product.steps,
-    checklist: product.checklist, takeaway: product.takeaway
+    checklist: product.checklist, takeaway: product.takeaway, formula:product.formula, formulaLegend:product.formulaLegend, table:product.table, sources:product.sources, practicalTip:product.practicalTip
   };
   await onCheckpoint({ stage: 'product-created', title: topic, projectContent, product: productCheckpoint });
 
@@ -1725,7 +1782,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
     finalProduct: {
       format: product.format, title: product.title, subtitle: product.subtitle,
       audience: product.audience, sections: product.sections,
-      steps: product.steps, checklist: product.checklist, takeaway: product.takeaway
+      steps: product.steps, checklist: product.checklist, takeaway: product.takeaway, formula:product.formula, formulaLegend:product.formulaLegend, table:product.table, sources:product.sources, practicalTip:product.practicalTip
     },
     style: body.style || 'современный, профессиональный, соответствующий теме',
     student: {
@@ -1736,7 +1793,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
     },
     extraRequirements: cleanText(body.extraRequirements || body.requirements, 1200),
     requiredStructure: ['обложка и введение', 'исследовательский вопрос или проблема', 'факты и объяснения', 'практическая часть', 'содержательное раскрытие темы на последнем слайде'],
-    outputRules: 'Верни ровно requestedSlides слайдов, каждый с конкретным содержанием и собственным imageQuery. Свяжи практическую часть с finalProduct. Не добавляй фиктивную статистику, результаты, шаблоны или вымышленные ссылки.'
+    outputRules: 'Верни ровно requestedSlides слайдов, каждый с конкретным содержанием и собственным imageQuery. Свяжи практическую часть с finalProduct. Если продукт содержит таблицу или формулу, отрази её в подходящем слайде без выдуманных чисел. Последний содержательный слайд — вывод. Не добавляй фиктивную статистику, результаты, шаблоны или вымышленные ссылки.'
   };
   let plan;
   try {
@@ -1756,8 +1813,10 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
       : `Презентация собрана из подготовленного текста проекта. Доступно ${total} из ${count} запрошенных слайдов.`;
   }
   plan.projectContent = projectContent;
+  plan.student = {name:[cleanText(body.lastName,60),cleanText(body.firstName,60)].filter(Boolean).join(' '),className:cleanText(body.className,30),school:cleanText(body.school,100),teacher:cleanText(body.teacher||body.supervisor||body.teacherName,100),city:cleanText(body.city,80)};
   plan.product = product;
   appendProductSlide(plan, product, plan.slides.length+1);
+  placeProductBeforeConclusion(plan);
   await onCheckpoint({ stage: 'presentation-plan', project: publicProject(plan) });
 
   // Stage 4–5: the final slide order and product are fixed. Defense generation
@@ -1769,10 +1828,11 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
       try {
         const defenseMaterial = await generateDefenseMaterial(topic, projectContent, plan, product);
         plan.defense = defenseMaterial.speech;
+    plan.speechBySlide = defenseMaterial.speechBySlide;
         plan.projectContent.defenseQuestions = defenseMaterial.questions;
       } catch (error) {
         console.warn('[defense] Дополнительная генерация речи не удалась:', cleanText(error?.message || error, 180));
-        if (cleanText(plan.defense, 9000).length < 500) plan.defense = '';
+        plan.defense = '';
         plan.defenseWarning = 'Не удалось подготовить полную речь для защиты. Презентация и остальные материалы сохранены.';
       }
       await onCheckpoint({ stage: 'defense-ready', project: publicProject(plan) });
@@ -2006,12 +2066,16 @@ app.post('/api/edit-project', metered(async (req, res) => {
   const raw = await generateValidatedPresentation(editTopic, contentCount, editPayload, editInstructions);
   const plan = normalizePlan(raw, editTopic, contentCount, inferTheme(project.title || '', ''));
   plan.projectContent = project.projectContent || null;
+  plan.student = project.student || {};
   plan.product = await generateFinalProduct(editTopic, plan.projectContent || { conclusion: plan.summary }, project.product?.format || 'памятка');
+  await prepareProductArt(plan.product);
   plan.product.imageBytes = await renderProductImageFallback(plan.product, plan.theme);
   appendProductSlide(plan, plan.product, count);
+  placeProductBeforeConclusion(plan);
   try {
     const defenseMaterial = await generateDefenseMaterial(editTopic, plan.projectContent || { conclusion: plan.summary }, plan, plan.product);
     plan.defense = defenseMaterial.speech;
+    plan.speechBySlide = defenseMaterial.speechBySlide;
     if (plan.projectContent) plan.projectContent.defenseQuestions = defenseMaterial.questions;
   } catch (error) {
     console.warn('[defense] Edited presentation kept after speech generation error:', error.code || error.name);
@@ -2287,4 +2351,4 @@ if (process.env.NODE_ENV !== 'test') {
     if (!process.env.OPENAI_API_KEY) console.warn('OPENAI_API_KEY is not configured.');
   });
 }
-export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject };
+export { buildPptx, createPptxBuffer, createDocxBuffer, createDefensePdfBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject };

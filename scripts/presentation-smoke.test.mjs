@@ -75,8 +75,9 @@ test('provider failure after project foundation still produces a booklet and a t
  assert.equal(result.project.product.format,'Буклет');
  assert.match(result.project.presentationWarning,/из 40 запрошенных/);
  assert.equal(result.project.slides.length,result.project.slideCount);
- assert.equal(result.project.slides.at(-1).title,topic);
- assert.equal(result.project.slides.at(-1).isProductSlide,true);
+ assert.equal(result.project.slides.filter(slide=>slide.isProductSlide).length,1);
+ assert.equal(result.project.slides.find(slide=>slide.isProductSlide).title,topic);
+ assert.equal(result.project.slides.at(-1).title,'Главное о теме');
  assert.ok(result.project.slides.some(slide=>slide.title==='Сравнение расходов'));
  const file=name=>Buffer.from(result.files.find(f=>f.name===name).base64,'base64');
  const png=file('Итоговый_продукт.png');
@@ -91,4 +92,19 @@ test('provider failure after project foundation still produces a booklet and a t
  assert.ok(pptx.includes(Buffer.from('ppt/media/')));
  assert.ok(pptx.includes(Buffer.from('ppt/slides/slide'+result.project.slideCount+'.xml')));
  assert.ok(!pptx.includes(Buffer.from('ppt/slides/slide'+(result.project.slideCount+1)+'.xml')));
+});
+
+test('reference-style booklet exports eight-row table, formula and sources as A4 PNG/PDF',async()=>{
+ const {renderProductImageFallback,createProductPdfBuffer}=await import('../server.js');
+ const product={format:'Буклет',title:'Сила тяжести на планетах',subtitle:'Как сравнить сведения и понять, на чём основан вывод',audience:'Для учащихся',sections:[{heading:'Сначала — понятия',body:'Уточните величину и её единицы.'},{heading:'Сравнивайте одинаковое',body:'Для каждой планеты соберите сведения об одном показателе.'},{heading:'Затем — вывод',body:'Сформулируйте вывод на основе проверенных сведений.'}],steps:['Выберите показатель','Проверьте единицы'],checklist:['Указана величина','Записан источник'],takeaway:'Сравнивайте данные одного показателя.',formula:'F = mg',formulaLegend:'F — сила, m — масса, g — ускорение',table:{headers:['Планета','Значение g','Единицы','Источник'],rows:['Меркурий','Венера','Земля','Марс','Юпитер','Сатурн','Уран','Нептун'].map(x=>[x,'','','']),caption:'Рабочая таблица'},sources:['Учебник физики','Справочник единиц'],practicalTip:'Не смешивайте величины.'};
+ const png=await renderProductImageFallback(product,{accent:'245C89',accent2:'B6D7EF'});
+ assert.equal(png.readUInt32BE(16),1754); assert.equal(png.readUInt32BE(20),1240);
+ const pdf=await createProductPdfBuffer({product:{...product,imageBytes:png}});
+ assert.match(pdf.toString('latin1'),/\/Type\s*\/Page\b/);
+});
+test('individual report and slide-aligned speech export independently',async()=>{
+ const {createDocxBuffer,createDefensePdfBuffer}=await import('../server.js');
+ const report={title:'Проверка проекта',summary:'Описание',student:{name:'Тестовый ученик',className:'9'},projectContent:{problem:'Проблема',goal:'Цель',tasks:['Задача'],relevance:'Актуальность',theory:[{heading:'Понятия',text:'Теоретическая часть'}],practice:{method:'Метод',steps:['Шаг']},conclusion:'Вывод',sources:[],defenseQuestions:[{question:'Вопрос?',answer:'Ответ.'}]},speechBySlide:[{number:1,title:'Обложка',text:'Представляю работу.'},{number:2,title:'Вывод',text:'Подводим итоги.'}],defense:'Речь',sources:[]};
+ const doc=await createDocxBuffer(report);assert.equal(doc.subarray(0,4).toString('hex'),'504b0304');assert.ok(doc.includes(Buffer.from('word/document.xml')));
+ const pdf=await createDefensePdfBuffer(report);assert.equal(pdf.subarray(0,5).toString(),'%PDF-');assert.ok(pdf.length>1000);
 });
