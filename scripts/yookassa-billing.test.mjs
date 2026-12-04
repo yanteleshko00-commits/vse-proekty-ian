@@ -80,3 +80,16 @@ test('readiness independently diagnoses both services without logging secrets or
   assert.ok(!logs.join(' ').includes(env.PAYMENT_WEBHOOK_SECRET));
  }
 });
+
+test('refund webhook reads payment rather than trusting notification amounts',async()=>{
+ const f=fixture('live');await f.billing.create(user,'mini',order);f.complete();f.mutate(p=>p.refunded_amount={currency:'RUB',value:'49.50'});
+ await f.billing.webhook({type:'notification',event:'refund.succeeded',object:{payment_id:id,amount:{currency:'RUB',value:'99.00'}}});
+ assert.equal(f.grants[0].refundedKopecks,4950);f.mutate(p=>p.refunded_amount={currency:'RUB',value:'100.00'});
+ await assert.rejects(f.billing.webhook({type:'notification',event:'refund.succeeded',object:{payment_id:id}}),{status:502});assert.equal(f.grants.length,1);
+});
+test('reconciliation recovers missed payment without creating another charge',async()=>{
+ const f=fixture('live');await f.billing.create(user,'mini',order);f.complete();const payment=await f.billing.status(user,id);assert.equal(payment.credited,true);
+ const calls=[];const env={YOOKASSA_MODE:'live',YOOKASSA_LIVE_APPROVED:'1',YOOKASSA_SHOP_ID:'12345',YOOKASSA_SECRET_KEY:'live_fake',PAYMENT_WEBHOOK_SECRET:'x'.repeat(32),YOOKASSA_RETURN_ORIGIN:'https://project.example'};
+ let row;const b=createBilling({env,authOrigin,fetchImpl:async(url,opt)=>{calls.push({url,method:opt.method});if(url.startsWith(authOrigin))return Response.json({ok:true});if(opt.method==='POST'){const d=JSON.parse(opt.body);row={id,status:'pending',paid:false,amount:d.amount,metadata:d.metadata,test:false,recipient:{account_id:'12345'},confirmation:{confirmation_url:'https://yoomoney.ru/checkout/test'}};return Response.json(row);}return Response.json({items:[row]});}});
+ await b.create(user,'mini',order);row.status='succeeded';row.paid=true;calls.length=0;assert.deepEqual(await b.reconcile(),{checked:1,failed:0,truncated:false});assert.equal(calls[0].method,'GET');assert.equal(calls[1].url,authOrigin+'/v1/internal/payments/grant');
+});
