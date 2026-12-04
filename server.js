@@ -1,4 +1,5 @@
 import {createBilling,mountBilling,verifyBillingReadiness} from './nexora/yookassa-billing.js';
+import {mountLobbyBillingRelay,lobbyBillingOnly} from './nexora/lobby-billing.js';
 import {badAnswer} from './nexora/deepseek-quality.js';
 import {enrichProjectInParallel} from './project-enrichment.js';
 const PROJECT_PIPELINE_VERSION = 'parallel-enrichment-v1';
@@ -98,7 +99,9 @@ app.use((req,res,next)=>{
 });
 app.use(express.json({ limit: '4mb' }));
 app.use(express.urlencoded({ extended: false, limit: '256kb' }));
-mountBilling(app,{billing:createBilling({authOrigin:AUTH_PUBLIC_URL}),liveProjectAccount,takeRate});
+const billing=createBilling({authOrigin:AUTH_PUBLIC_URL});
+mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly:lobbyBillingOnly()});
+mountLobbyBillingRelay(app,{billing,projectAuthCall,takeRate});
 void verifyBillingReadiness({authOrigin:AUTH_PUBLIC_URL});
 
 

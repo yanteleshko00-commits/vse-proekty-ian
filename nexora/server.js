@@ -5,6 +5,8 @@ import {serviceConfig,publicHtml,boundedInt,allowStartupSmoke,createRateLimiter,
 const serviceUrls=serviceConfig();
 import {publicAccountsEnabled,renderAccountControls} from './public-account-controls.js';
 const publicAccounts=publicAccountsEnabled();
+import {handleLobbyBilling,lobbyBillingEnabled} from './lobby-billing.js';
+const lobbyBilling=lobbyBillingEnabled();
 import {createStudioGateway,unifiedNavigation} from './studio-gateway.js';
 const studioGateway=createStudioGateway(serviceUrls);
 import {readPublicFile,sendPublicAsset} from './public-performance.js';
@@ -139,7 +141,7 @@ async function startLogin(req, res) {
   if (requestedMode === 'register') params.set('mode', 'register');
   const imageState=new URL(req.url,appUrl(req)).searchParams.get('image_state')||'';
   const requestedStudio=new URL(req.url,appUrl(req)).searchParams.get('studio');
-  const oauthCookie = Buffer.from(JSON.stringify({ state, verifier, redirectUri, studio:['image','math','text'].includes(requestedStudio)?requestedStudio:'image', imageState:/^[A-Za-z0-9_-]{43}$/.test(imageState)?imageState:null })).toString('base64url');
+  const oauthCookie = Buffer.from(JSON.stringify({ state, verifier, redirectUri, studio:['image','math','text'].includes(requestedStudio)?requestedStudio:'image', imageState:/^[A-Za-z0-9_-]{43}$/.test(imageState)?imageState:null,billing:lobbyBilling&&new URL(req.url,appUrl(req)).searchParams.get('billing')==='1' })).toString('base64url');
   const cookieHeaders = [cookie('nexora_oauth', oauthCookie, 300)];
   if (!cookies.ecosystem_device) cookieHeaders.push(cookie('ecosystem_device', deviceToken, 315360000));
   const headers = { 'Set-Cookie': cookieHeaders };
@@ -184,7 +186,7 @@ async function finishLogin(req, res, url) {
         cookie('nexora_oauth', '', 0)
       ]
     };
-    redirect(res, /^[A-Za-z0-9_-]{43}$/.test(oauth.imageState||'')?'/auth/'+(['image','math','text'].includes(oauth.studio)?oauth.studio:'image')+'?state='+encodeURIComponent(oauth.imageState):'/', headers);
+    redirect(res, /^[A-Za-z0-9_-]{43}$/.test(oauth.imageState||'')?'/auth/'+(['image','math','text'].includes(oauth.studio)?oauth.studio:'image')+'?state='+encodeURIComponent(oauth.imageState):oauth.billing&&lobbyBilling?'/billing.html':'/', headers);
   } catch (error) {
     console.error('NEXORA OAuth request failed:', error.message);
     redirect(res, '/?login=failed', { 'Set-Cookie': cookie('nexora_oauth', '', 0) });
@@ -761,6 +763,12 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   let url;
   try { url = new URL(req.url, base); } catch { return send(res, 400, 'Bad Request'); }
 
+  if(await handleLobbyBilling(req,res,url,{readSession,readJson,send}))return;
+  if(lobbyBilling&&req.method==='GET'&&['/billing.html','/assets/yookassa-checkout.js'].includes(url.pathname)){
+    const html=url.pathname==='/billing.html';
+    const name=html?'billing.html':'assets/yookassa-checkout.js';
+    try{return send(res,200,await readFile(join(publicDir,name)),{'Content-Type':html?'text/html; charset=utf-8':'text/javascript; charset=utf-8','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",'Referrer-Policy':'no-referrer'});}catch{return send(res,503,'Оплата временно недоступна.');}
+  }
   if(await studioGateway(req,res,url,base))return;
   if(['/api/visitors/ping','/nexora-visitors.js','/internal/visitors/ingest'].includes(url.pathname)&&await handleAnalytics(req,res,url.pathname,{site:'nexora-lobby',collector:true,registered:req=>Boolean(readSession(req)?.sessionId)}))return;
   if(serveBrand(req,res,url.pathname,"NEXORA"))return;
@@ -1079,7 +1087,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
 
   if (url.pathname === '/' || url.pathname === '/index.html') {
     try {
-      const html=Buffer.from(renderAccountControls(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))),serviceUrls),publicAccounts));
+      const html=Buffer.from(renderAccountControls(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))),serviceUrls),publicAccounts,lobbyBilling));
       return sendPublicAsset(req,res,'index.html',html,{
         'Content-Type': 'text/html; charset=utf-8',
         'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'",
