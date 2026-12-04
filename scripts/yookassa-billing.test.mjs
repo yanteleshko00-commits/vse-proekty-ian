@@ -40,3 +40,16 @@ test('untrusted confirmation URL rejected',async()=>{
  const env={YOOKASSA_MODE:'test',YOOKASSA_SHOP_ID:'12345',YOOKASSA_SECRET_KEY:'test_fake',PAYMENT_WEBHOOK_SECRET:'x'.repeat(32),YOOKASSA_RETURN_ORIGIN:'https://project.example'};
  const b=createBilling({env,authOrigin,fetchImpl:async(_url,opt)=>{const d=JSON.parse(opt.body);return Response.json({id,status:'pending',paid:false,amount:d.amount,metadata:d.metadata,test:true,recipient:{account_id:'12345'},confirmation:{confirmation_url:'https://evil.example'}});}});await assert.rejects(b.create(user,'mini',order),{status:502});
 });
+
+test('live purchases are restricted to the designated owner',()=>{
+ assert.equal(fixture('live').billing.canPurchase(user),false);
+ const b=fixture('live',{YOOKASSA_PILOT_USER_ID:user}).billing;
+ assert.equal(b.canPurchase(user),true);assert.equal(b.canPurchase(other),false);
+});
+test('live preflight is read-only on provider and rejects unavailable grant authorization',async()=>{
+ const env={YOOKASSA_MODE:'live',YOOKASSA_LIVE_APPROVED:'1',YOOKASSA_SHOP_ID:'12345',YOOKASSA_SECRET_KEY:'live_fake',PAYMENT_WEBHOOK_SECRET:'x'.repeat(32),YOOKASSA_RETURN_ORIGIN:'https://project.example',YOOKASSA_PILOT_USER_ID:user};
+ let calls=[],authOK=false;
+ const b=createBilling({env,authOrigin,fetchImpl:async(url,opt)=>{calls.push([url,opt.method,opt.body]);return url.startsWith(authOrigin)?Response.json({error:authOK?'invalid_payment_event':'payment_webhook_authentication_failed'},{status:authOK?400:401}):Response.json({items:[]});}});
+ await assert.rejects(b.preflight(),{status:503});authOK=true;await b.preflight();
+ assert.equal(calls[0][1],'GET');assert.equal(calls[0][2],undefined);assert.equal(calls[1][2],'{}');
+});
