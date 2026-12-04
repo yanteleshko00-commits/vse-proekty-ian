@@ -2308,4 +2308,4 @@ if (process.env.NODE_ENV !== 'test') {
     if (!process.env.OPENAI_API_KEY) console.warn('OPENAI_API_KEY is not configured.');
   });
 }
-export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject };
+export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject, validatePresentationPlan };
