@@ -133,7 +133,7 @@ const gameAdapter=legacyLook=>String.raw`<meta http-equiv="Content-Security-Poli
   const look=controls?.includes('look')??legacyLook;
   const horizontal=controls?.includes('horizontal')??true,vertical=controls?.includes('vertical')??true;
   if(!look&&!horizontal&&!vertical)return;
-  if(Math.max(Math.abs(dx),Math.abs(dy))<24&&!touch.active)return;
+  if(!touch.active&&Math.max(look||horizontal?Math.abs(dx):0,look||vertical?Math.abs(dy):0)<24)return;
   touch.active=true;
   if(look)document.dispatchEvent(new CustomEvent('nexora-game-look',{detail:{dx:stepX,dy:stepY,source:'touch'}}));
   else{
@@ -212,10 +212,32 @@ const gameAdapter=legacyLook=>String.raw`<meta http-equiv="Content-Security-Poli
      if(!restart?.matches('button:not(:disabled)')||!qaVisible(restart)){report('После старта недоступна кнопка «Заново».');return;}
      if(document.documentElement.scrollWidth>innerWidth+2){report('Во время игры интерфейс выходит за ширину экрана.');return;}
      if(!verdict.canvasSamples&&![...document.querySelectorAll('[data-nx-game-field]')].some(qaVisible)){report('После старта не видно игровое поле.');return;}
+     // Stationary canvas is not evidence that movement works. Do not apply
+     // this heuristic to pointer-only or DOM turn-based puzzles.
+     const motion=controls.some(mode=>['horizontal','vertical','look'].includes(mode));
+     if(motion&&verdict.canvasSamples>=4&&verdict.changes<2){report('Игровая сцена не меняется при проверке движения или обзора.');return;}
      restart.click();
+     // A restart may return to onboarding or immediately resume the game.
+     // Exercise a second launch and sample fresh frames.
+     setTimeout(()=>{
+      if(runtimeFailed)return;
+      const again=qaVisibleStart();if(again)again.click();
+      qaSamples.clear();qaFrameCount=0;qaStarted=performance.now();
+      const restartTimer=setInterval(()=>{if(!runtimeFailed)qaSample(true)},400);
+      setTimeout(()=>{
+       clearInterval(restartTimer);if(runtimeFailed)return;
+       const second=qaVisualVerdict();
+       if(second.error){report('После перезапуска: '+second.error);return;}
+       if(document.documentElement.scrollWidth>innerWidth+2){report('После перезапуска интерфейс выходит за ширину экрана.');return;}
+       if(!second.canvasSamples&&![...document.querySelectorAll('[data-nx-game-field]')].some(qaVisible)){report('После перезапуска не видно игровое поле.');return;}
+       if(!qaVisible(document.querySelector('[data-nx-game-restart]'))){report('После перезапуска недоступна кнопка «Заново».');return;}
+       parent.postMessage({type:'nexora-game-ready',qa:{...verdict,controls,restartRendered:true}},'*');
+      },2400);
+     },450);
+     return;
     }
-    setTimeout(()=>{if(!runtimeFailed)parent.postMessage({type:'nexora-game-ready',qa:{...verdict,controls}},'*');},qaContract?450:0);
-   },5800);
+    parent.postMessage({type:'nexora-game-ready',qa:{...verdict,controls}},'*');
+   },qaContract?8500:5800);
   },450);
  },{once:true});
  window.addEventListener('message',e=>{
