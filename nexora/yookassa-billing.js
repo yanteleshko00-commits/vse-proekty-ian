@@ -63,10 +63,11 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
  async function webhook(body){ready();if(body?.type!=='notification'||body.event!=='payment.succeeded')return;const p=await read(body.object?.id);if(p.id!==body.object.id)throw fail(502,'Не совпадает номер платежа.');const info=verified(p);if(!info)return;if(p.status!=='succeeded'||p.paid!==true)throw fail(503,'Платёж пока не подтверждён.');await settle(p,info);}
  return {enabled,mode,origin,canPurchase,preflight,verifyProvider,verifyGrant,create,status,webhook};
 }
-export function mountBilling(app,{billing,liveProjectAccount,takeRate}){
+export function mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly=false}){
  const guard=fn=>async(req,res)=>{res.set('Cache-Control','no-store');try{await fn(req,res);}catch(e){res.status(Number.isInteger(e.status)&&e.status>=400&&e.status<=599?e.status:503).json({error:e.status?e.message:'Оплата временно недоступна.'});}};
- app.get('/api/billing/config',guard(async(_req,res)=>res.json({enabled:billing.enabled,test:billing.mode==='test',plans})));
+ app.get('/api/billing/config',guard(async(_req,res)=>res.json({enabled:billing.enabled&&!lobbyOnly,test:billing.mode==='test',plans})));
  app.post('/api/billing/create',guard(async(req,res)=>{
+  if(lobbyOnly)throw fail(403,'Откройте оплату в NEXORA Lobby.');
   if(!billing.enabled)throw fail(503,'Оплата пока не подключена.');
   if(req.get('origin')!==billing.origin||!req.is('application/json'))throw fail(403,'Запрос отклонён.');
   const {user}=await liveProjectAccount(req);
