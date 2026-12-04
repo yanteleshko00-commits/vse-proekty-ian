@@ -1,4 +1,5 @@
 import {OFFLINE_CAMPAIGN,OFFLINE_HUD,OFFLINE_STYLE} from './game-campaign.js';
+import {GAME_TOUCH_CSS,GAME_TOUCH_GUARD} from './game-controls.js';
 
 // Three compact offline games. Never embed the NEXORA Game Studio page in a preview.
 const TEMPLATE=String.raw`<!doctype html><html lang="ru"><head><meta charset="utf-8">
@@ -11,7 +12,7 @@ header strong{font-size:16px}header span{font-size:12px;color:#a8b9e1}
 canvas{display:block;width:100%;height:auto;aspect-ratio:12/7;touch-action:none;border:1px solid #395375;border-radius:14px;background:#182744}
 footer{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-top:10px}
 footer span{font-size:14px;color:#adbedc}button{min-height:44px;border:0;border-radius:10px;padding:9px 13px;background:#6981ed;color:#fff;font-weight:700}
-${OFFLINE_STYLE}</style></head><body><div class="wrap">
+${OFFLINE_STYLE}${GAME_TOUCH_CSS}</style></head><body><div class="wrap">
 <header><strong id="title">Игра</strong><span id="score">Очки: 0</span></header>
 ${OFFLINE_HUD}
 <canvas id="board" width="720" height="420" aria-label="Игровое поле"></canvas>
@@ -19,6 +20,7 @@ ${OFFLINE_HUD}
 </div><script>
 (function(){
 "use strict";
+${GAME_TOUCH_GUARD}
 const cfg=__CONFIG__,mode=cfg.mode,W=720,H=420,canvas=document.getElementById("board"),ctx=canvas.getContext("2d");
 const held=new Set();let state,last=performance.now();
 ${OFFLINE_CAMPAIGN}

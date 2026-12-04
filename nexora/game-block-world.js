@@ -1,4 +1,5 @@
 import {OFFLINE_CAMPAIGN,OFFLINE_HUD,OFFLINE_STYLE} from './game-campaign.js';
+import {GAME_TOUCH_CSS,GAME_TOUCH_GUARD} from './game-controls.js';
 
 // Original 2D block sandbox, inspired by common voxel survival game mechanics.
 // Completely offline: no external assets, packages, iframe, or network access.
@@ -15,7 +16,7 @@ canvas{width:100%;height:auto;aspect-ratio:12/7;display:block;border-radius:15px
 .toolbar button{min-height:44px;border:1px solid #536a92;border-radius:10px;background:#253957;color:#ecf6ff;padding:9px 11px;font-size:12px;font-weight:750}
 .toolbar button.active{background:#486dd1;border-color:#88b0ff}
 .help{margin:10px 2px 0;color:#b9cde5;font-size:14px;line-height:1.5}
-${OFFLINE_STYLE}</style></head><body><div class="wrap">
+${OFFLINE_STYLE}${GAME_TOUCH_CSS}</style></head><body><div class="wrap">
 <header><strong>⛏ Блочный мир · NEXORA</strong><span id="resources">Добыто: 0 · Блоки: 6</span></header>
 ${OFFLINE_HUD}
 <canvas id="world" width="720" height="420" aria-label="Двумерный мир: копайте блоки, стройте и исследуйте"></canvas>
@@ -29,6 +30,7 @@ ${OFFLINE_HUD}
 <script>
 (function(){
 "use strict";
+${GAME_TOUCH_GUARD}
 const canvas=document.getElementById("world"),ctx=canvas.getContext("2d"),T=30,WW=64,HH=22;
 const keys=new Set(),grid=[],ground=[],clouds=[],player={x:6,y:7,vx:0,vy:0,dir:1,grounded:false};
 let mode="mine",found=0,ore=0,placed=0,blocks=6,last=performance.now(),camera=0,started=false,level=1;

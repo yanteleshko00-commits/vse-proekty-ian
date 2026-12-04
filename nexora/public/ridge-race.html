@@ -39,6 +39,7 @@ h1{margin:0;font-size:clamp(1.7rem,8vw,3rem);line-height:1;letter-spacing:-.05em
 #start{min-width:130px;padding:8px 18px;font-weight:750;color:#102432;background:#f8bf71;border-color:#ffc878}
 #touch{display:none;grid-template-columns:1fr 1fr 1.6fr;gap:8px;padding:8px 10px max(8px,env(safe-area-inset-bottom));background:#102432}
 #touch button{touch-action:none;user-select:none;font-size:1.13rem}#touch [data-key=Space]{color:#102432;background:#9be7d4}
+#course :is(canvas,button),#touch,#touch button{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 #touch button:not([data-key=Space]){font-size:1.5rem}
 #touch button:active{background:#426675;color:#fff}
 @media(any-pointer:coarse){#touch{display:grid}}
@@ -199,6 +200,11 @@ function display(){
  $("percent").textContent=Math.ceil(state.charge)+"%";
 }
 function listen(){
+ for(const name of ["contextmenu","selectstart","dragstart"]){
+  document.addEventListener(name,event=>{
+   if(event.target.closest?.("#course canvas,#course button,#touch"))event.preventDefault();
+  },true);
+ }
  $("start").addEventListener("click",()=>restart(nextLevel));
  $("again").addEventListener("click",()=>restart());
  document.addEventListener("keydown",event=>{

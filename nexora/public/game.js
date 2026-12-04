@@ -10,6 +10,11 @@ const tones={
 };
 const GAME_KINDS=["auto","catch","snake","target"];
 const LEVELS=10;
+for(const name of ["contextmenu","selectstart","dragstart"]){
+ document.addEventListener(name,event=>{
+  if(event.target.closest?.("#play-area canvas,#play-area .controls button,#ai-game-view.nx-game-playing button"))event.preventDefault();
+ },true);
+}
 const rocks=[{x:3,y:3},{x:17,y:10},{x:16,y:4},{x:5,y:11},{x:10,y:3},{x:11,y:11},{x:19,y:7},{x:2,y:7}];
 let type="auto",plan=null,status="idle",last=0,frame=0,session=null,held=new Set(),loading=false;
 function text(id,value){$(id).textContent=String(value)}
