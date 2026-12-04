@@ -214,6 +214,9 @@ body:has(#classic-workspace:not([hidden])) .classic-head{display:flex}
 .nx-race-links{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:12px}
 .nx-race-links a{display:inline-flex;align-items:center;min-height:44px;color:var(--nx-accent,#7756d8);font-size:.875rem;text-decoration:underline;text-underline-offset:3px}
 .nx-race-links a:first-child{font-weight:750}
+.nx-classic-level{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;margin:0 0 12px;padding:10px 12px;border:1px solid var(--nx-line);border-radius:12px}
+.nx-classic-level progress{width:100%;grid-column:1/-1;accent-color:var(--nx-accent,#7756d8)}
+.nx-classic-level p{grid-column:1/-1;margin:0}.nx-classic-level p:empty{display:none}
 #ai-game-view.nx-game-playing{padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
 #ai-game-view.nx-game-playing .nx-player-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0}
 #ai-game-view.nx-game-playing #ai-design-brief{display:none}
@@ -705,7 +708,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
     <a href="/game/ridge-race">Играть в «Горный спринт»</a>
     <a href="/game/ridge-race" download="gorny-sprint.html">Скачать HTML</a>
    </div>
-   <p class="hint">Без входа в аккаунт. ИИ анализирует любую идею и создаёт 2D или настоящую 3D-игру на WebGL. На телефоне есть свайпы и экранные кнопки. Если ИИ не справится, покажем ошибку, а не другую игру.</p>
+   <p class="hint">Без входа в аккаунт. Опишите игру, чтобы получить 2D или 3D кампанию из десяти уровней для компьютера и телефона.</p>
    <button type="button" id="ai-classic-toggle" class="ai-classic-link">Открыть классические мини-игры →</button>
    <div id="ai-error" class="error" role="alert" hidden></div>
 
@@ -792,13 +795,18 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
    </div>
    <button id="generate" type="button" class="create">Далее — к вопросам →</button>
    <div id="error" class="error" role="alert"></div>
-   <p class="hint">Первая версия умеет создавать игры на трёх механиках: «Змейка», «Лови звёзды», «Меткость». ИИ помогает с оформлением идеи, но не создаёт произвольный код. Можно играть на iPhone и сохранить автономную HTML-версию.</p>
+   <p class="hint">У каждой классической игры десять уровней. Выберите механику, сложность и оформление. Готовую игру можно скачать как HTML.</p>
   </section>
   <section class="card" id="result-card" aria-labelledby="result-title">
    <div class="card-top"><h2 id="result-title">Ваша игра</h2><span class="card-note" id="state-label">02 / PREVIEW</span></div>
    <div class="stage" id="stage"><span class="stage-icon" id="stage-icon">✦</span><strong id="stage-title">Игра появится здесь</strong><p id="stage-description">Выберите тип, придумайте идею и нажмите «Создать игру». Затем можно играть прямо на телефоне или компьютере.</p></div>
    <div id="play-area">
     <div class="game-head"><div><h3 id="game-title">Новая игра</h3><p id="instructions">Управляйте героем и набирайте очки.</p></div><div class="scoreboard"><span id="score">Очки: 0</span><span id="time">Время: 0</span><span id="lives">Жизни: 3</span></div></div>
+    <div class="nx-classic-level">
+     <strong id="classic-level" data-nx-level="1">Уровень 1 / 10</strong><span id="classic-goal"></span>
+     <progress id="classic-progress" max="10" value="0" aria-label="Прогресс уровня"></progress>
+     <p id="classic-message" role="status"></p>
+    </div>
     <div class="game-frame"><canvas id="game" width="660" height="420" role="img" aria-label="Игровое поле; используйте кнопки под ним"></canvas></div>
     <div class="controls">
      <button class="ctrl" type="button" data-dir="left" aria-label="Налево">←</button>
@@ -828,7 +836,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
  </div>
 </div>
 <script src="/game.js"></script>
-<script src="/game-builder.js?v=20261202-2" defer></script>
+<script src="/game-builder.js?v=20261204-3" defer></script>
 <style id="nexora-argosha-widget-style">
 
 /* Shared Argosha launcher across NEXORA sites: one widget, no duplicate AI keys. */

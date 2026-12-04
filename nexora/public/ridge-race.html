@@ -12,13 +12,14 @@ body{margin:0;display:grid;grid-template-rows:minmax(0,1fr) auto;height:100vh;he
 button{color:inherit;font:inherit;cursor:pointer;min-height:44px;border-radius:12px;border:1px solid #e8f7ef38;background:#1a303d}
 button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 [hidden]{display:none!important}
-#course{position:relative;min-width:0;min-height:0;overflow:hidden;isolation:isolate;background:radial-gradient(circle at 75% 21%,#fff5b9 0 3%,#ffd1a068 3.2% 14%,transparent 23%),linear-gradient(180deg,#244957 0%,#80aaa0 28%,#dfb591 44%,#4e7771 62%,#274f50 100%)}
+#course{position:relative;min-width:0;min-height:0;overflow:hidden;isolation:isolate;background:radial-gradient(circle at 75% 21%,#fff5b9 0 3%,#ffd1a068 3.2% 14%,transparent 23%),linear-gradient(180deg,var(--sky,#244957) 0%,var(--mist,#80aaa0) 28%,#dfb591 44%,#4e7771 62%,#274f50 100%)}
 canvas{display:block;width:100%;height:100%;touch-action:none}
 #hud{position:absolute;inset:10px 10px auto;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:start}
 .stats,.gauges{background:#102332e9;border:1px solid #b1dbce40;border-radius:13px;padding:8px 10px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 10px}
 .stats small,.gauges small{display:block;color:#b9d1d1;font-size:.7rem;white-space:nowrap}
 .stats output{font-size:clamp(.95rem,3.8vw,1.35rem);font-variant-numeric:tabular-nums;white-space:nowrap}
+#race-level{grid-column:1/-1;color:#ffe0a2;font-size:.86rem;overflow-wrap:anywhere}
 #again{padding-inline:10px;font-size:.82rem}
 .gauges{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .gauges label{min-width:0}
@@ -50,13 +51,14 @@ body:has(#menu:not([hidden])) #touch{display:none}
  <canvas aria-label="Горная трасса и автомобили"></canvas>
  <div id="hud" hidden>
   <div class="stats">
+   <span id="race-level" data-nx-level="1">Уровень 1 / 10</span>
    <div><small>Скорость</small><output id="speed">0</output><small>км/ч</small></div>
    <div><small>Время</small><output id="clock">0.0</output><small>сек</small></div>
    <div><small>Машина</small><output id="lives">3 / 3</output></div>
   </div>
   <button id="again" type="button" data-nx-game-restart>Заново</button>
   <div class="gauges">
-   <label><small>До финиша <span id="remaining">1 260 м</span></small><progress id="progress" max="1260" value="0"></progress></label>
+   <label><small>До финиша <span id="remaining">480 м</span></small><progress id="progress" max="480" value="0"></progress></label>
    <label><small>Нитро <span id="percent">45%</span></small><progress id="charge" max="100" value="45"></progress></label>
   </div>
  </div>
@@ -64,7 +66,7 @@ body:has(#menu:not([hidden])) #touch{display:none}
  <div id="menu">
   <article>
    <h1>Горный спринт</h1>
-   <p id="help" data-nx-game-help>Доберитесь до финиша, объезжая трафик. Бирюзовые заряды пополняют нитро. На компьютере рулите стрелками или A/D, ускоряйтесь пробелом. На телефоне удерживайте кнопки под трассой.</p>
+   <p id="help" data-nx-game-help>Пройдите десять перевалов. Обгоняйте трафик и подбирайте бирюзовые заряды для нитро. Рулите стрелками или A/D, ускоряйтесь пробелом или кнопкой под трассой.</p>
    <p id="result" hidden></p>
    <div class="menu-actions">
     <button id="start" type="button" data-nx-game-start>Играть</button>
@@ -82,7 +84,19 @@ body:has(#menu:not([hidden])) #touch{display:none}
 "use strict";
 const $=id=>document.getElementById(id);
 const canvas=document.querySelector("canvas");
-const finish=1260;
+const tracks=[
+ ["Первый перевал",480,3.6,69,55,108,"#254f61","#9dc2ab"],
+ ["Хвойная долина",490,5.2,58,51,98,"#1d4f50","#7bc9a5"],
+ ["Над рекой",515,7.2,55,54,89,"#25587a","#89bdd0"],
+ ["Северный склон",550,6.8,43,49,115,"#35496d","#c0c5d9"],
+ ["Медные скалы",575,5.1,42,45,95,"#724d62","#eba292"],
+ ["Крутые виражи",610,8.0,41,46,87,"#514464","#ba9ccb"],
+ ["Туманный хребет",630,8.9,37,42,101,"#38516a","#a7c7c7"],
+ ["Золотой каньон",650,7.6,31,42,77,"#714952","#edbb7b"],
+ ["Синий серпантин",675,8.2,30,39,90,"#203b6a","#7f9bcf"],
+ ["Последний перевал",720,9.3,28,37,83,"#3e2f5c","#d99eb5"]
+];
+let finish=tracks[0][1],trackStage=tracks[0],nextLevel=1,totalTime=0;
 const laneWidth=3.35;
 const playerZ=13;
 const reduceMotion=matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -99,17 +113,28 @@ const colors={
  wheel:[.04,.07,.10], glass:[.18,.34,.42], red:[1,.26,.23]
 };
 let state,newFrame,time=0,nextHud=0;
-function track(at){return 6*Math.sin(at/60)+9*Math.sin(at/145)-4*Math.sin(at/29);}
-function initialState(active){
- const traffic=Array.from({length:34},(_,i)=>({
-  z:100+i*45+(i%3)*7,x:([-1,1,0,1,-1,0][i%6])*laneWidth,speed:14+(i%5)*2,
+function track(at){
+ const [, ,curve,bend]=trackStage;
+ return curve*Math.sin(at/bend)+9*Math.sin(at/145)-4*Math.sin(at/(bend*.54));
+}
+function initialState(active,level=1){
+ trackStage=tracks[level-1];finish=trackStage[1];
+ const [title,, , ,trafficGap,cellGap,sky,mist]=trackStage;
+ $("course").style.setProperty("--sky",sky);
+ $("course").style.setProperty("--mist",mist);
+ $("race-level").dataset.nxLevel=level;
+ $("race-level").textContent=level+" / "+tracks.length+" · "+title;
+ $("progress").max=finish;
+ const traffic=Array.from({length:Math.ceil(finish/trafficGap)+6},(_,i)=>({
+  z:75+i*trafficGap+(i%3)*7,x:([-1,1,0,1,-1,0][(i+level-1)%6])*laneWidth,speed:12+(i%5)*2+level*.2,
   color:[[.83,.41,.32],[.92,.76,.45],[.42,.60,.75]][i%3],passed:false
  }));
- const cells=Array.from({length:10},(_,i)=>({z:125+103*i,x:[1,0,-1,0][i%4]*laneWidth,taken:false}));
- return {active,x:0,speed:active?22:0,position:0,elapsed:0,integrity:3,charge:45,immune:0,boosting:false,steering:0,traffic,cells,passes:0,noticeTill:0,nextSector:1};
+ const cells=Array.from({length:Math.floor(finish/cellGap)},(_,i)=>({z:85+cellGap*i,x:[1,0,-1,0][(i+level-1)%4]*laneWidth,taken:false}));
+ return {active,level,x:0,speed:active?22:0,position:0,elapsed:0,integrity:3,charge:45,immune:0,boosting:false,steering:0,traffic,cells,passes:0,noticeTill:0,nextSector:1};
 }
-function restart(){
- release();state=initialState(true);newFrame=undefined;
+function restart(level=1){
+ if(level===1)totalTime=0;
+ release();state=initialState(true,level);nextLevel=level;newFrame=undefined;
  nextHud=0;
  $("menu").hidden=true;$("hud").hidden=false;$("notice").textContent="";
 }
@@ -119,10 +144,15 @@ function shortNotice(text){
 }
 function complete(won){
  release();state.active=false;$("menu").hidden=false;$("result").hidden=false;
- const medal=state.elapsed<=37?"Золото":state.elapsed<=43?"Серебро":"Бронза";
- $("result").textContent=won?medal+" · "+state.elapsed.toFixed(1)+" сек · обгонов "+state.passes:
+ const final=won&&state.level===tracks.length;
+ if(won)totalTime+=state.elapsed;
+ nextLevel=won?(final?1:state.level+1):state.level;
+ const medal=state.elapsed<=finish/34?"Золото":state.elapsed<=finish/29?"Серебро":"Бронза";
+ $("result").textContent=final?"Все 10 трасс пройдены · "+totalTime.toFixed(1)+" сек":
+  won?medal+" · "+state.elapsed.toFixed(1)+" сек · обгонов "+state.passes:
   "Машина повреждена. До финиша оставалось "+Math.max(0,Math.ceil(finish-state.position))+" м.";
- $("start").textContent="Ещё заезд";$("start").focus({preventScroll:true});
+ $("start").textContent=final?"Начать заново":won?"Следующая трасса":"Повторить трассу";
+ $("start").focus({preventScroll:true});
 }
 function held(...codes){return codes.some(code=>keys.has(code)||[...touchKeys.values()].includes(code));}
 function update(dt){
@@ -169,8 +199,8 @@ function display(){
  $("percent").textContent=Math.ceil(state.charge)+"%";
 }
 function listen(){
- $("start").addEventListener("click",restart);
- $("again").addEventListener("click",restart);
+ $("start").addEventListener("click",()=>restart(nextLevel));
+ $("again").addEventListener("click",()=>restart());
  document.addEventListener("keydown",event=>{
   if(!["ArrowLeft","ArrowRight","KeyA","KeyD","Space"].includes(event.code))return;
   if(event.code==="Space"&&event.target.closest?.("button"))return;

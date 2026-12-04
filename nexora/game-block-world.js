@@ -1,3 +1,5 @@
+import {OFFLINE_CAMPAIGN,OFFLINE_HUD,OFFLINE_STYLE} from './game-campaign.js';
+
 // Original 2D block sandbox, inspired by common voxel survival game mechanics.
 // Completely offline: no external assets, packages, iframe, or network access.
 const SOURCE=String.raw`<!doctype html>
@@ -10,11 +12,12 @@ header strong{font-size:15px;letter-spacing:-.02em}
 header span{font-size:11px;color:#c2def8}
 canvas{width:100%;height:auto;aspect-ratio:12/7;display:block;border-radius:15px;background:#90c9ff;touch-action:none;image-rendering:pixelated}
 .toolbar{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 0}
-.toolbar button{border:1px solid #536a92;border-radius:10px;background:#253957;color:#ecf6ff;padding:9px 11px;font-size:12px;font-weight:750}
+.toolbar button{min-height:44px;border:1px solid #536a92;border-radius:10px;background:#253957;color:#ecf6ff;padding:9px 11px;font-size:12px;font-weight:750}
 .toolbar button.active{background:#486dd1;border-color:#88b0ff}
-.help{margin:10px 2px 0;color:#b9cde5;font-size:11px;line-height:1.5}
-</style></head><body><div class="wrap">
+.help{margin:10px 2px 0;color:#b9cde5;font-size:14px;line-height:1.5}
+${OFFLINE_STYLE}</style></head><body><div class="wrap">
 <header><strong>⛏ Блочный мир · NEXORA</strong><span id="resources">Добыто: 0 · Блоки: 6</span></header>
+${OFFLINE_HUD}
 <canvas id="world" width="720" height="420" aria-label="Двумерный мир: копайте блоки, стройте и исследуйте"></canvas>
 <div class="toolbar">
 <button type="button" id="mine" class="active">⛏ Копать</button>
@@ -28,10 +31,13 @@ canvas{width:100%;height:auto;aspect-ratio:12/7;display:block;border-radius:15px
 "use strict";
 const canvas=document.getElementById("world"),ctx=canvas.getContext("2d"),T=30,WW=64,HH=22;
 const keys=new Set(),grid=[],ground=[],clouds=[],player={x:6,y:7,vx:0,vy:0,dir:1,grounded:false};
-let mode="mine",found=0,blocks=6,last=performance.now(),camera=0,started=false;
+let mode="mine",found=0,ore=0,placed=0,blocks=6,last=performance.now(),camera=0,started=false,level=1;
+const missions=[["dig",4],["place",4],["explore",23],["ore",3],["place",6],["explore",36],["dig",11],["ore",5],["place",8],["explore",56]];
+${OFFLINE_CAMPAIGN}
+const campaign=mountCampaign(init);
 const tileColor={grass:"#4aa65a",dirt:"#916442",stone:"#68798b",ore:"#e4bb65"};
 function message(text){document.getElementById("notice").textContent=text}
-function resources(){document.getElementById("resources").textContent="Добыто: "+found+" · Блоки: "+blocks}
+function resources(){document.getElementById("resources").textContent="Добыто: "+found+" · Руда: "+ore+" · Блоки: "+blocks}
 function setMode(next){
  mode=next;
  document.getElementById("mine").classList.toggle("active",next==="mine");
@@ -40,17 +46,18 @@ function setMode(next){
 }
 document.getElementById("mine").addEventListener("click",()=>setMode("mine"));
 document.getElementById("place").addEventListener("click",()=>setMode("place"));
-document.getElementById("restart").addEventListener("click",init);
-function init(){
+document.getElementById("restart").addEventListener("click",()=>campaign.start());
+function init(index){
+ level=index;
  grid.length=0;ground.length=0;clouds.length=0;
- for(let x=0;x<WW;x++)ground[x]=13+Math.round(Math.sin(x*.33)*1.3+Math.sin(x*.09)*1.2);
+ for(let x=0;x<WW;x++)ground[x]=12+Math.round(Math.sin(x*.31+level)*(.8+level*.12)+Math.sin(x*.11-level)*1.2);
  for(let y=0;y<HH;y++){
   const row=[];
   for(let x=0;x<WW;x++){
    let type=0;
    if(y>=ground[x]){
     if(y===ground[x])type=1;else if(y<ground[x]+4)type=2;else type=3;
-    if(y>ground[x]+5&&Math.random()<.075)type=4;
+    if((y===ground[x]+2&&(x+level)%4===0)||(y>ground[x]+4&&(x*7+y*13+level)%19===0))type=4;
    }
    row.push(type);
   }
@@ -58,8 +65,15 @@ function init(){
  }
  for(let x=0;x<WW;x+=9)clouds.push({x:x*T+Math.random()*65,y:20+Math.random()*85});
  player.x=6;player.y=ground[6]-1.12;player.vx=0;player.vy=0;player.grounded=false;player.dir=1;
- found=0;blocks=6;camera=0;keys.clear();resources();started=true;last=performance.now();
+ found=0;ore=0;placed=0;blocks=6;camera=0;keys.clear();resources();started=true;last=performance.now();
  setMode("mine");
+ const [task,goal]=missions[level-1];
+ return {dig:"Добудьте блоки",ore:"Найдите руду",place:"Постройте из блоков",explore:"Дойдите до маяка"}[task]+(task==="explore"?"":" · "+goal);
+}
+function missionComplete(){
+ const [task,goal]=missions[level-1];
+ const current={dig:found,ore,place:placed,explore:player.x}[task];
+ if(started&&current>=goal){started=false;keys.clear();campaign.finish(true);}
 }
 const solid=(tx,ty)=>tx<0||tx>=WW||ty>=HH||ty>=0&&!!grid[ty][tx];
 function touching(px,py){
@@ -86,6 +100,7 @@ function update(dt){
  player.grounded=false;moveAxis("y",player.vy*dt);
  if(player.y>HH){player.x=6;player.y=ground[6]-2;player.vy=0}
  camera=Math.max(0,Math.min(WW*T-720,(player.x+.5)*T-360));
+ missionComplete();
 }
 function validReach(x,y){
  if(x<0||x>=WW||y<0||y>=HH)return false;
@@ -93,16 +108,18 @@ function validReach(x,y){
  return dx*dx+dy*dy<=19;
 }
 function interact(x,y){
+ if(!started)return;
  if(!validReach(x,y)){message("Подойдите поближе к выбранному блоку.");return}
  if(mode==="mine"){
-  if(grid[y][x]){grid[y][x]=0;found++;blocks++;resources();message("Блок добыт! Можно использовать его для строительства.")}
+  if(grid[y][x]){if(grid[y][x]===4)ore++;grid[y][x]=0;found++;blocks++;resources();message("Блок добыт! Можно использовать его для строительства.")}
   else message("Здесь нет блока. Выберите землю или камень.");
  }else{
   if(!blocks){message("Блоки закончились. Сначала добудьте землю или камень.");return}
   if(grid[y][x]){message("Здесь уже есть блок.");return}
   if(x+.95>player.x&&x<player.x+.85&&y+1>player.y&&y<player.y+1){message("Нельзя поставить блок внутри героя.");return}
-  grid[y][x]=2;blocks--;resources();message("Блок поставлен!");
+  grid[y][x]=2;blocks--;placed++;resources();message("Блок поставлен!");
  }
+ missionComplete();
 }
 function action(){
  const x=Math.floor(player.x+.45+player.dir*1.2),y=Math.floor(player.y+1);
@@ -148,12 +165,18 @@ function tile(x,y,type){
  ctx.strokeStyle="rgba(15,25,38,.10)";ctx.strokeRect(dx+.5,dy+.5,T-1,T-1);
 }
 function render(){
- const sky=ctx.createLinearGradient(0,0,0,420);sky.addColorStop(0,"#6db4ff");sky.addColorStop(1,"#d5ecff");
+ const sky=ctx.createLinearGradient(0,0,0,420);sky.addColorStop(0,"hsl("+(198+level*9)+" 65% 58%)");sky.addColorStop(1,"#e2eeef");
  ctx.fillStyle=sky;ctx.fillRect(0,0,720,420);
  ctx.fillStyle="#fff0a5";ctx.beginPath();ctx.arc(615-camera*.05,75,31,0,Math.PI*2);ctx.fill();
  for(const c of clouds){
   const x=c.x-camera*.35;ctx.fillStyle="rgba(255,255,255,.83)";
   for(const [px,py,r] of [[0,0,22],[23,-10,27],[50,0,22]]){ctx.beginPath();ctx.arc(x+px,c.y+py,r,0,Math.PI*2);ctx.fill()}
+ }
+ const [task,goal]=missions[level-1];
+ if(task==="explore"){
+  const x=goal*T-camera,y=ground[goal]*T;
+  ctx.fillStyle="#efd385";ctx.fillRect(x+11,y-56,8,56);
+  ctx.beginPath();ctx.moveTo(x+15,y-64);ctx.lineTo(x+40,y-45);ctx.lineTo(x+15,y-28);ctx.fill();
  }
  const left=Math.max(0,Math.floor(camera/T)-1),right=Math.min(WW,Math.ceil((camera+720)/T)+1);
  for(let y=0;y<HH;y++)for(let x=left;x<right;x++)if(grid[y][x])tile(x,y,grid[y][x]);
@@ -163,14 +186,14 @@ function render(){
  ctx.fillStyle="#6f4e36";ctx.fillRect(px+3,py,22,7);
  ctx.fillStyle="#252c39";ctx.fillRect(px+(player.dir>0?20:7),py+9,3,3);
  ctx.fillStyle="#293a62";ctx.fillRect(px+6,py+27,7,5);ctx.fillRect(px+17,py+27,7,5);
- ctx.fillStyle="#fff";ctx.font="bold 12px system-ui";ctx.fillText("Построй свой мир",15,23);
 }
 function loop(now){
  const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
- if(started){update(dt);render();}
+ if(started)update(dt);
+ render();
  requestAnimationFrame(loop);
 }
-init();requestAnimationFrame(loop);
+campaign.start();requestAnimationFrame(loop);
 })();
 </script></body></html>`;
 export function blockSandboxHTML(idea){

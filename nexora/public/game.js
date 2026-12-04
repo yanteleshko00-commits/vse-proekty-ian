@@ -9,6 +9,8 @@ const tones={
  sunset:{bg:"#fff9f7",grid:"#fde6de",main:"#dd7a83",dark:"#934f70",accent:"#f2b34e",bad:"#af5b80"}
 };
 const GAME_KINDS=["auto","catch","snake","target"];
+const LEVELS=10;
+const rocks=[{x:3,y:3},{x:17,y:10},{x:16,y:4},{x:5,y:11},{x:10,y:3},{x:11,y:11},{x:19,y:7},{x:2,y:7}];
 let type="auto",plan=null,status="idle",last=0,frame=0,session=null,held=new Set(),loading=false;
 function text(id,value){$(id).textContent=String(value)}
 function showError(message){text("error",message);$("error").classList.add("show")}
@@ -110,32 +112,45 @@ function install(item){
  resetGame();
  if(window.innerWidth<920&&!document.body.classList.contains("standalone"))$("result-card").scrollIntoView({behavior:"smooth",block:"start"});
 }
-function randomCell(snake){
- for(let i=0;i<120;i++){const p={x:Math.floor(Math.random()*22),y:Math.floor(Math.random()*14)};if(!snake.some(v=>v.x===p.x&&v.y===p.y))return p}
- return {x:2,y:2};
+function randomCell(occupied){
+ const available=[];
+ for(let y=0;y<14;y++)for(let x=0;x<22;x++)if(!occupied.some(v=>v.x===x&&v.y===y))available.push({x,y});
+ return available[Math.floor(Math.random()*available.length)];
 }
-function resetGame(){
+function resetGame(level=1,total=0){
  if(!plan)return;
  cancelAnimationFrame(frame);frame=0;held.clear();status="ready";last=0;
- session={score:0,elapsed:0,lives:3,items:[],spawn:0,playerX:W/2,
+ session={level,total,goal:plan.type==="target"?4+level:plan.type==="snake"?2+Math.ceil(level/2):3+level,
+  limit:plan.type==="snake"?0:plan.type==="target"?20+level:30+level,
+  rocks:plan.type==="snake"?rocks.slice(0,level-1):[],
+  score:0,elapsed:0,lives:3,items:[],spawn:0,playerX:W/2,
   snake:[{x:10,y:7},{x:9,y:7},{x:8,y:7}],dir:{x:1,y:0},next:{x:1,y:0},clock:0,
   food:null,target:null,hits:0,miss:0
  };
- session.food=randomCell(session.snake);
+ session.food=randomCell([...session.snake,...session.rocks]);
  spawnTarget();
+ $("classic-level").dataset.nxLevel=level;
+ text("classic-level","Уровень "+level+" / "+LEVELS);
+ const unit={target:"мишени",snake:"еду",catch:"звёзды"}[plan.type];
+ text("classic-goal",(plan.type==="target"?"Попадите в ":"Соберите ")+unit+" · "+session.goal);
+ $("classic-progress").max=session.goal;
+ text("classic-message","");
  text("start","▶ Играть");text("pause","Ⅱ Пауза");updateScores();draw();
 }
 function updateScores(){
  if(!session)return;
- text("score","Очки: "+session.score);
- const max=plan?.type==="target"?45:plan?.type==="catch"?60:0;
+ text("score","Очки: "+(session.total+session.score));
+ $("classic-progress").value=session.score/10;
+ const max=session.limit;
  text("time",max?"Время: "+Math.max(0,Math.ceil(max-session.elapsed)):"Время: "+Math.floor(session.elapsed));
  $("lives").hidden=plan?.type==="target";
  text("lives","Жизни: "+session.lives);
 }
 function start(){
  if(!plan)return;
- if(status==="finished")resetGame();
+ if(status==="cleared")resetGame(session.level+1,session.total+session.score);
+ else if(status==="finished")resetGame(session.level,session.total);
+ else if(status==="won")resetGame();
  if(status==="playing")return;
  status="playing";text("start","▶ Идёт игра");text("pause","Ⅱ Пауза");
  last=performance.now();cancelAnimationFrame(frame);frame=requestAnimationFrame(loop);
@@ -148,12 +163,12 @@ $("start").addEventListener("click",()=>{if(status==="playing")return;start()});
 $("pause").addEventListener("click",pause);
 document.addEventListener("nexora-classic-close",()=>{if(status==="playing")pause();held.clear();});
 $("reset").addEventListener("click",()=>{resetGame();start()});
-function endGame(message){
- status="finished";cancelAnimationFrame(frame);frame=0;draw();
- ctx.fillStyle="rgba(36,23,65,.83)";ctx.fillRect(110,125,440,176);
- ctx.textAlign="center";ctx.fillStyle="#fff";ctx.font="800 28px system-ui";ctx.fillText(message,330,195);
- ctx.font="700 18px system-ui";ctx.fillText("Очки: "+session.score+" · Нажмите «Играть» ещё раз",330,236);
- text("start","↻ Играть ещё раз");text("pause","Ⅱ Пауза");
+function endGame(message,success=false){
+ status=success?(session.level===LEVELS?"won":"cleared"):"finished";
+ cancelAnimationFrame(frame);frame=0;held.clear();updateScores();draw();
+ text("classic-message",status==="won"?"Все 10 уровней пройдены":message);
+ text("start",status==="cleared"?"Следующий уровень":status==="won"?"Играть заново":"Повторить уровень");
+ text("pause","Ⅱ Пауза");
 }
 function loop(now){
  if(status!=="playing")return;
@@ -163,15 +178,16 @@ function loop(now){
  if(plan.type==="snake")tickSnake(dt);
  if(plan.type==="target")tickTarget(dt);
  if(status!=="playing")return;
+ if(session.score>=session.goal*10){endGame("Уровень пройден",true);return;}
  updateScores();draw();frame=requestAnimationFrame(loop);
 }
 function tickCatch(dt){
- const difficulty={easy:.78,normal:1,hard:1.34}[plan.difficulty];
+ const difficulty={easy:.78,normal:1,hard:1.19}[plan.difficulty]*(1+(session.level-1)*.056);
  if(held.has("left"))session.playerX-=340*dt;
  if(held.has("right"))session.playerX+=340*dt;
  session.playerX=Math.max(44,Math.min(W-44,session.playerX));
  session.spawn+=dt;
- if(session.spawn>.62/difficulty){session.spawn=0;session.items.push({x:25+Math.random()*(W-50),y:-18,speed:(145+Math.random()*65)*difficulty,bad:Math.random()<.22,r:13})}
+ if(session.spawn>.73/difficulty){session.spawn=0;session.items.push({x:25+Math.random()*(W-50),y:-18,speed:(145+Math.random()*65)*difficulty,bad:Math.random()<.10+session.level*.015,r:13})}
  for(const object of session.items){
   object.y+=object.speed*dt;
   if(object.y>H-54&&object.y<H-18&&Math.abs(object.x-session.playerX)<49){
@@ -181,25 +197,25 @@ function tickCatch(dt){
  }
  session.items=session.items.filter(x=>x.y<H+25);
  if(session.lives<=0)endGame("Препятствия победили");
- else if(session.elapsed>=60)endGame("Время вышло!");
+ else if(session.elapsed>=session.limit)endGame("Время вышло");
 }
 function tickSnake(dt){
  session.clock+=dt*1000;
- const interval={easy:190,normal:145,hard:105}[plan.difficulty];
+ const interval={easy:222,normal:190,hard:158}[plan.difficulty]-(session.level-1)*6;
  if(session.clock<interval)return;
  session.clock=0;
  session.dir={...session.next};
  const head={x:session.snake[0].x+session.dir.x,y:session.snake[0].y+session.dir.y};
  const eating=head.x===session.food.x&&head.y===session.food.y;
  const own=session.snake.slice(0,eating?undefined:-1);
- if(head.x<0||head.x>=22||head.y<0||head.y>=14||own.some(p=>p.x===head.x&&p.y===head.y))return endGame("Змейка закончила путь");
+ if(head.x<0||head.x>=22||head.y<0||head.y>=14||[...own,...session.rocks].some(p=>p.x===head.x&&p.y===head.y))return endGame("Змейка закончила путь");
  session.snake.unshift(head);
- if(eating){session.score+=10;session.food=randomCell(session.snake)}
+ if(eating){session.score+=10;session.food=randomCell([...session.snake,...session.rocks])}
  else session.snake.pop();
 }
 function spawnTarget(){
  if(!session)return;
- session.target={x:45+Math.random()*(W-90),y:45+Math.random()*(H-90),r:30,vx:(Math.random()>.5?1:-1)*75,vy:(Math.random()>.5?1:-1)*65};
+ session.target={x:45+Math.random()*(W-90),y:45+Math.random()*(H-90),r:44-session.level,vx:(Math.random()>.5?1:-1)*(48+session.level*9),vy:(Math.random()>.5?1:-1)*(39+session.level*7)};
 }
 function tickTarget(dt){
  const t=session.target,mult={easy:.55,normal:1,hard:1.45}[plan.difficulty];
@@ -208,7 +224,7 @@ function tickTarget(dt){
   if(t.y<t.r||t.y>H-t.r)t.vy*=-1;
   t.x=Math.max(t.r,Math.min(W-t.r,t.x));t.y=Math.max(t.r,Math.min(H-t.r,t.y));
  }
- if(session.elapsed>=45)endGame("Время вышло!");
+ if(session.elapsed>=session.limit&&session.score<session.goal*10)endGame("Время вышло");
 }
 function drawStar(x,y,r,color){
  ctx.beginPath();
@@ -226,17 +242,27 @@ function rounded(x,y,w,h,r,color){
 function draw(){
  if(!ctx||!plan||!session)return;
  const p=tones[plan.color];
- ctx.clearRect(0,0,W,H);ctx.fillStyle=p.bg;ctx.fillRect(0,0,W,H);
- ctx.strokeStyle=p.grid;ctx.lineWidth=1;
- for(let x=0;x<=W;x+=30){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
- for(let y=0;y<=H;y+=30){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+ const sky=ctx.createLinearGradient(0,0,W,H);
+ sky.addColorStop(0,p.bg);sky.addColorStop(1,p.grid);
+ ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ if(plan.type==="snake"){
+  ctx.fillStyle=p.main+"20";
+  for(let y=15;y<H;y+=30)for(let x=15;x<W;x+=30)ctx.fillRect(x,y,2,2);
+ }else{
+  ctx.fillStyle=p.main+"14";
+  for(let i=0;i<9;i++){
+   const x=(i*127+session.level*41)%W,y=(i*83+session.level*19)%H;
+   ctx.beginPath();ctx.arc(x,y,20+i*4,0,Math.PI*2);ctx.fill();
+  }
+ }
  if(plan.type==="catch"){
   for(const i of session.items){if(i.bad){ctx.fillStyle=p.bad;ctx.beginPath();ctx.arc(i.x,i.y,i.r,0,Math.PI*2);ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(i.x-5,i.y-5);ctx.lineTo(i.x+5,i.y+5);ctx.moveTo(i.x+5,i.y-5);ctx.lineTo(i.x-5,i.y+5);ctx.stroke()}
   else drawStar(i.x,i.y,i.r,p.accent)}
   rounded(session.playerX-42,H-52,84,24,12,p.main);
-  rounded(session.playerX-19,H-68,38,22,9,p.dark);
+  rounded(session.playerX-33,H-42,66,8,4,p.dark);
  }else if(plan.type==="snake"){
   const sz=30;
+  for(const rock of session.rocks)rounded(rock.x*sz+3,rock.y*sz+3,24,24,5,p.dark+"9e");
   session.snake.forEach((v,index)=>rounded(v.x*sz+2,v.y*sz+2,sz-4,sz-4,8,index===0?p.dark:p.main));
   drawStar(session.food.x*sz+15,session.food.y*sz+15,12,p.accent);
  }else if(plan.type==="target"){
@@ -251,9 +277,10 @@ function draw(){
   rounded(187,153,286,114,18,"rgba(33,25,57,.85)");
   ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="800 27px system-ui";ctx.fillText("Пауза",330,219);
  }
- if(status==="ready"){
+ if(["ready","cleared","finished","won"].includes(status)){
   rounded(132,158,396,101,18,"rgba(43,31,75,.77)");
-  ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="800 22px system-ui";ctx.fillText("Нажмите «Играть»",330,217);
+  ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="800 22px system-ui";
+  ctx.fillText({ready:"Нажмите «Играть»",cleared:"Уровень пройден",finished:"Попробуйте ещё раз",won:"Кампания пройдена"}[status],330,217);
  }
 }
 function direction(dir){
@@ -278,7 +305,7 @@ document.addEventListener("keydown",e=>{
  if(["INPUT","TEXTAREA","SELECT"].includes(tag))return;
  const dir={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down",KeyA:"left",KeyD:"right",KeyW:"up",KeyS:"down",a:"left",d:"right",w:"up",s:"down"}[e.code||e.key];
  if(dir){if(!plan)return;e.preventDefault();held.add(dir);direction(dir)}
- if(e.code==="Space"&&plan&&!e.repeat){e.preventDefault();if(status==="ready"||status==="finished")start();else pause()}
+ if(e.code==="Space"&&plan&&!e.repeat&&tag!=="BUTTON"){e.preventDefault();if(status==="playing"||status==="paused")pause();else start()}
 });
 document.addEventListener("keyup",e=>{const dir={ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down",KeyA:"left",KeyD:"right",KeyW:"up",KeyS:"down",a:"left",d:"right",w:"up",s:"down"}[e.code||e.key];if(dir)held.delete(dir)});
 let pointerStart=null;
