@@ -4,7 +4,7 @@ import {GAME_TOUCH_CSS,GAME_TOUCH_GUARD} from './game-controls.js';
 // Original 2D block sandbox, inspired by common voxel survival game mechanics.
 // Completely offline: no external assets, packages, iframe, or network access.
 const SOURCE=String.raw`<!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ru"><head><meta charset="utf-8"><meta name="nexora-game-source" content="built-in"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box}html,body{margin:0;background:#10182a;color:#e9f3ff;font:600 14px system-ui;overscroll-behavior:none}
 .wrap{max-width:920px;margin:auto;padding:10px}

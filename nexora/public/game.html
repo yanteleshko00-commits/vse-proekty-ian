@@ -214,6 +214,9 @@ body:has(#classic-workspace:not([hidden])) .classic-head{display:flex}
 #play-area :is(canvas,.controls button),#ai-game-view.nx-game-playing button{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 #play-area .controls button[data-dir]{touch-action:none}
 .nx-race-links{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:12px}
+.nx-ready-games{margin-top:24px;padding-top:12px;border-top:1px solid var(--nx-line)}
+.nx-ready-games h2{margin:0;font-size:1.05rem}
+#ai-workspace[hidden]+.nx-ready-games{display:none}
 .nx-race-links a{display:inline-flex;align-items:center;min-height:44px;color:var(--nx-accent,#7756d8);font-size:.875rem;text-decoration:underline;text-underline-offset:3px}
 .nx-race-links a:first-child{font-weight:750}
 .nx-classic-level{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;margin:0 0 12px;padding:10px 12px;border:1px solid var(--nx-line);border-radius:12px}
@@ -686,32 +689,27 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
  <section class="ai-workspace" id="ai-workspace" aria-label="ИИ-конструктор HTML-игр">
   <div class="card ai-create-card">
    <div class="card-top"><h2>Какую игру создадим?</h2><span class="card-note">01 / IDEA</span></div>
-   <p class="ai-help">Напишите <strong>любое название, жанр или свою механику игры</strong>. ИИ проанализирует запрос и напишет HTML, CSS и JavaScript именно для этой идеи. Это не выбор из готовых игр.</p>
+   <p class="ai-help">Опишите, <strong>что делает игрок, как реагирует мир и как победить</strong>. ИИ спроектирует игру и напишет исходный код под эти правила.</p>
    <label class="label" for="ai-idea">Название или описание игры</label>
-   <textarea id="ai-idea" maxlength="500" rows="5" placeholder="Например: платформер с прыжками, монетками и врагами. Игрок управляется стрелками, цель — дойти до финиша."></textarea>
+   <textarea id="ai-idea" maxlength="500" rows="5" placeholder="Например: на острове игрок поворачивает зеркала, чтобы провести луч через туман и зажечь маяки. Открытая тропа существует, пока маяк горит."></textarea>
    <div class="ai-dimension" role="group" aria-label="Графика игры">
      <span>Формат графики</span>
      <button type="button" data-game-dimension="auto" aria-pressed="true" class="selected">✦ Авто</button>
      <button type="button" data-game-dimension="2d" aria-pressed="false">▣ 2D</button>
      <button type="button" data-game-dimension="3d" aria-pressed="false">⬡ 3D</button>
     </div>
-    <div class="ai-suggestions" aria-label="Примеры игр">
+    <div class="ai-suggestions" aria-label="Примеры описаний для ИИ">
     <button type="button" data-ai-example="Платформер: герой прыгает по платформам, собирает монеты и избегает врагов. Счёт и финиш.">🎮 Платформер</button>
     <button type="button" data-ai-example="3D-гонки по извилистой трассе. Камера позади машины, обгоны, отдельная кнопка нитро, скорость и расстояние до финиша." data-ai-dimension="3d">🏎️ 3D-гонки</button>
     <button type="button" data-ai-example="Космический шутер: мой корабль стреляет во врагов, можно двигаться во все стороны.">🚀 Шутер</button>
     <button type="button" data-ai-example="Трёхмерный блочный мир: ходить по объёмной карте, добывать камень, строить из кубов, поворачивать камеру." data-ai-dimension="3d">⛏ 3D мир</button>
      <button type="button" data-ai-example="3D лабиринт от первого лица на WebGL: пройти к выходу, уклоняться от ловушек, управление движением и камерой." data-ai-dimension="3d">🧭 3D лабиринт</button>
     <button type="button" data-ai-example="Змейка с очками: управлять стрелками или свайпами, собирать яблоки, не врезаться.">🐍 Змейка</button>
-    <button type="button" data-ai-example="Flappy Bird: маленькая птица летает через трубы по нажатию и набирает очки.">🐦 Flappy</button>
-    <button type="button" data-ai-example="Арканоид: ракетка отбивает мяч и разбивает ряды кирпичей, уровни и очки.">🧱 Арканоид</button>
+    <button type="button" data-ai-example="Управляй планером над пустыней. Удержание поднимает его потоком воздуха и тратит запас тепла. Облака дают тепло, а в конце маршрута нужно мягко приземлиться.">Планер над пустыней</button>
+    <button type="button" data-ai-example="Зажги маяки на острове, поворачивая зеркала и направляя свет. Освещённые маяки открывают мосты, пока в них попадает луч.">Остров маяков</button>
    </div>
-   <button id="ai-build" type="button" class="create">✦ Создать игру</button>
-   <div class="nx-race-links">
-    <a href="/game/ridge-race">Играть в «Горный спринт»</a>
-    <a href="/game/ridge-race" download="gorny-sprint.html">Скачать HTML</a>
-   </div>
+   <button id="ai-build" type="button" class="create">Создать игру с ИИ</button>
    <p class="hint">Без входа в аккаунт. Опишите игру, чтобы получить 2D или 3D кампанию из десяти уровней для компьютера и телефона.</p>
-   <button type="button" id="ai-classic-toggle" class="ai-classic-link">Открыть классические мини-игры →</button>
    <div id="ai-error" class="error" role="alert" hidden></div>
 
   </div>
@@ -772,11 +770,19 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
    <p id="ai-status" class="ai-status" role="status" aria-live="polite">Готов создать первую игру.</p>
   </section>
  </section>
+ <section class="nx-ready-games" aria-labelledby="nx-ready-heading">
+  <h2 id="nx-ready-heading">Готовые игры</h2>
+  <div class="nx-race-links">
+   <a href="/game/ridge-race">Играть в «Горный спринт»</a>
+   <a href="/game/ridge-race" download="gorny-sprint.html">Скачать HTML</a>
+   <button type="button" id="ai-classic-toggle" class="ai-classic-link">Классические мини-игры</button>
+  </div>
+ </section>
  <!-- END AI STUDIO -->
  <div class="classic-head" id="classic-head"><button type="button" class="back" id="ai-return">← К созданию игры по описанию</button></div>
  <div class="workspace" id="classic-workspace" hidden>
   <section class="card edit-pane" aria-labelledby="editor-title">
-   <div class="card-top"><h2 id="editor-title">Создание игры</h2><span class="card-note">01 / CREATE</span></div>
+   <div class="card-top"><h2 id="editor-title">Настройки мини-игры</h2></div>
    <label class="label" for="idea">Какую игру сделаем?</label>
    <textarea id="idea" maxlength="500" placeholder="Например: космическая игра, где нужно ловить звёзды, избегать метеоритов и набирать очки.">Космическая игра, где нужно собирать звёзды и избегать препятствий</textarea>
    <div class="examples">
