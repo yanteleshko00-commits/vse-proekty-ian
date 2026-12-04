@@ -38,5 +38,25 @@ export function createStudioTicketStore({directory=process.env.NEXORA_SSO_TICKET
   try{await rename(file,claim);}catch(error){if(error.code==='ENOENT')return null;throw error;}
   try{return matches(data)&&data.expiresAt>clock()?data:null;}finally{await unlink(claim).catch(()=>{});}
  }
- return {issue,consume,mode:directory?'configured-directory':'memory'};
+ async function forgetUser(userId) {
+  for (const [id, ticket] of memory) {
+   if (ticket.userId === userId) memory.delete(id);
+  }
+  if (!directory) return;
+  const names = await readdir(directory).catch(error => {
+   if (error.code === 'ENOENT') return [];
+   throw error;
+  });
+  for (const name of names) {
+   if (!/^[a-f0-9]{64}\.json(?:\.claim-[a-f0-9]{16})?$/.test(name)) continue;
+   const file = join(directory, name);
+   try {
+    const ticket = JSON.parse(await readFile(file, 'utf8'));
+    if (ticket.userId === userId) await unlink(file);
+   } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+   }
+  }
+ }
+ return {issue,consume,forgetUser,mode:directory?'configured-directory':'memory'};
 }

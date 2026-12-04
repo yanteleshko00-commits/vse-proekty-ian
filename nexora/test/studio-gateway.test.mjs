@@ -1,9 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
+import {mkdtemp, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {createStudioGateway,unifiedNavigation,studioSource,allowedStudioRoute} from '../studio-gateway.js';
+import {createStudioTicketStore} from '../studio-ticket-store.js';
 
 const services={image:'https://image.test',math:'https://math.test',text:'https://text.test',project:'https://project.test',lobby:'https://lobby.test',publicLobby:'https://public.test'};
+test('forgetting an account removes only that account’s studio tickets in both storage modes', async t => {
+ const path = await mkdtemp(join(tmpdir(), 'nexora-test-tickets-'));
+ t.after(() => rm(path, {recursive:true, force:true}));
+ for (const directory of ['', path]) {
+   const store = createStudioTicketStore({directory});
+   const state = 'a'.repeat(43);
+   const forgotten = await store.issue({state,userId:'forgotten',sessionId:'session-one'});
+   const kept = await store.issue({state,userId:'kept',sessionId:'session-two'});
+   await store.forgetUser('forgotten');
+   await store.forgetUser('forgotten');
+   assert.equal(await store.consume(forgotten,state), null);
+   assert.equal((await store.consume(kept,state)).userId, 'kept');
+ }
+});
 test('all seven destinations use the lobby origin',()=>{
  const html=['image','math','project','lobby','chat','text','game'].map(k=>'<a data-tool="'+k+'" href="https://old.test/">x</a>').join('');
  const links=[...unifiedNavigation(html,services).matchAll(/href="([^"]+)"/g)].map(m=>m[1]);

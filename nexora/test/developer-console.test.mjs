@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Readable} from 'node:stream';
 import {decodeSecret,totp,developerRoute,activeMaintenance,trustedPost,validLoginNonce} from '../developer-console.js';
 test('TOTP matches RFC 6238 SHA1 test vector',()=>{
  const secret=decodeSecret('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
@@ -18,6 +19,65 @@ test('unrelated routes remain unaffected',async()=>{
 test('cross-origin mutation is rejected',async()=>{
  let output;await developerRoute({method:'POST',headers:{origin:'https://other.example'}},{},new URL('https://example.com/developer/api/users'),'https://example.com',(_,status)=>{output=status});
  assert.equal(output,403);
+});
+
+test('developer console forwards verified account deletion and clears lobby data only on success', async t => {
+ const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+ const serviceKey = 'test-only-service-key-for-developer-console';
+ const consoleSecret = 'test-only-console-key-for-developer-console';
+ const savedEnv = new Map();
+ for (const [key, value] of Object.entries({
+   NEXORA_ADMIN_TOTP_SECRET: secret,
+   AUTH_SERVICE_API_KEY: serviceKey,
+   NEXORA_CONSOLE_SECRET: consoleSecret
+ })) {
+   savedEnv.set(key, process.env[key]);
+   process.env[key] = value;
+ }
+ t.after(() => {
+   for (const [key, value] of savedEnv) {
+     if (value === undefined) delete process.env[key];
+     else process.env[key] = value;
+   }
+ });
+ const id = 'b3d59d70-ae4c-45b4-9abc-111111111111';
+ const email = 'synthetic@example.test';
+ const payload = {id, action:'forget', confirmation:email};
+ const cleared = [];
+ let forwarded = 0;
+ t.mock.method(globalThis, 'fetch', async (url, options) => {
+   if (url.endsWith('/v1/internal/admin/attempt')) return Response.json({allowed:true});
+   assert.ok(url.endsWith('/v1/console/users'));
+   assert.equal(options.headers.Authorization, 'Bearer ' + consoleSecret);
+   assert.deepEqual(JSON.parse(options.body), payload);
+   return ++forwarded === 1
+     ? Response.json({error:'confirmation_mismatch'}, {status:409})
+     : Response.json({forgotten:true});
+ });
+ const base = 'https://example.com';
+ async function request(path, method, data, cookie) {
+   const req = Readable.from(data ? [Buffer.from(data)] : []);
+   Object.assign(req, {method, socket:{remoteAddress:'127.0.0.1'}, headers:{origin:base,cookie}});
+   let result;
+   await developerRoute(req, {}, new URL(path, base), base, (_,status,body,headers) => {
+     result = {status,body,headers};
+   }, async userId => { cleared.push(userId); });
+   return result;
+ }
+ const path = '/developer/api/users';
+ assert.equal((await request(path, 'POST', JSON.stringify(payload))).status, 401);
+ const page = await request('/developer', 'GET');
+ const nonce = page.body.match(/name="csrf" value="([a-f0-9]{64})"/)[1];
+ const code = totp(decodeSecret(secret), Math.floor(Date.now()/30000));
+ const login = await request('/developer/login', 'POST', new URLSearchParams({csrf:nonce,code}).toString(),
+   page.headers['Set-Cookie'].split(';')[0]);
+ assert.equal(login.status, 303);
+ const session = login.headers['Set-Cookie'].split(';')[0];
+ assert.equal((await request(path, 'POST', JSON.stringify({id,action:'forget'}), session)).status, 400);
+ assert.equal((await request(path, 'POST', JSON.stringify(payload), session)).status, 409);
+ assert.deepEqual(cleared, []);
+ assert.equal((await request(path, 'POST', JSON.stringify(payload), session)).status, 200);
+ assert.deepEqual(cleared, [id]);
 });
 
 test('Safari login supports missing origin only with matching nonce',()=>{
