@@ -1,0 +1,17 @@
+name: YooKassa billing safety
+on:
+  pull_request:
+  push:
+    branches: ['billing/yookassa-safe-checkout']
+permissions:
+  contents: read
+jobs:
+  billing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check nexora/yookassa-billing.js && node --check public/assets/yookassa-checkout.js && node --check server.js
+      - run: node --test scripts/yookassa-billing.test.mjs
