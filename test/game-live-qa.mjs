@@ -41,7 +41,7 @@ async function waitReady(page,timeout=480000){
 }
 async function inspect(page,folder,mobile=false){
  const game=page.frameLocator('#ai-frame');
- await page.locator('#ai-open-game').click();
+ if(!await page.locator('#ai-close-game').isVisible())await page.locator('#ai-open-game').click();
  await game.locator('[data-nx-game-start]').waitFor({state:'visible',timeout:15000});
  assert.ok(await game.locator('[data-nx-game-help]').isVisible(),'Missing onboarding');
  await game.locator('[data-nx-game-start]').click();
@@ -107,13 +107,15 @@ try{
    item.sourceSha256=hash(code);item.sourceChars=code.length;
    await writeFile(join(dir,'game.html'),code);
    await mkdir(join(dir,'chromium'));item.chromium=await inspect(page,join(dir,'chromium'));
-   // Replay the exact generated source on mobile WebKit; manual code preview
-   // does not call the AI repair route or generate a second game.
-   const mobile=await mc.newPage();await mobile.goto(base+'/game');
-   await mobile.locator('#ai-code-tab').click();
-   await mobile.locator('#ai-source').fill(code);
-   await mobile.locator('#ai-run-code').click();
-   await waitReady(mobile,45000);
+   // Replay the exact generated source through the real saved-game UI. The
+   // replay cannot incur extra paid repair requests; if needed, fail instead.
+   const mobile=await mc.newPage();
+   await mobile.route('**/api/game/repair',route=>route.abort());
+   await mobile.addInitScript(entry=>localStorage.setItem('nexora-my-games-v1',JSON.stringify([entry])),{id:'live-qa-'+id,title:'Live QA '+id,idea:prompt,html:code,dimension,checkControls:true,review:{status:data.review||'needs_review',issues:[]},createdAt:Date.now()});
+   await mobile.goto(base+'/game');
+   await mobile.locator('.nx-library-open').first().click();
+   await mobile.waitForFunction(()=>['ai-close-game','ai-error'].some(id=>{const el=document.getElementById(id);return el&&!el.hidden&&el.getBoundingClientRect().width>0}),null,{timeout:45000});
+   assert.ok(!await mobile.locator('#ai-error').isVisible(),'Mobile replay failed');
    await mkdir(join(dir,'webkit'));item.webkit=await inspect(mobile,join(dir,'webkit'),true);
    item.status='browser_smoke_pass_manual_review_required';
   }catch(error){item.status='failed';item.error=String(error?.name||'Error');process.exitCode=1;break;}
