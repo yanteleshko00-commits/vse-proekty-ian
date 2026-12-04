@@ -905,3 +905,22 @@ test('WebGL fragment reads the emissive varying when the uniform is vertex-only'
  const declared=html.replace('const fragment="','const fragment="uniform vec3 uEmissive; ');
  assert.equal(playableGameHTML(declared),declared);
 });
+
+
+test('AI games with weak art or gameplay receive a bounded polish pass',async()=>{
+ const {parseGameVerdict,gameQualityIssues,reviewAndRepairGame}=await import('../game-review.js');
+ const weak=parseGameVerdict(JSON.stringify({ok:true,issues:[],quality:4,improvements:['Add visible collision feedback and meaningful steering']}));
+ assert.equal(weak.ok,true);assert.equal(gameQualityIssues(weak).length,1);
+ assert.equal(parseGameVerdict('{"ok":true,"issues":[],"improvements":[5]}'),null);
+ const strong={ok:true,issues:[],quality:8,reviewer:'QA'};
+ assert.deepEqual(gameQualityIssues(strong),[]);
+ let repairs=0;
+ const opts={result:{html:'original',provider:'A'},idea:'unique game',dimension:'2d',providers:[],validate:()=>true,repair:async(current,issues)=>{repairs++;assert.ok(issues.includes(weak.improvements[0]));return {html:'polished'+repairs,provider:'B'};},verdictImpl:async({html})=>html==='original'?weak:strong};
+ const polished=await reviewAndRepairGame(opts);
+ assert.equal(polished.review.status,'passed');assert.equal(polished.review.quality,8);assert.equal(polished.review.repaired,true);assert.equal(repairs,1);
+ repairs=0;
+ const draft=await reviewAndRepairGame({...opts,verdictImpl:async()=>weak});
+ assert.equal(draft.review.status,'needs_review');assert.equal(draft.review.quality,4);assert.equal(repairs,2);
+ const stuck=await reviewAndRepairGame({...opts,repair:async current=>current,verdictImpl:async()=>weak});
+ assert.equal(stuck.review.status,'needs_review');
+});
