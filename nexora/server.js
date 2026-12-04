@@ -860,6 +860,19 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
       return sendPublicAsset(req,res,'game-builder.js',js,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=120','X-Content-Type-Options':'nosniff'});
     }catch(error){console.error('Game builder unavailable:',error.name);return send(res,503,'Конструктор игр временно недоступен.');}
   }
+  if(req.method === 'GET' && url.pathname === '/game/ridge-race'){
+    try{
+      const html=await readPublicFile(join(publicDir,'ridge-race.html'));
+      const script=html.toString('utf8').match(/<script>([\s\S]*?)<\/script>/)?.[1];
+      if(!script)throw Error('Missing race script');
+      const hash=crypto.createHash('sha256').update(script).digest('base64');
+      return sendPublicAsset(req,res,'ridge-race.html',html,{
+        'Content-Type':'text/html; charset=utf-8',
+        'Content-Security-Policy':"default-src 'none'; script-src 'sha256-"+hash+"'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        'X-Content-Type-Options':'nosniff'
+      });
+    }catch(error){console.error('Ridge race unavailable:',error.name);return send(res,503,'Горный спринт временно недоступен.');}
+  }
   if(req.method === 'GET' && url.pathname === '/game.js'){
     try {
       const js=await readPublicFile(join(publicDir,'game.js'));

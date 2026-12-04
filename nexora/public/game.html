@@ -211,6 +211,9 @@ body:has(#classic-workspace:not([hidden])) .classic-head{display:flex}
 #ai-game-view:not(.nx-game-playing) .ai-game-frame{position:absolute!important;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden}#ai-game-view:not(.nx-game-playing) .ai-control-hint,#ai-game-view:not(.nx-game-playing) .ai-dpad{display:none!important}.nx-game-launch{display:grid;gap:10px;place-items:center;width:100%;min-height:205px;border:1px solid #8d78c83d;border-radius:20px;background:linear-gradient(145deg,#24203b,#493568);color:white;cursor:pointer;padding:24px;font:inherit}.nx-game-launch span{font-size:45px}.nx-game-launch strong{font-size:22px}.nx-game-launch small{color:#e8def8}.nx-review-report{font-size:13px;line-height:1.5;color:var(--sub,#625c76);margin:10px 0}.nx-game-launch[hidden],.nx-game-close[hidden]{display:none!important}#ai-game-view.nx-game-playing{position:fixed!important;inset:0!important;z-index:2147483000;background:#111426;color:#fff;display:flex!important;flex-direction:column;gap:8px;padding:calc(max(8px,env(safe-area-inset-top)) + 48px) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));height:100dvh;overflow:auto;box-sizing:border-box}#ai-game-view.nx-game-playing .ai-game-frame{position:relative;flex:1 1 auto;min-height:160px;display:flex;overflow:hidden;border:1px solid #ffffff22}#ai-game-view.nx-game-playing #ai-frame{height:100%!important;min-height:0!important;flex:1;display:block}#ai-game-view.nx-game-playing .nx-review-report{display:none}#ai-game-view.nx-game-playing .ai-control-hint{color:#ddd7f0;font-size:12px;line-height:1.35}#ai-game-view.nx-game-playing .ai-dpad{flex-shrink:0;width:100%;margin:0 auto;max-width:550px}#ai-close-game{position:absolute;z-index:2;right:max(10px,env(safe-area-inset-right));top:max(7px,env(safe-area-inset-top));width:44px;height:44px;border:1px solid #ffffff33;border-radius:14px;background:#302e43;color:white;font-size:32px;line-height:1;cursor:pointer}#ai-close-game:focus-visible{outline:3px solid #b8a6ff}@media(min-width:850px){#ai-game-view.nx-game-playing .ai-dpad{max-width:420px}}
 </style><style id="nx-game-layout-v5">
 .nx-player-bar{display:none}
+.nx-race-links{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:12px}
+.nx-race-links a{display:inline-flex;align-items:center;min-height:44px;color:var(--nx-accent,#7756d8);font-size:.875rem;text-decoration:underline;text-underline-offset:3px}
+.nx-race-links a:first-child{font-weight:750}
 #ai-game-view.nx-game-playing{padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
 #ai-game-view.nx-game-playing .nx-player-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0}
 #ai-game-view.nx-game-playing #ai-design-brief{display:none}
@@ -228,7 +231,7 @@ body:has(#classic-workspace:not([hidden])) .classic-head{display:flex}
 #ai-game-view.nx-game-playing #ai-frame{width:100%;min-width:0}
 #ai-game-view.nx-game-playing:not(.nx-has-touch) .ai-dpad{display:none}
 @media(max-height:500px){#ai-game-view.nx-game-playing{gap:4px}#ai-game-view.nx-game-playing .ai-dpad-arrows{flex-direction:row}}
-</style><style id="nx-library-v1">.nx-library{margin:18px 0;padding:18px;border:1px solid #8d78c83d;border-radius:20px;background:var(--card,#fff);color:var(--ink,#211b38)}.nx-library-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.nx-library-heading h2{margin:5px 0;font-size:22px}.nx-library-heading #my-games-status{font-size:13px;color:var(--sub,#625c76)}.nx-library-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:10px;margin-top:12px}.nx-library-card{display:flex;align-items:center;min-width:0;border:1px solid #8d78c84a;border-radius:14px;background:var(--card,#fff);overflow:hidden}.nx-library-open{flex:1;min-width:0;display:grid;gap:5px;text-align:left;border:0;background:none;color:inherit;padding:14px;cursor:pointer}.nx-library-open strong{overflow-wrap:anywhere;font-size:15px}.nx-library-open small{color:var(--sub,#625c76);font-size:12px}.nx-library-delete{flex:none;width:44px;height:44px;margin:4px;border:0;border-radius:10px;background:#8d78c822;color:inherit;font-size:23px;cursor:pointer}#ai-game-view.nx-game-playing{width:100vw!important;max-width:none!important;height:100dvh!important;min-height:0!important;margin:0!important;transform:none!important;animation:none!important;box-sizing:border-box!important}.standalone .nx-library{display:none!important}</style><style id="nx-desktop-layout-v1">
+</style><style id="nx-library-v1">.nx-library{margin:18px 0;padding:18px;border:1px solid #8d78c83d;border-radius:20px;background:var(--card,#fff);color:var(--ink,#211b38)}.nx-library-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.nx-library-heading h2{margin:5px 0;font-size:22px}.nx-library-heading #my-games-status{font-size:13px;color:var(--sub,#625c76)}.nx-library-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:10px;margin-top:12px}.nx-library-card{display:flex;align-items:center;min-width:0;border:1px solid #8d78c84a;border-radius:14px;background:var(--card,#fff);overflow:hidden}.nx-library-open{flex:1;min-width:0;display:grid;gap:5px;text-align:left;border:0;background:none;color:inherit;padding:14px;cursor:pointer}.nx-library-open strong{overflow-wrap:anywhere;font-size:15px}.nx-library-open small{color:var(--sub,#625c76);font-size:12px}.nx-library-delete{flex:none;width:44px;height:44px;margin:4px;border:0;border-radius:10px;background:#8d78c822;color:inherit;font-size:23px;cursor:pointer}#ai-game-view.nx-game-playing{width:100vw!important;max-width:none!important;top:var(--nx-player-top,0px)!important;height:var(--nx-player-height,100dvh)!important;min-height:0!important;margin:0!important;transform:none!important;animation:none!important;box-sizing:border-box!important}.standalone .nx-library{display:none!important}</style><style id="nx-desktop-layout-v1">
 
 /* NEXORA desktop layout: keep mobile rules and application behavior intact. */
 @media screen and (min-width: 1000px) {
@@ -261,7 +264,7 @@ button:focus-visible,a:focus-visible{outline-offset:3px}
 html{scroll-behavior:auto!important}
 :where(button,a,.card,.tile,.panel){transition:none!important}
 }
-@supports not (height:100dvh){.nx-view-expanded,.nx-gallery,#ai-game-view.nx-game-playing{height:100vh!important}}
+@supports not (height:100dvh){.nx-view-expanded,.nx-gallery{height:100vh!important}#ai-game-view.nx-game-playing{height:var(--nx-player-height,100vh)!important}}
 
 @media(min-width:1024px){.nx-redesign .ai-workspace{grid-template-columns:minmax(300px,.75fr) minmax(0,1.25fr);gap:24px}.nx-redesign .ai-game-frame:not(.nx-view-expanded){width:100%}}
 </style>
@@ -689,7 +692,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
     </div>
     <div class="ai-suggestions" aria-label="Примеры игр">
     <button type="button" data-ai-example="Платформер: герой прыгает по платформам, собирает монеты и избегает врагов. Счёт и финиш.">🎮 Платформер</button>
-    <button type="button" data-ai-example="Гонки сверху: игрок ведёт машину по дороге, уворачивается от других машин, зарабатывает очки.">🏎️ Гонки</button>
+    <button type="button" data-ai-example="3D-гонки по извилистой трассе. Камера позади машины, обгоны, отдельная кнопка нитро, скорость и расстояние до финиша." data-ai-dimension="3d">🏎️ 3D-гонки</button>
     <button type="button" data-ai-example="Космический шутер: мой корабль стреляет во врагов, можно двигаться во все стороны.">🚀 Шутер</button>
     <button type="button" data-ai-example="Трёхмерный блочный мир: ходить по объёмной карте, добывать камень, строить из кубов, поворачивать камеру." data-ai-dimension="3d">⛏ 3D мир</button>
      <button type="button" data-ai-example="3D лабиринт от первого лица на WebGL: пройти к выходу, уклоняться от ловушек, управление движением и камерой." data-ai-dimension="3d">🧭 3D лабиринт</button>
@@ -698,6 +701,10 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
     <button type="button" data-ai-example="Арканоид: ракетка отбивает мяч и разбивает ряды кирпичей, уровни и очки.">🧱 Арканоид</button>
    </div>
    <button id="ai-build" type="button" class="create">✦ Создать игру</button>
+   <div class="nx-race-links">
+    <a href="/game/ridge-race">Играть в «Горный спринт»</a>
+    <a href="/game/ridge-race" download="gorny-sprint.html">Скачать HTML</a>
+   </div>
    <p class="hint">Без входа в аккаунт. ИИ анализирует любую идею и создаёт 2D или настоящую 3D-игру на WebGL. На телефоне есть свайпы и экранные кнопки. Если ИИ не справится, покажем ошибку, а не другую игру.</p>
    <button type="button" id="ai-classic-toggle" class="ai-classic-link">Открыть классические мини-игры →</button>
    <div id="ai-error" class="error" role="alert" hidden></div>

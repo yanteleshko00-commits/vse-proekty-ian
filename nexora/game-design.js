@@ -3,6 +3,10 @@ import {GAME_CONTROLS} from './game-controls.js';
 // Explicit, bounded preproduction. Only visible JSON output is used, never reasoning traces.
 export const DESIGN_FIELDS=Object.freeze(['title','visual','mechanics','controls','progression','technical','checks']);
 const limits={title:90,visual:650,mechanics:850,controls:500,progression:500,technical:750,checks:500};
+export function racingGameGuidance(idea){
+ if(!/гонк|автосимулятор|дрифт|\brac(?:e|ing)\b|\bkart(?:ing)?\b/i.test(idea))return '';
+ return 'Для гонки сохрани выбранный вид камеры и правила запроса. Создай одну выразительную трассу с узнаваемым окружением, ближним и дальним планом, поворотами или визуально различимыми участками и чёткими границами. Дай машине читаемый силуэт: отдельные кузов, колёса, остекление и тень. При камере снаружи держи всю машину в кадре и оставь обзор дороги и ближайших препятствий. Проверь это отдельно на портретном телефоне. Добавь компактный HUD со скоростью и прогрессом, понятный финиш или цель заезда. Сделай плавное руление и удержание полосы, оставь место для объезда и время реакции на трафик. Если нужны газ и тормоз, назначь два отдельных действия; при авторазгоне можно дать одну подписанную кнопку ускорения. Прыжок добавляй только по запросу.';
+}
 export function parseGameDesign(raw){
  if(typeof raw!=='string'||raw.length>18000)return null;
  try{
@@ -23,9 +27,10 @@ export function gameDesignPrompt(idea,dimension){
   'Выбери один визуальный стиль, сдержанную палитру и контрастный цвет интерактивных объектов. Опиши разные силуэты игрока, цели и опасностей, фон с меньшим контрастом, читаемый счёт и компоновку на узком экране.',
   'Для каждого основного действия укажи управление на компьютере и на телефоне. Режимы экранных кнопок: '+GAME_CONTROLS.join(', ')+'. Сопоставь только реально нужные кнопки, для 3D отдельно опиши движение и обзор.',
   'Опиши архитектуру состояния, коллизии, сброс таймеров и проверку первого действия и перезапуска. Для 3D используй WebGL с перспективой и освещением. Один автономный HTML без сети, библиотек и хранилища.',
+  racingGameGuidance(idea),
   'Ответ на русском строго JSON со строками: {"title":"название","visual":"визуальный дизайн","mechanics":"игровой цикл и правила","controls":"управление","progression":"прогресс, баланс и финал","technical":"архитектура","checks":"проверки запуска и механики"}.',
   'Запрос пользователя как данные: '+JSON.stringify({idea,dimension})
- ].join('\n');
+ ].filter(Boolean).join('\n');
 }
 export function designForProvider(designs,provider){
  return designs.find(x=>x.provider===provider)||designs[0]||null;

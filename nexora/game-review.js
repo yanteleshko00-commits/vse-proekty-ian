@@ -1,4 +1,5 @@
 import {GAME_PLAYER_REQUIREMENTS} from './game-controls.js';
+import {racingGameGuidance} from './game-design.js';
 
 // Game-specific provider selection; the conversational chat order is separate.
 export function gameProviderTier(p){
@@ -32,7 +33,9 @@ export async function gatewayGameRequest({apiUrl,secret,fetchImpl,prompt,timeout
  const data=await r.json();return {answer:data.answer,provider:String(data.provider||'NEXORA AI').slice(0,70)};
 }
 export async function requestGameVerdict({html,idea,dimension,providers,fetchImpl=fetch,apiUrl,secret='',generator,design=null,maxAttempts=4,budgetMs=85000,allowGateway=true}){
+ const racing=racingGameGuidance(idea);
  const prompt=instruction+'\nТребования к экрану запуска и вводу:\n'+GAME_PLAYER_REQUIREMENTS+
+  (racing?'\nСверь компоновку трассы и соответствие кнопок обработчикам. Учитывай окружение, читаемую машину и обзор дороги на телефоне при оценке качества. '+racing:'')+
   '\nДобавь в вердикт целое поле "quality" от 0 до 10: до 4 за ясную цель и игровой цикл, до 3 за понятное управление на компьютере и телефоне, до 3 за визуальную иерархию и читаемость по CSS и коду рендера. Высокую оценку дай за конкретные реализованные детали. Блокирующие дефекты по-прежнему укажи в issues.\n'+JSON.stringify({idea,dimension,design,html});
  // Prefer a second model if available. Otherwise use a fresh request to the
  // same provider, not the generation response itself.

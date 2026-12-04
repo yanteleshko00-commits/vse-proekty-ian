@@ -79,6 +79,16 @@ function qaVisibleStart(){
   return !b.disabled&&qaVisible(b)&&/^(?:▶\s*)?(?:играть|начать(?: игру)?|старт(?: игры)?|play(?: game)?|start(?: game)?)!?$/i.test(text);
  });
 }
+function qaNativeTouchControls(controls){
+ if(controls?.includes('native'))return [...document.querySelectorAll('[data-nx-game-touch]')].some(qaVisible);
+ // Older generated games sometimes already draw a full steering pad. Only
+ // switch away from the studio pad when both directions are visible.
+ const labels=[...document.querySelectorAll('button:not(:disabled),[role=button]:not([aria-disabled=true])')]
+  .filter(qaVisible).map(button=>(button.getAttribute('aria-label')||button.innerText||'').trim().replace(/\uFE0F/g,''));
+ const left=/^(←|◀|⏴|влево|налево|left)$/i;
+ const right=/^(→|▶|⏵|вправо|направо|right)$/i;
+ return labels.some(label=>left.test(label))&&labels.some(label=>right.test(label));
+}
 function qaVisualVerdict(){
  const results=[];
  for(const [canvas,samples] of qaSamples){

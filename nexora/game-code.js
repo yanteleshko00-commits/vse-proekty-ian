@@ -2,9 +2,9 @@ import {recordDeepSeek,badAnswer} from './deepseek-quality.js';
 import {deepSeekProvider,museProvider} from './deepseek.js';
 import crypto from 'node:crypto';
 import {serviceConfig} from './runtime-config.js';
-import {requestGameDesign,gameDesignPrompt,parseGameDesign,attachGameDesign,designForProvider} from './game-design.js';
+import {requestGameDesign,gameDesignPrompt,parseGameDesign,attachGameDesign,designForProvider,racingGameGuidance} from './game-design.js';
 import {GAME_VISUAL_QA} from './game-visual-qa.js';
-import {GAME_CONTROLS,GAME_PLAYER_REQUIREMENTS} from './game-controls.js';
+import {GAME_CONTROLS,GAME_PLAYER_REQUIREMENTS,SPACE_ACTIONS} from './game-controls.js';
 import { reviewAndRepairGame, gatewayGameRequest, gameProviderTier, prioritizeGameProviders, requestGameVerdict } from './game-review.js';
 import {Script} from 'node:vm';
 import {arcadeGameHTML} from './game-arcade.js';
@@ -68,7 +68,8 @@ export function normalizeGameHTML(text){
 // Keyboard bridge for every game (including 3D WebGL games), plus a native
 // camera-look gesture for generated 3D games. Touch input stays in the sandbox.
 const gameAdapter=legacyLook=>String.raw`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
-<style>html,body{overscroll-behavior:none}canvas{touch-action:none;-webkit-user-select:none;user-select:none}</style>
+<style>html,body{overscroll-behavior:none}canvas{touch-action:none;-webkit-user-select:none;user-select:none}
+html[data-nx-game-embedded]:has(meta[name="nexora-controls"]:not([content~="native"])) [data-nx-game-touch]{display:none!important}</style>
 <script>
 (function(){
  'use strict';
@@ -77,15 +78,18 @@ const gameAdapter=legacyLook=>String.raw`<meta http-equiv="Content-Security-Poli
  const inputs=new Map();let runtimeFailed=false;
  const legacyLook=${legacyLook};
  const modes=${JSON.stringify(GAME_CONTROLS)};
+ const spaceActions=${JSON.stringify(SPACE_ACTIONS)};
  function profile(){
   const declared=document.querySelector('meta[name="nexora-controls"]')?.content.trim().split(/\s+/);
   if(!declared?.length||declared.some(mode=>!modes.includes(mode)))return null;
-  if(declared.filter(mode=>['jump','shoot','interact'].includes(mode)).length>1)return null;
+  if(declared.filter(mode=>spaceActions.includes(mode)).length>1)return null;
+  if(declared.includes('vertical')&&declared.includes('pedals'))return null;
   return [...new Set(declared)];
  }
  const embedded=parent!==window;
+ if(embedded)document.documentElement.dataset.nxGameEmbedded='';
  window.__NEXORA_GAME_BRIDGE__=embedded;
- const useBridge=()=>embedded||!profile();
+ const useBridge=()=>embedded?!profile()?.includes('native'):!profile();
  ${GAME_VISUAL_QA}
  // Opaque-origin games cannot access browser storage. Supply isolated,
  // document-local storage rather than granting access to NEXORA cookies/data.
@@ -198,7 +202,8 @@ const gameAdapter=legacyLook=>String.raw`<meta http-equiv="Content-Security-Poli
    const qaTimer=setInterval(()=>{if(!runtimeFailed)qaSample(true)},400);
    // Exercise actual gameplay instead of only checking the start screen.
    const dirs=['up','left','right','space','up','down'].filter(dir=>!controls||(
-    dir==='space'?controls.some(mode=>['jump','shoot','interact'].includes(mode)):controls.includes(['left','right'].includes(dir)?'horizontal':'vertical')));
+    dir==='space'?controls.some(mode=>spaceActions.includes(mode)):
+     ['left','right'].includes(dir)?controls.includes('horizontal'):controls.includes('vertical')||controls.includes('pedals')));
    // Exercise the same camera event used by mobile swipes and desktop drag.
    if(controls?.includes('look')||(!controls&&qa3d)){for(const [i,dx,dy] of [[0,26,5],[1,-18,-3],[2,-8,-2]])setTimeout(()=>{if(!runtimeFailed)document.dispatchEvent(new CustomEvent('nexora-game-look',{detail:{dx,dy,source:'qa'}}));},800+i*950);}
    dirs.forEach((dir,i)=>{setTimeout(()=>{if(!runtimeFailed)down(dir)},250+i*720);setTimeout(()=>up(dir),650+i*720);});
@@ -207,7 +212,9 @@ const gameAdapter=legacyLook=>String.raw`<meta http-equiv="Content-Security-Poli
     // 2D canvases may use setInterval rather than RAF; one final read is safe.
     if(!qaSamples.size)for(const [canvas,e] of qaContexts)if(e.type==='2d'){const m=qaMeasure(canvas,e.ctx,e.type);if(m)qaSamples.set(canvas,[m]);}
     const verdict=qaVisualVerdict();if(verdict.error){report(verdict.error);return;}
+    const nativeControls=qaNativeTouchControls(controls);
     if(qaContract){
+     if(controls.includes('native')&&(!document.querySelector('[data-nx-game-touch]')||(matchMedia('(any-pointer:coarse)').matches&&!nativeControls))){report('Объявлено собственное управление, но сенсорная панель data-nx-game-touch недоступна.');return;}
      const restart=document.querySelector('[data-nx-game-restart]');
      if(!restart?.matches('button:not(:disabled)')||!qaVisible(restart)){report('После старта недоступна кнопка «Заново».');return;}
      if(document.documentElement.scrollWidth>innerWidth+2){report('Во время игры интерфейс выходит за ширину экрана.');return;}
@@ -231,12 +238,12 @@ const gameAdapter=legacyLook=>String.raw`<meta http-equiv="Content-Security-Poli
        if(document.documentElement.scrollWidth>innerWidth+2){report('После перезапуска интерфейс выходит за ширину экрана.');return;}
        if(!second.canvasSamples&&![...document.querySelectorAll('[data-nx-game-field]')].some(qaVisible)){report('После перезапуска не видно игровое поле.');return;}
        if(!qaVisible(document.querySelector('[data-nx-game-restart]'))){report('После перезапуска недоступна кнопка «Заново».');return;}
-       parent.postMessage({type:'nexora-game-ready',qa:{...verdict,controls,restartRendered:true}},'*');
+       parent.postMessage({type:'nexora-game-ready',qa:{...verdict,controls,nativeControls,restartRendered:true}},'*');
       },2400);
      },450);
      return;
     }
-    parent.postMessage({type:'nexora-game-ready',qa:{...verdict,controls}},'*');
+    parent.postMessage({type:'nexora-game-ready',qa:{...verdict,controls,nativeControls}},'*');
    },qaContract?8500:5800);
   },450);
  },{once:true});
@@ -290,13 +297,14 @@ export function gameCodePrompt(idea,{dimension='auto'}={}){
   'Пиши компактно, но законченную игру в одном HTML-файле, ориентир 12000–22000 символов, для 3D до 32000; лучше завершённая механика, чем слишком большой незаконченный код. Нужны настоящие игровые действия, игровое состояние, визуальный процесс, цель и прогресс, кнопка «Заново». Не делай макет или неподвижную демонстрацию.',
   'Для анимации используй requestAnimationFrame. Для 2D — canvas 2D или DOM; для 3D — WebGL/WebGL2 со встроенными шейдерами GLSL и матрицей перспективы/камеры.',
   GAME_PLAYER_REQUIREMENTS,
+  racingGameGuidance(idea),
   'Для камеры в студии слушай document.addEventListener("nexora-game-look",e=>{const {dx,dy}=e.detail; ...}) и ограничивай pitch. Очищай состояние ввода при blur и pointercancel.',
    'После нажатия Играть сцена должна оставаться видимой. Для WebGL используй корректную перспективу, near/far, обновление камеры, gl.viewport при resize, очистку кадров, depth test и проверки компиляции и линковки шейдеров. Объявляй uniform в каждом шейдере, который его читает. Передавай значения из vertex shader во fragment shader через согласованные varying или in/out. Не показывай лишь счётчик на пустом холсте. Используй клавиатурный мост и свайпы NEXORA.',
   'Код исполняется в iframe с непрозрачным origin: не используй localStorage, sessionStorage, parent/top, requestPointerLock, requestFullscreen, внешние ресурсы или сетевые запросы. Обрабатывай отсутствие WebGL и ошибки компиляции шейдеров. Инициализируй DOM после его создания.',
   'После «Играть» сразу покажи управляемый объект и первую достижимую цель. Не запускай опасности, отсчёт или наказание до старта. Покажи результат раунда и дай сыграть снова.',
   'Требование к ответу: сразу начни с <!doctype html><html, закончи </html>. Не используй markdown, комментарии перед кодом, разъяснения, вопросы или отступления. Код обязан выполняться как единый обычный script без импортов.',
   'ЗАПРОС ПОЛЬЗОВАТЕЛЯ: '+idea
- ].join('\n');
+ ].filter(Boolean).join('\n');
 }
 // NEXORA Chat's internal gateway accepts at most 2400 characters per message.
 // Direct code-capable providers receive the full prompt; this shorter fallback
@@ -572,7 +580,7 @@ async function generateWithAI(idea,secret,{fetchImpl=fetch,dimension='auto',onPr
   if(remaining<5000)throw Error('deadline');
   // The protected gateway reassembles chunks. Transmit the entire design
   // instead of slicing a JSON value and losing its final fields.
-  const prompt=attachGameDesign(compactGatewayGamePrompt(idea,dimension)+'\n'+GAME_PLAYER_REQUIREMENTS,designs,'');
+  const prompt=attachGameDesign([compactGatewayGamePrompt(idea,dimension),GAME_PLAYER_REQUIREMENTS,racingGameGuidance(idea)].filter(Boolean).join('\n'),designs,'');
   const result=await gatewayGameRequest({apiUrl:API_URL,secret,fetchImpl,prompt,timeout:Math.min(60000,remaining-750)});
   const html=playableGameHTML(result.answer);
   if(html&&(dimension!=='3d'||isWebGLGame(html)))return {html,provider:result.provider};
