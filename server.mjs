@@ -40,7 +40,7 @@ app.all('/mcp',async(req,res)=>{
  res.set('Cache-Control','no-store');
  if(req.headers.origin && req.headers.origin!=='https://claude.ai')return res.status(403).json({error:'Origin not allowed'});
  if(!ready())return res.status(503).json({error:'Service not configured'});
- const supplied=req.get('X-Nexora-Key')||'';
+ const supplied=req.get('x-api-key')||'';
  if(!same(supplied,key))return res.status(403).json({error:'Forbidden'});
  if(req.method!=='POST')return res.status(405).set('Allow','POST').json({jsonrpc:'2.0',error:{code:-32000,message:'Method not allowed'},id:null});
  const s=makeServer();const t=new StreamableHTTPServerTransport({sessionIdGenerator:undefined,enableJsonResponse:true});
