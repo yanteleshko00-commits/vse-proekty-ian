@@ -1,3 +1,4 @@
+import {createBilling,mountBilling} from './nexora/yookassa-billing.js';
 import {badAnswer} from './nexora/deepseek-quality.js';
 import {enrichProjectInParallel} from './project-enrichment.js';
 const PROJECT_PIPELINE_VERSION = 'parallel-enrichment-v1';
@@ -97,6 +98,7 @@ app.use((req,res,next)=>{
 });
 app.use(express.json({ limit: '4mb' }));
 app.use(express.urlencoded({ extended: false, limit: '256kb' }));
+mountBilling(app,{billing:createBilling({authOrigin:AUTH_PUBLIC_URL}),liveProjectAccount,takeRate});
 
 
 
