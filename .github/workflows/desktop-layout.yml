@@ -8,6 +8,7 @@ on:
       - 'public/**'
       - 'server.js'
       - 'test/lobby-discovery.test.mjs'
+      - 'test/game-browser.test.mjs'
       - '.github/workflows/desktop-layout.yml'
   push:
     branches: [main]
@@ -19,6 +20,7 @@ on:
       - 'public/**'
       - 'test/desktop-layout.test.mjs'
       - 'test/lobby-discovery.test.mjs'
+      - 'test/game-browser.test.mjs'
       - '.github/workflows/desktop-layout.yml'
   workflow_dispatch:
 jobs:
@@ -35,3 +37,6 @@ jobs:
       - run: npm --prefix nexora-math-studio test
       - run: npx playwright install --with-deps chromium webkit
       - run: node --test test/desktop-layout.test.mjs test/pwa-dock.test.mjs test/lobby-discovery.test.mjs
+      - name: Game Studio browser regression (Chromium and WebKit)
+        if: always() && !cancelled()
+        run: node --test test/game-browser.test.mjs
