@@ -103,6 +103,11 @@ const billing=createBilling({authOrigin:AUTH_PUBLIC_URL});
 mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly:lobbyBillingOnly()});
 mountLobbyBillingRelay(app,{billing,projectAuthCall,takeRate});
 void verifyBillingReadiness({authOrigin:AUTH_PUBLIC_URL});
+if(process.env.NODE_ENV!=='test'&&billing.enabled&&billing.mode==='live'){
+ const reconcile=async()=>{try{const result=await billing.reconcile();if(result.failed||result.truncated)console.warn('[billing-reconciliation]',JSON.stringify(result));}catch(error){console.warn('[billing-reconciliation]',error.status||'unavailable');}};
+ setTimeout(()=>void reconcile(),15000).unref();
+ setInterval(()=>void reconcile(),600000).unref();
+}
 
 
 
