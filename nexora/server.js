@@ -73,6 +73,7 @@ function makeSessionCookie(user, usage = null, packages = null, sessionId = null
     id: user.id,
     name: user.name,
     email: user.email,
+    emailVerified: user.emailVerified === true,
     usage: usage || user.usage || null,
     packages: packages || user.packages || null,
     sessionId,
@@ -776,7 +777,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     const origin=String(req.headers.origin||'');
     if(origin!==new URL(base).origin||!String(req.headers['content-type']||'').startsWith('application/json'))return send(res,403,JSON.stringify({error:'forbidden'}),{'Content-Type':'application/json; charset=utf-8'});
     const user=readSession(req),owner=String(process.env.NEXORA_ADMIN_EMAIL||'').trim().toLowerCase(),secret=String(process.env.NEXORA_CONSOLE_SECRET||'');
-    if(!user||!owner||String(user.email||'').trim().toLowerCase()!==owner)return send(res,403,JSON.stringify({error:'forbidden'}),{'Content-Type':'application/json; charset=utf-8'});
+    if(!user||user.emailVerified!==true||!owner||String(user.email||'').trim().toLowerCase()!==owner)return send(res,403,JSON.stringify({error:'forbidden'}),{'Content-Type':'application/json; charset=utf-8'});
     if(secret.length<32)return send(res,503,JSON.stringify({error:'admin_link_unavailable'}),{'Content-Type':'application/json; charset=utf-8'});
     const payload=[owner,Date.now()+30000,secureRandom(16)].join('|');
     const signature=crypto.createHmac('sha256',secret).update(payload).digest('base64url');
@@ -905,24 +906,23 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     }
     try {
       const { response, data } = await authApi(action, body, req);
-      if (!response.ok) return send(res, response.status, JSON.stringify(data), { 'Content-Type': 'application/json; charset=utf-8' });
-      if (action === 'login') {
-        const cookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [response.headers.get('set-cookie') || ''];
-        const sessionCookie = cookies.map(value => value.split(';')[0]).find(value => /^[^=]+=/.test(value));
-        if (!sessionCookie) return send(res, 502, JSON.stringify({ error: 'session_creation_failed', message: 'Сервис аккаунтов не вернул сессию. Попробуйте ещё раз.' }), { 'Content-Type': 'application/json; charset=utf-8' });
+      const cookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [response.headers.get('set-cookie') || ''];
+      const deviceCookie = cookies.find(value => /^ecosystem_device=/.test(value));
+      const headers = { 'Content-Type': 'application/json; charset=utf-8' };
+      if (deviceCookie) headers['Set-Cookie'] = deviceCookie;
+      // Preserve the device cookie on 428, so the browser can safely retry registration.
+      if (!response.ok) return send(res, response.status, JSON.stringify(data), headers);
+      if (action === 'login' || action === 'register') {
+        const sessionCookie = cookies.map(value => value.split(';')[0]).find(value => /^[^=]+=/.test(value) && !value.startsWith('ecosystem_device='));
+        if (!sessionCookie && action === 'register') return send(res, 503, JSON.stringify({error:'auth_update_pending',message:'Сервис аккаунтов ещё обновляется. Повторите регистрацию позже.'}), headers);
+        if (!sessionCookie) return send(res, 502, JSON.stringify({ error: 'session_creation_failed', message: 'Сервис аккаунтов не вернул сессию. Попробуйте ещё раз.' }), headers);
+        if (sessionSecret.length < 32) return send(res,503,JSON.stringify({error:'session_unavailable',message:'Вход временно недоступен. Повторите позже.'}),headers);
         const meResponse = await fetch(authBase + '/v1/me', { headers: { Cookie: sessionCookie }, signal: AbortSignal.timeout(10000) });
         const me = await meResponse.json().catch(() => ({}));
-        if (!meResponse.ok || !me.user) return send(res, 502, JSON.stringify({ error: 'session_verification_failed', message: 'Не удалось проверить созданную сессию.' }), { 'Content-Type': 'application/json; charset=utf-8' });
-        return send(res, 200, JSON.stringify({ ok: true, user: me.user }), {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Set-Cookie': cookie('nexora_session', makeSessionCookie(me.user, me.usage, me.packages, me.sessionId), 604800)
-        });
-      }
-      const headers = { 'Content-Type': 'application/json; charset=utf-8' };
-      if (action === 'register') {
-        const cookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [response.headers.get('set-cookie') || ''];
-        const deviceCookie = cookies.find(value => /^ecosystem_device=/.test(value));
-        if (deviceCookie) headers['Set-Cookie'] = deviceCookie;
+        if (!meResponse.ok || !me.user || !me.sessionId) return send(res, 502, JSON.stringify({ error: 'session_verification_failed', message: 'Не удалось проверить созданную сессию. Попробуйте войти снова.' }), headers);
+        const localCookie = cookie('nexora_session', makeSessionCookie(me.user, me.usage, me.packages, me.sessionId), 604800);
+        headers['Set-Cookie'] = deviceCookie ? [deviceCookie,localCookie] : localCookie;
+        return send(res, response.status, JSON.stringify({ ok: true, user: me.user, admin: isUsageAdmin(me.user) }), headers);
       }
       return send(res, response.status, JSON.stringify(data), headers);
     } catch (error) {
