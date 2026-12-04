@@ -1,0 +1,30 @@
+name: Live Lobby checkout read-only
+on:
+  push:
+    branches: [qa/lobby-billing-live-readonly]
+permissions:
+  contents: read
+jobs:
+  public-endpoints:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read public payment page and safe API endpoints
+        shell: bash
+        run: |
+          set +e
+          base=https://nexora-lobby.onrender.com
+          for p in /health /billing.html '/assets/yookassa-checkout.js?v=20261204-polish' /api/billing/config /api/me /api/billing/preflight; do
+            echo "PATH $p"
+            curl --max-time 95 --silent --show-error --output /tmp/nx-response --write-out 'HTTP %{http_code} total %{time_total}s type %{content_type}\n' "$base$p"
+            if [[ "$p" == /billing.html ]]; then
+              grep -o 'yookassa-checkout.js[^"]*' /tmp/nx-response | head -1
+            elif [[ "$p" == /assets/* ]]; then
+              node --check /tmp/nx-response 2>&1 | head -5
+              echo "JS bytes $(wc -c </tmp/nx-response)"
+            elif [[ "$p" == /health ]]; then
+              node -e 'try{const d=JSON.parse(require("fs").readFileSync("/tmp/nx-response"));console.log(JSON.stringify({ok:d.ok,oauthConfigured:d.oauthConfigured,authService:d.authService}))}catch{}'
+            else
+              head -c 1000 /tmp/nx-response; echo
+            fi
+          done
