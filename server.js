@@ -893,6 +893,7 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
           return score(b) - score(a);
         });
         for (const page of pages) {
+          if (Date.now() >= deadline - 500) return null;
           const info = page.imageinfo?.[0];
           const candidate = info?.thumburl || info?.url;
           if (!candidate || !isTrustedWikimediaImageUrl(candidate)) continue;
