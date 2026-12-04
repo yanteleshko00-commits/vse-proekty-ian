@@ -932,6 +932,31 @@ async function downloadImage(url) {
   if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) throw new Error('Недопустимый размер изображения');
   return { bytes, mime };
 }
+function presentationAliceConfig(env=process.env) {
+  const token=String(env.ALICE_INTERNAL_TOKEN||'').trim();
+  const key=String(env.YANDEX_API_KEY||env.ALICE_API_KEY||'').trim().replace(/^Api-Key\s+/i,'');
+  const folder=String(env.YANDEX_FOLDER_ID||'').trim();
+  return token.length>=32?{token}:key&&folder?{key,folder}:null;
+}
+async function generatePresentationAliceImage(prompt, config=presentationAliceConfig(), fetchImpl=fetch, timeoutMs=90000) {
+  if(!config)return null;
+  const description='Создай качественную тематическую иллюстрацию для образовательной презентации, один выразительный объект, нейтральный фон, без текста, надписей, логотипов и водяных знаков. Не выдавай иллюстрацию за документальную фотографию. '+String(prompt).slice(0,2000);
+  const response=await fetchImpl(config.token?'https://nexora-image-studio.onrender.com/internal/alice/image':'https://ai.api.cloud.yandex.net/v1/images/generations',{
+    method:'POST',signal:AbortSignal.timeout(Math.max(1000,Math.min(timeoutMs,90000))),
+    headers:config.token?{'Content-Type':'application/json','X-NEXORA-Internal-Token':config.token}:{'Content-Type':'application/json',Authorization:'Api-Key '+config.key,'OpenAI-Project':config.folder},
+    body:JSON.stringify(config.token?{prompt:description}:{model:'art://'+config.folder+'/aliceai-image-art-3.0',prompt:description,size:'1536x1024'})
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw Object.assign(new Error('Alice AI ART HTTP '+response.status),{status:response.status,noFallback:Boolean(result.noFallback)||/moderation|content_policy|safety|prohibited|blocked/i.test(String(result.error?.code||result.error?.type||''))});
+  const encoded=config.token?(/^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(result.image||'')?.[1]):result.data?.[0]?.b64_json;
+  if(typeof encoded!=='string'||!encoded||encoded.length>24000000)throw Error('Alice AI ART: некорректное изображение');
+  const bytes=Buffer.from(encoded,'base64');
+  if(!bytes.length||bytes.length>18000000)throw Error('Alice AI ART: некорректный размер');
+  const metadata=await sharp(bytes,{limitInputPixels:24000000}).metadata();
+  if(!['png','jpeg','webp'].includes(metadata.format)||!metadata.width||!metadata.height||Math.min(metadata.width,metadata.height)<400)throw Error('Alice AI ART: неподдерживаемое изображение');
+  const normalized=await sharp(bytes,{limitInputPixels:24000000}).rotate().jpeg({quality:86}).toBuffer();
+  return {bytes:normalized,mime:'image/jpeg',provider:'Alice AI ART 3.0'};
+}
 async function generateImageBuffer(prompt) {
   if (!openai || process.env.ENABLE_AI_IMAGE_GENERATION !== 'true') return null;
   const result = await withTimeout(openai.images.generate({
@@ -941,7 +966,7 @@ async function generateImageBuffer(prompt) {
     quality: 'low'
   }, { timeout: 8000 }), 8000, 'Генерация изображения');
   const b64 = result.data?.[0]?.b64_json;
-  return b64 ? { bytes: Buffer.from(b64, 'base64'), mime: 'image/png' } : null;
+  return b64 ? { bytes: Buffer.from(b64, 'base64'), mime: 'image/png',provider:'OpenAI' } : null;
 }
 async function attachImages(plan) {
   const used = new Set();
@@ -972,22 +997,33 @@ async function attachImages(plan) {
   await Promise.all(workers);
   const realImageCount = plan.slides.filter(slide => Boolean(slide.imageBytes)).length;
   console.log(`[images] Найдено реальных изображений: ${realImageCount}/${plan.slides.length}`);
-  // AI-картинки включаются только настройкой в Render; лимит защищает время и стоимость.
-  if (process.env.ENABLE_AI_IMAGE_GENERATION === 'true') {
-    // Bounded optional image generation: prioritize cover and visual explanation slides.
-    const maxAiImages = Math.max(0, Math.min(3, Number.parseInt(process.env.PRESENTATION_AI_IMAGE_LIMIT || '3', 10) || 0));
-    const missing = plan.slides.filter(slide => !slide.isProductSlide && !slide.imageBytes);
-    missing.sort((a,b) => Number(b.type === 'cover') - Number(a.type === 'cover') || Number(b.type === 'image') - Number(a.type === 'image'));
-    await Promise.all(missing.slice(0, maxAiImages).map(async slide => {
-      try {
-        const generated = await generateImageBuffer(slide.imageQuery || slide.title);
-        if (generated) {
-          slide.imageBytes = generated.bytes;
-          slide.imageMime = generated.mime;
-          slide.imageCredit = 'Иллюстрация создана ИИ';
+  // Alice is used only for missing images; never replace found photographs.
+  const alice=presentationAliceConfig();
+  const openAIEnabled=process.env.ENABLE_AI_IMAGE_GENERATION==='true' && Boolean(openai);
+  if(alice||openAIEnabled){
+    const limit=clampInt(process.env.PRESENTATION_AI_IMAGE_LIMIT,0,6,3);
+    const missing=plan.slides.filter(slide=>!slide.isProductSlide&&!slide.imageBytes);
+    missing.sort((a,b)=>Number(b.type==='cover')-Number(a.type==='cover')||Number(b.type==='image')-Number(a.type==='image'));
+    const queue=missing.slice(0,limit);
+    const fallbackDeadline=Date.now()+95000;
+    let next=0,aliceBlocked=false;
+    await Promise.all(Array.from({length:Math.min(2,queue.length)},async()=>{
+      while(next<queue.length && Date.now()<fallbackDeadline-1000){
+        const slide=queue[next++];
+        const prompt=[plan.title,slide.title,slide.imageQuery].filter(Boolean).join(' — ');
+        let generated=null,blocked=false;
+        if(alice&&!aliceBlocked){
+          try {generated=await generatePresentationAliceImage(prompt,alice,fetch,fallbackDeadline-Date.now());}
+          catch(error){blocked=Boolean(error.noFallback);if([401,403,429].includes(error.status))aliceBlocked=true;console.warn('[presentation-alice] '+(error.status||'generation_failed'));}
         }
-      } catch (err) {
-        console.warn('AI image failed:', err.message);
+        if(!generated&&!blocked&&openAIEnabled&&Date.now()<fallbackDeadline-8000){
+          try{generated=await generateImageBuffer(prompt);}catch{console.warn('[presentation-openai] generation_failed');}
+        }
+        if(generated){
+          slide.imageBytes=generated.bytes;slide.imageMime=generated.mime;
+          slide.imageCredit='Иллюстрация создана ИИ — '+generated.provider;
+          slide.imageUrl='';
+        }
       }
     }));
   }
@@ -2336,4 +2372,4 @@ if (process.env.NODE_ENV !== 'test') {
     if (!process.env.OPENAI_API_KEY) console.warn('OPENAI_API_KEY is not configured.');
   });
 }
-export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject, presentationText };
+export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject, presentationText, generatePresentationAliceImage, presentationAliceConfig };
