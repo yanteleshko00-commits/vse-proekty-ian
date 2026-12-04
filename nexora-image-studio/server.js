@@ -622,6 +622,30 @@ async function handleInternalAliceText(req, res) {
   }
 }
 
+// Paid image fallback for project generation: private token, bounded concurrency and rate.
+let aliceArtWindow = {start:0,count:0};
+async function handleInternalAliceArt(req,res) {
+  const headers={'Content-Type':'application/json; charset=utf-8'};
+  const reply=(status,data)=>send(res,status,JSON.stringify(data),headers);
+  if (!internalAliceTokenValid(req.headers['x-nexora-internal-token'],process.env.ALICE_INTERNAL_TOKEN)) return reply(403,{error:'forbidden'});
+  if (!yandexKey || !yandexFolderId) return reply(503,{error:'alice_not_configured'});
+  let body;
+  try { body=await readJson(req,16000); } catch { return reply(400,{error:'invalid_request'}); }
+  const prompt=typeof body?.prompt==='string'?body.prompt.trim():'';
+  if(prompt.length<4||prompt.length>3000) return reply(400,{error:'invalid_prompt'});
+  const now=Date.now();
+  if(now-aliceArtWindow.start>=60000)aliceArtWindow={start:now,count:0};
+  if(imageInFlight>=imageConcurrency||aliceArtWindow.count>=8)return reply(429,{error:'busy'});
+  aliceArtWindow.count++; imageInFlight++;
+  try {
+    const result=await requestAliceImage({apiKey:yandexKey,folderId:yandexFolderId,modelPrompt:prompt,ratio:'landscape',detailed:true,signal:AbortSignal.timeout(90000)});
+    return reply(200,result);
+  } catch(error) {
+    const status=Number.isInteger(error.status)&&error.status>=400&&error.status<600?error.status:502;
+    return reply(status,{error:'alice_art_unavailable',noFallback:Boolean(error.noFallback)});
+  } finally {imageInFlight--;}
+}
+
 const backgroundImage=backgroundJSON('image',protectedImage,{maxActive:imageConcurrency});
 const server = http.createServer(httpGuard.wrap(async (req, res) => {
   let url;
@@ -672,6 +696,9 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     }), { 'Content-Type': 'application/json; charset=utf-8' });
   }
 
+  if (req.method === 'POST' && url.pathname === '/internal/alice/image') {
+    return handleInternalAliceArt(req,res);
+  }
   if (req.method === 'POST' && url.pathname === '/internal/alice/chat') {
     return handleInternalAliceText(req, res);
   }

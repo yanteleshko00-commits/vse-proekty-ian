@@ -92,3 +92,49 @@ test('provider failure after project foundation still produces a booklet and a t
  assert.ok(pptx.includes(Buffer.from('ppt/slides/slide'+result.project.slideCount+'.xml')));
  assert.ok(!pptx.includes(Buffer.from('ppt/slides/slide'+(result.project.slideCount+1)+'.xml')));
 });
+
+
+test('structured AI content is rendered as readable text, not object coercion',async()=>{
+ const {presentationText}=await import('../server.js');
+ assert.equal(presentationText({title:'Replacement',description:'Замена животных альтернативами'}),'Replacement: Замена животных альтернативами');
+ assert.equal(presentationText({label:'Reduction',text:'Сокращение числа животных'}),'Reduction: Сокращение числа животных');
+ assert.equal(presentationText({unknown:{bad:true}}),'');
+ assert.equal(presentationText('[object Object]'),'');
+ assert.equal(presentationText(0),'0');
+});
+test('photo search retries the next candidate after a failed download',async t=>{
+ const {commonsImage}=await import('../server.js');
+ t.mock.method(globalThis,'fetch',async()=>Response.json({query:{pages:{
+  1:{title:'File:Solar panels first.jpg',index:1,imageinfo:[{url:'https://upload.wikimedia.org/first.jpg',mime:'image/jpeg',width:1600,height:1200}]},
+  2:{title:'File:Solar panels second.jpg',index:2,imageinfo:[{url:'https://upload.wikimedia.org/second.jpg',mime:'image/jpeg',width:1600,height:1200}]}
+ }}}));
+ let attempts=0;
+ const result=await commonsImage('solar panels',new Set(),[],Date.now()+10000,async url=>{
+  attempts++;
+  if(url.endsWith('first.jpg'))throw Error('HTTP 429');
+  return {bytes:Buffer.from('fixture'),mime:'image/jpeg'};
+ });
+ assert.equal(attempts,2);
+ assert.match(result.url,/second.jpg$/);
+ assert.equal(result.downloaded.mime,'image/jpeg');
+});
+
+
+test('Alice presentation image fallback uses private relay and validates actual image',async()=>{
+ const {presentationAliceConfig,generatePresentationAliceImage}=await import('../server.js');
+ const token='test-private-token-'.repeat(3);
+ assert.deepEqual(presentationAliceConfig({ALICE_INTERNAL_TOKEN:token}),{token});
+ assert.equal(presentationAliceConfig({}),null);
+ const sharp=(await import('sharp')).default;
+ const png=await sharp({create:{width:800,height:600,channels:3,background:'#537d9a'}}).png().toBuffer();
+ const generated=await generatePresentationAliceImage('Учебная иллюстрация',{token},async(url,options)=>{
+  assert.equal(url,'https://nexora-image-studio.onrender.com/internal/alice/image');
+  assert.equal(options.headers['X-NEXORA-Internal-Token'],token);
+  assert.match(JSON.parse(options.body).prompt,/Учебная иллюстрация/);
+  return Response.json({image:'data:image/png;base64,'+png.toString('base64')});
+ });
+ assert.equal(generated.provider,'Alice AI ART 3.0');
+ assert.equal(generated.mime,'image/jpeg');
+ assert.equal((await sharp(generated.bytes).metadata()).width,800);
+ await assert.rejects(generatePresentationAliceImage('test',{token},async()=>Response.json({error:'blocked',noFallback:true},{status:400})),e=>e.noFallback===true);
+});
