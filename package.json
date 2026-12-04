@@ -1,27 +1,18 @@
 {
-  "name": "vse-proekty-ian",
-  "version": "3.0.0",
+  "name": "nexora-github-readonly-mcp",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node scripts/playwright-runtime.mjs start",
-    "postinstall": "npm run build",
-    "test": "node --check server.js && node --check public/assets/project-script-1.js && node --test scripts/presentation-smoke.test.mjs",
-    "audit:report": "node scripts/audit-dependencies.mjs",
-    "build": "node scripts/playwright-runtime.mjs install"
-  },
-  "dependencies": {
-    "archiver": "^7.0.1",
-    "docx": "^9.5.1",
-    "dotenv": "^16.4.7",
-    "express": "^5.1.0",
-    "openai": "^6.0.0",
-    "pdfkit": "^0.17.2",
-    "pptxgenjs": "^3.12.0",
-    "sharp": "^0.34.3",
-    "playwright": "1.65.1"
+    "start": "node server.mjs",
+    "check": "node --check server.mjs"
   },
   "engines": {
     "node": ">=22"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.29.0",
+    "express": "5.1.0",
+    "zod": "3.25.76"
   }
 }

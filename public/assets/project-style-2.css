@@ -1,8 +1,0 @@
-html, body {
-  touch-action: manipulation;
-  overscroll-behavior-x: none;
-}
-
-button, a, input, select, textarea {
-  touch-action: manipulation;
-}
