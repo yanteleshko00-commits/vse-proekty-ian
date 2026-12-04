@@ -19,14 +19,14 @@
  let raw="",compiled="",busy=false,ready=false,sourceKind="",previewUrl="",playing=false,testing=false,restoreOverflow="",restoreBodyOverflow="",playerAnchor=null;
  const player=$("ai-game-view"),launch=$("ai-open-game"),close=$("ai-close-game");
  const LIBRARY_KEY="nexora-my-games-v1",library=$("my-games-list"),libraryStatus=$("my-games-status");
- let selectedId=null,currentReview=null,currentDesign=null,gameDimension="auto",runtimeQA=null,previewCreatedAt=0;
+ let selectedId=null,currentReview=null,currentDesign=null,gameDimension="auto",runtimeQA=null,previewCreatedAt=0,checkControls=false;
  function readLibrary(){try{const items=JSON.parse(localStorage.getItem(LIBRARY_KEY)||"[]");return Array.isArray(items)?items.filter(x=>x&&typeof x.id==="string"&&typeof x.html==="string"&&x.html.length<=52000&&typeof x.title==="string").slice(0,25):[];}catch{return [];}}
  function storeLibrary(items){try{localStorage.setItem(LIBRARY_KEY,JSON.stringify(items.slice(0,25)));return true;}catch{libraryStatus.textContent="Не удалось сохранить игру: хранилище заполнено или недоступно.";return false;}}
  function renderLibrary(){library.replaceChildren();const items=readLibrary();if(!items.length){libraryStatus.textContent="Пока нет сохранённых игр. Создайте первую игру.";return;}libraryStatus.textContent=items.length+" · сохранено в этом браузере";for(const item of items){const card=document.createElement("article"),open=document.createElement("button"),title=document.createElement("strong"),meta=document.createElement("small"),del=document.createElement("button");card.className="nx-library-card";open.type="button";open.className="nx-library-open";title.textContent=item.title;meta.textContent=(item.dimension==="3d"?"3D":"Игра")+" · "+(item.review?.status==="passed"?"ИИ-проверка пройдена":"Черновик");open.append(title,meta);open.addEventListener("click",()=>void loadSaved(item));del.type="button";del.className="nx-library-delete";del.textContent="×";del.setAttribute("aria-label","Удалить "+item.title);del.addEventListener("click",()=>{if(storeLibrary(readLibrary().filter(x=>x.id!==item.id)))renderLibrary();});card.append(open,del);library.append(card);}}
- function persistGame(){if(!ready||!raw||!currentReview)return;const id=selectedId||globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);const item={id,title:$("ai-game-title").textContent.slice(0,75),idea:idea.value.trim().slice(0,500),html:raw,dimension:gameDimension,review:currentReview,design:currentDesign,createdAt:Date.now()};if(storeLibrary([item,...readLibrary().filter(x=>x.id!==id)])){selectedId=id;renderLibrary();}}
+ function persistGame(){if(!ready||!raw||!currentReview)return;const id=selectedId||globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);const item={id,title:$("ai-game-title").textContent.slice(0,75),idea:idea.value.trim().slice(0,500),html:raw,dimension:gameDimension,review:currentReview,design:currentDesign,checkControls,createdAt:Date.now()};if(storeLibrary([item,...readLibrary().filter(x=>x.id!==id)])){selectedId=id;renderLibrary();}}
  function renderDesign(design){currentDesign=design&&typeof design==="object"?design:null;const panel=$("ai-design-brief"),content=$("ai-design-text");if(!panel||!content)return;panel.hidden=!currentDesign;content.textContent=currentDesign?[["Дизайн",currentDesign.visual],["Механики",currentDesign.mechanics],["Управление",currentDesign.controls],["Прогресс",currentDesign.progression]].filter(x=>typeof x[1]==="string").map(x=>x[0]+"\n"+x[1]).join("\n\n"):"";}
  function reportReview(){renderDesign(currentDesign);const passed=currentReview?.status==="passed";$("ai-source-label").textContent=passed?"ИИ проверил код":"Личный черновик";launch.querySelector("strong").textContent=passed?"Открыть игру":"Открыть черновик";$("ai-review-report").textContent=passed?(currentReview.repaired?"ИИ исправил замечания, повторная проверка и пробный запуск пройдены.":"ИИ-проверка и пробный запуск пройдены."):"Пробный запуск пройден, но ИИ не подтвердил качество. Это личный черновик, возможны баги. "+(currentReview?.issues||[]).slice(0,3).join(" · ");if(runtimeQA?.visual==="sampled")$("ai-review-report").textContent+=" Проверены кадры сцены после старта.";else $("ai-review-report").textContent+=" Проверка изображения сцены недоступна для этого формата.";}
- async function loadSaved(item){if(busy)return;clearError();setBusy(true);try{if(playing)closeGame();ready=false;launch.hidden=true;selectedId=item.id;currentDesign=item.design||null;currentReview=item.review||{status:"needs_review",issues:[]};gameDimension=item.dimension;idea.value=item.idea||item.title;selectDimension(["auto","2d","3d"].includes(item.dimension)?item.dimension:"auto");raw=item.html;code.value=raw;$("ai-game-title").textContent=item.title;$("ai-description").textContent="Сохранённая игра";setStatus("Проверяю запуск сохранённой игры…");await compileGame(raw,true);showReady();reportReview();persistGame();setStatus("Игра открыта из библиотеки.");setBusy(false);void openGame();}catch(e){fail(e.message);setStatus("Не удалось открыть сохранённую игру.");}finally{setBusy(false);}}
+ async function loadSaved(item){if(busy)return;clearError();setBusy(true);try{if(playing)closeGame();ready=false;launch.hidden=true;selectedId=item.id;currentDesign=item.design||null;currentReview=item.review||{status:"needs_review",issues:[]};gameDimension=item.dimension;checkControls=item.checkControls===true;idea.value=item.idea||item.title;selectDimension(["auto","2d","3d"].includes(item.dimension)?item.dimension:"auto");raw=item.html;code.value=raw;$("ai-game-title").textContent=item.title;$("ai-description").textContent="Сохранённая игра";setStatus("Проверяю запуск сохранённой игры…");await compileGame(raw,true);showReady();reportReview();persistGame();setStatus("Игра открыта из библиотеки.");setBusy(false);void openGame();}catch(e){fail(e.message);setStatus("Не удалось открыть сохранённую игру.");}finally{setBusy(false);}}
  renderLibrary();
  function setStatus(message){status.textContent=message;}
  function fail(message){error.hidden=false;error.textContent=String(message||"Ошибка генерации.").slice(0,400);}
@@ -64,12 +64,30 @@
   $("nx-live-phase").textContent=progress.phase==="designing"?"Проектирую дизайн, правила и игровые механики":progress.phase==="designed"?"План готов · перехожу к разработке":progress.phase==="design_fallback"?"Планирование внутри модели · отдельный план недоступен":progress.phase==="parallel"?"DeepSeek и Gemini создают варианты одновременно":progress.phase==="reviewing"?"ИИ проверяет код и игровые механики":progress.phase==="repairing"?"ИИ исправляет обнаруженные ошибки":progress.phase==="writing"?"Получаю реальный HTML / CSS / JS":"Ожидаю ответ модели";
   if(source!==lastSource||!source){pre.textContent=source||"Ожидаю первые строки кода…";pre.scrollTop=pre.scrollHeight;lastSource=source;}
  }
- function revealGame(){
-  const wrapper=frame.closest(".ai-game-frame");
-  if(!wrapper)return;
+ const pad=player.querySelector(".ai-dpad"),padButtons=[...pad.querySelectorAll("[data-game-arrow]")];
+ function updateControls(){
+  const controls=Array.isArray(runtimeQA?.controls)?runtimeQA.controls:null;
+  const has=mode=>controls?.includes(mode);
+  const horizontal=!controls||has("horizontal"),vertical=!controls||has("vertical");
+  const action=has("jump")?"Прыжок":has("shoot")?"Выстрел":has("interact")?"Взаимодействие":controls?"":"Действие";
+  const look=has("look")||(!controls&&gameDimension==="3d");
+  const pointer=has("pointer");
+  for(const button of padButtons){
+   const dir=button.dataset.gameArrow;
+   button.hidden=dir==="space"?!action:["left","right"].includes(dir)?!horizontal:!vertical;
+   if(dir==="space"){button.textContent=action;button.setAttribute("aria-label",action);}
+  }
+  pad.hidden=!(horizontal||vertical||action);
+  pad.classList.toggle("single-axis",!horizontal||!vertical);
+  const touch=matchMedia("(any-pointer:coarse)").matches;
+  player.classList.toggle("nx-has-touch",touch);
+  const movement=horizontal||vertical?(touch?"Движение — экранные стрелки":"Движение — стрелки или WASD"):"";
+  $("ai-control-hint").textContent=[movement,action?(touch?action:action+" — пробел"):"",
+   look?(touch?"Обзор — свайп по сцене":"Обзор — перетаскивание мышью"):"",
+   pointer?(touch?"Касайтесь объектов":"Мышь — взаимодействие"):""].filter(Boolean).join(" · ");
+ }
+ function focusGame(){
   if(playing&&matchMedia("(any-pointer:fine)").matches)frame.focus({preventScroll:true});
-  wrapper.classList.remove("nx-real-reveal");
-  void wrapper.offsetWidth;wrapper.classList.add("nx-real-reveal");
  }
  function saveDraft(value){
   try{localStorage.setItem(DRAFT_KEY,value.slice(0,500));}catch{}
@@ -92,11 +110,11 @@
   $("ai-placeholder").hidden=true;$("ai-result").hidden=false;
   $("ai-game-view").classList.remove("ai-enter");void $("ai-game-view").offsetWidth;$("ai-game-view").classList.add("ai-enter");
   $("ai-toolbar").hidden=false;ready=true;
-  launch.hidden=false;showTab("play");
+  launch.hidden=false;updateControls();showTab("play");
   if(window.matchMedia("(max-width:900px)").matches)
    $("ai-result-card").scrollIntoView({behavior:"smooth",block:"start"});
  }
- async function compileGame(html,allowRepair=false){
+ async function compileGame(html,allowRepair=false,previousError=null){
   const response=await fetch("/api/game/preview",{
    method:"POST",headers:{"Content-Type":"application/json"},
    body:JSON.stringify({html}),signal:AbortSignal.timeout(18000)
@@ -113,9 +131,10 @@
    // It is non-interactive, sandboxed, and destroyed before the public play button.
   const probe=document.createElement("iframe");
   probe.setAttribute("sandbox","allow-scripts");probe.setAttribute("aria-hidden","true");probe.setAttribute("referrerpolicy","no-referrer");probe.tabIndex=-1;
-  probe.className="nx-game-probe";probe.style.width=Math.min(window.innerWidth,960)+"px";probe.style.height=Math.max(200,Math.min(window.innerHeight-150,700))+"px";
+  probe.className="nx-game-probe";probe.style.width=Math.min(window.innerWidth-16,960)+"px";probe.style.height=Math.max(120,Math.min(window.innerHeight-160,700))+"px";
   document.body.append(probe);
   try{
+   if(previousError)throw previousError;
    await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>finish(Object.assign(Error("Игра не завершила проверку запуска."),{runtime:true,detail:"Тайм-аут запуска; проверь цикл и инициализацию"})),22000);
     function finish(err){clearTimeout(timer);window.removeEventListener("message",check);err?reject(err):resolve();}
@@ -124,7 +143,7 @@
      if(event.data.type==="nexora-game-ready"){runtimeQA=event.data.qa||null;finish();}
     }
     window.addEventListener("message",check);
-    probe.src=data.url+"#nx-check"+(gameDimension==="3d"?"-3d":"");
+    probe.src=data.url+"#nx-check"+(gameDimension==="3d"?"-3d":"")+(checkControls?"-controls":"");
    });
    compiled=data.html||"";
   }catch(err){
@@ -132,7 +151,7 @@
    probe.remove();
    setStatus("ИИ исправляет ошибку пробного запуска…");
    $("nx-live-phase").textContent="Автоисправление ошибки выполнения";
-   const repairResponse=await fetch("/api/game/repair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:data.url.split("/").pop(),idea:idea.value.trim(),dimension:gameDimension,error:err.detail}),signal:AbortSignal.timeout(95000)});
+   const repairResponse=await fetch("/api/game/repair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:data.url.split("/").pop(),idea:idea.value.trim(),dimension:gameDimension,checkControls,error:err.detail}),signal:AbortSignal.timeout(95000)});
    const fixed=await repairResponse.json().catch(()=>({}));
    if(!repairResponse.ok||!fixed.ok||typeof fixed.html!=="string")throw err;
    raw=fixed.html;code.value=raw;currentReview={status:"needs_review",repaired:true,issues:["ИИ исправил ошибку выполнения; требуется повторная проверка механики."]};
@@ -146,19 +165,19 @@
   showTab("play");player.classList.remove("ai-enter");playing=true;restoreOverflow=document.documentElement.style.overflow;restoreBodyOverflow=document.body.style.overflow;
   playerAnchor=document.createComment("NEXORA game player");player.before(playerAnchor);document.body.append(player);
   document.documentElement.style.overflow="hidden";document.body.style.overflow="hidden";player.classList.add("nx-game-playing");
-  launch.hidden=true;close.hidden=false;frame.addEventListener("load",revealGame,{once:true});frame.src=previewUrl;
+  launch.hidden=true;close.hidden=false;frame.addEventListener("load",focusGame,{once:true});frame.src=previewUrl;
   close.focus({preventScroll:true});
  }
  function closeGame(){
   if(!playing)return;
-  releaseDesktop();playing=false;frame.src="about:blank";player.classList.remove("nx-game-playing");
+  releaseDesktop();releasePad();playing=false;frame.src="about:blank";player.classList.remove("nx-game-playing");
   if(playerAnchor?.isConnected){playerAnchor.replaceWith(player);playerAnchor=null;}
   document.documentElement.style.overflow=restoreOverflow;document.body.style.overflow=restoreBodyOverflow;close.hidden=true;launch.hidden=false;launch.focus({preventScroll:true});
  }
  launch.addEventListener("click",openGame);close.addEventListener("click",closeGame);
  const desktopKeys=new Map();
  const desktopDirection=e=>({KeyA:"left",KeyD:"right",KeyW:"up",KeyS:"down",ArrowLeft:"left",ArrowRight:"right",ArrowUp:"up",ArrowDown:"down",Space:"space"})[e.code];
- function releaseDesktop(){for(const dir of new Set(desktopKeys.values()))control(dir,"up");desktopKeys.clear();}
+ function releaseDesktop(){for(const dir of new Set(desktopKeys.values()))control(dir,"up","keyboard");desktopKeys.clear();}
  document.addEventListener("keydown",e=>{
   if(!playing||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key==="Escape"){e.preventDefault();closeGame();return;}
@@ -166,12 +185,12 @@
   if(e.code==="Space"&&e.target?.closest?.("button,a,[role=button]"))return;
   const dir=desktopDirection(e);if(!dir)return;
   e.preventDefault();const id=e.code;if(desktopKeys.has(id))return;
-  if(![...desktopKeys.values()].includes(dir))control(dir,"down");
+  if(![...desktopKeys.values()].includes(dir))control(dir,"down","keyboard");
   desktopKeys.set(id,dir);
  });
  document.addEventListener("keyup",e=>{
   const dir=desktopKeys.get(e.code);if(!dir)return;
-  desktopKeys.delete(e.code);if(![...desktopKeys.values()].includes(dir))control(dir,"up");
+  desktopKeys.delete(e.code);if(![...desktopKeys.values()].includes(dir))control(dir,"up","keyboard");
  });
  window.addEventListener("blur",releaseDesktop);
  document.addEventListener("visibilitychange",()=>{if(document.hidden)releaseDesktop()});
@@ -244,11 +263,11 @@
     throw Error(data.message||"ИИ не смог написать игру. Попробуйте уточнить описание.");
    if(data.source!=="ai")throw Error("ИИ не создал код. Подмена вашего запроса готовым шаблоном отключена.");
    if(!["passed","needs_review"].includes(data.review?.status))throw Error("Проверка игры не завершена.");
-   currentReview=data.review;renderDesign(data.design);gameDimension=data.dimension||pending.dimension;
+   currentReview=data.review;renderDesign(data.design);gameDimension=data.dimension||pending.dimension;checkControls=data.checkControls===true;
    raw=data.html;code.value=raw;sourceKind=data.source;
    // Preserve the generated source even if the browser closes during WebGL QA.
    selectedId=pending.id;
-   const draft={id:pending.id,title:data.title||description,idea:description,html:raw,dimension:gameDimension,design:currentDesign,review:{...currentReview,status:"needs_review",issues:[...(currentReview.issues||[]),"Пробный запуск в браузере ещё не завершён."]},createdAt:Date.now()};
+   const draft={id:pending.id,title:data.title||description,idea:description,html:raw,dimension:gameDimension,design:currentDesign,checkControls,review:{...currentReview,status:"needs_review",issues:[...(currentReview.issues||[]),"Пробный запуск в браузере ещё не завершён."]},createdAt:Date.now()};
    storeLibrary([draft,...readLibrary().filter(x=>x.id!==pending.id)]);renderLibrary();
    showLive({provider:data.provider,phase:"writing",source:raw,attempt:"final"});
    $("nx-live-phase").textContent="Код получен · проверка и запуск";
@@ -260,20 +279,23 @@
    $("ai-source-label").textContent=data.review.status==="passed"?"ИИ проверил код":"Личный черновик";
    $("ai-source-label").classList.add("generated");
    $("ai-description").textContent="ИИ создал "+(renderedDimension==="3d"?"3D WebGL-игру":"игру")+" по вашему описанию. Исходный код доступен во вкладке «Код».";
-   $("ai-control-hint").textContent=renderedDimension==="3d"
-    ?"В 3D: свайпайте по сцене для поворота камеры, экранные стрелки — движение, «Действие» — взаимодействие. На компьютере — WASD/стрелки, пробел; удерживайте левую кнопку мыши или трекпада и перемещайте для обзора. Esc — выход."
-    :"На телефоне проводите пальцем по игровому полю или держите стрелки. Нажмите «Действие» для прыжка/выстрела. Компьютер: WASD, стрелки, пробел, мышь; Esc — выход.";
    setStatus("Проверяю начало игры, движение и видимость сцены…");
    $("nx-live-phase").textContent="Проверка игровых кадров и управления";
    const alternative=data.alternative;
    if(alternative&&typeof alternative.html==="string"&&alternative.html!==raw){
+    const primary={html:raw,review:currentReview,design:currentDesign};
     try{await compileGame(raw,false);}
     catch(firstError){
      if(!firstError.runtime)throw firstError;
      setStatus("Первый вариант не запустился. Проверяю код второй модели…");
      raw=alternative.html;code.value=raw;renderDesign(alternative.design);currentReview=alternative.review||{status:"needs_review",issues:[]};
      showLive({provider:alternative.provider,phase:"writing",source:raw,attempt:"alternative"});
-     await compileGame(raw,true);
+     try{await compileGame(raw,false);}
+     catch(secondError){
+      if(!secondError.runtime)throw secondError;
+      raw=primary.html;code.value=raw;currentReview=primary.review;renderDesign(primary.design);
+      await compileGame(raw,true,firstError);
+     }
     }
    }else await compileGame(raw,true);
    showReady();
@@ -294,7 +316,7 @@
   if(next.length<300){fail("Вставьте полный HTML игры с JavaScript.");return;}
   setBusy(true);setStatus("Проверяю код и открываю игру…");
   try{
-   if(playing)closeGame();compiled="";previewUrl="";ready=false;
+   if(playing)closeGame();compiled="";previewUrl="";ready=false;checkControls=false;
    await compileGame(next);
    raw=next;sourceKind="edited";
    $("ai-source-label").textContent="Код изменён";$("ai-source-label").classList.remove("generated");
@@ -311,10 +333,10 @@
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),12000);
   setStatus("HTML-файл игры сохранён. Его можно открыть отдельно.");
  }
- function control(direction,action){
-  if(!ready||!frame.contentWindow)return;
+ function control(direction,action,source="pad"){
+  if(!ready||!playing||!frame.contentWindow)return;
   if(!["left","right","up","down","space"].includes(direction))return;
-  frame.contentWindow.postMessage({type:"nexora-game-control",direction,action},"*");
+  frame.contentWindow.postMessage({type:"nexora-game-control",direction,action,source},"*");
  }
  window.addEventListener("message",event=>{
   if(testing||!playing||event.source!==frame.contentWindow||!event.data||event.data.type!=="nexora-game-error")return;
@@ -324,17 +346,26 @@
   $("ai-review-report").textContent="Во время игры обнаружилась ошибка. Запуск остановлен.";
   fail("Обнаружена ошибка выполнения. Откройте вкладку «Код» или создайте заново: "+message);
  });
- document.querySelectorAll("[data-game-arrow]").forEach(b=>{
-  const dir=b.dataset.gameArrow;
-  b.addEventListener("pointerdown",e=>{
-   e.preventDefault();b.setPointerCapture?.(e.pointerId);control(dir,"down");
+ const padPointers=new Map();
+ function stopPointer(id){
+  const dir=padPointers.get(id);if(!dir)return;
+  padPointers.delete(id);
+  if(![...padPointers.values()].includes(dir))control(dir,"up");
+ }
+ function releasePad(){for(const id of padPointers.keys())stopPointer(id);}
+ document.addEventListener("visibilitychange",()=>{if(document.hidden)releasePad();});
+ for(const button of padButtons){
+  const dir=button.dataset.gameArrow;
+  button.addEventListener("pointerdown",e=>{
+   if(e.button!==0)return;
+   e.preventDefault();button.setPointerCapture?.(e.pointerId);
+   if(![...padPointers.values()].includes(dir))control(dir,"down");
+   padPointers.set(e.pointerId,dir);
   });
-  const stop=()=>control(dir,"up");
-  b.addEventListener("pointerup",stop);
-  b.addEventListener("pointercancel",stop);
-  b.addEventListener("lostpointercapture",stop);
-  b.addEventListener("click",e=>{if(e.detail===0)control(dir,"tap")});
- });
+  for(const event of ["pointerup","pointercancel","lostpointercapture"])
+   button.addEventListener(event,e=>stopPointer(e.pointerId));
+  button.addEventListener("click",e=>{if(e.detail===0)control(dir,"tap")});
+ }
  document.querySelectorAll("[data-game-dimension]").forEach(b=>
   b.addEventListener("click",()=>selectDimension(b.dataset.gameDimension)));
  document.querySelectorAll("[data-ai-example]").forEach(b=>b.addEventListener("click",()=>{
@@ -358,9 +389,15 @@
  codeTab.addEventListener("click",()=>showTab("code"));
  $("ai-run-code").addEventListener("click",runEdited);
  $("ai-download").addEventListener("click",saveGame);
- $("ai-restart").addEventListener("click",()=>{
-  if(ready&&playing&&previewUrl){releaseDesktop();frame.addEventListener("load",revealGame,{once:true});frame.src=previewUrl;}else openGame();
- });
+ function restartGame(){
+  if(ready&&playing&&previewUrl){
+   if(Date.now()-previewCreatedAt>25*60*1000){closeGame();void openGame();return;}
+   releaseDesktop();releasePad();
+   frame.addEventListener("load",focusGame,{once:true});frame.src=previewUrl;
+  }else void openGame();
+ }
+ $("ai-restart").addEventListener("click",restartGame);
+ $("ai-restart-playing").addEventListener("click",restartGame);
  $("ai-classic-toggle").addEventListener("click",()=>{
   if(playing)closeGame();$("ai-workspace").hidden=true;$("classic-workspace").hidden=false;
   $("ai-hero-label").textContent="Классические мини-игры";window.scrollTo({top:0,behavior:"smooth"});

@@ -381,6 +381,7 @@ test('creation screen animates HTML code into a 3D scene without fake progress a
 test('3D prompts require actual WebGL and all generated games receive touch/keyboard controls',async()=>{
  const {gameCodePrompt,inferGameDimension,isWebGLGame,normalizeGameHTML,sandboxGameHTML}=await import('../game-code.js');
  assert.equal(inferGameDimension('Сделай 3D лабиринт'),'3d');
+ assert.equal(inferGameDimension('Сделай 3Д лабиринт'),'3d');
  assert.equal(inferGameDimension('Вид от первого лица, поворот камеры'),'3d');
  assert.equal(inferGameDimension('Трёхмерный мир с кубами'),'3d');
  assert.equal(inferGameDimension('Ритм-игра'),'auto');
@@ -727,6 +728,8 @@ test('QA blocks failed verdicts and reviews repaired source again',async()=>{
  const {parseGameVerdict,reviewAndRepairGame}=await import('../game-review.js');
  assert.equal(parseGameVerdict('PASS'),null);
  assert.equal(parseGameVerdict('{"ok":true,"issues":["bug"]}'),null);
+ assert.equal(parseGameVerdict('{"ok":true,"issues":[],"quality":8}').quality,8);
+ assert.equal(parseGameVerdict('{"ok":true,"issues":[],"quality":100}').quality,undefined);
  let rounds=0,repairs=0;
  const opts={result:{html:'original',provider:'A'},idea:'game',dimension:'2d',providers:[],validate:html=>html==='fixed',repair:async()=>{repairs++;return {html:'fixed',provider:'A'}},verdictImpl:async({html})=>{rounds++;return html==='original'?{ok:false,issues:['missing restart'],reviewer:'B'}:{ok:true,issues:[],reviewer:'B'}}};
  const result=await reviewAndRepairGame(opts);

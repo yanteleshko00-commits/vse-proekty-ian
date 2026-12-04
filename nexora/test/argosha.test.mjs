@@ -38,9 +38,13 @@ test('NEXORA homepage has clean hero, guest tools and private administrator entr
  assert.match(html,/request\('verify-email'/);
  assert.match(html,/request\('login'/);
  assert.match(html,/Стоимость пакетов указана в рублях/);
- assert.match(html,/<h3>Mini<\/h3><div class="plan-count">5<\/div><div class="plan-price">99 ₽<\/div>/);
- assert.match(html,/<h3>Pro<\/h3><div class="plan-count">20<\/div><div class="plan-price">299 ₽<\/div>/);
- assert.match(html,/<h3>Max<\/h3><div class="plan-count">50<\/div><div class="plan-price">499 ₽<\/div>/);
+ const plans=[...html.matchAll(/<article class="plan-card[^"]*">([\s\S]*?)<\/article>/g)].map(match=>match[1]);
+ for(const [name,count,price] of [['Mini',5,99],['Pro',20,299],['Max',50,499]]){
+  const plan=plans.find(card=>card.includes('<h3>'+name+'</h3>'));
+  assert.ok(plan,'Missing plan '+name);
+  assert.ok(plan.includes('<div class="plan-count">'+count+'</div>'),'Wrong generation count for '+name);
+  assert.ok(plan.includes('<div class="plan-price">'+price+' ₽</div>'),'Wrong price for '+name);
+ }
 });
 
 test('NEXORA header and favicon use the same clean N-only SVG',async()=>{
