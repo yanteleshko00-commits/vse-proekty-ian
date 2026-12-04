@@ -12,21 +12,24 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
  const enabled=/^\d+$/.test(shop)&&secret.length>=32&&Boolean(origin)&&((mode==='test'&&key.startsWith('test_'))||(mode==='live'&&key.startsWith('live_')&&env.YOOKASSA_LIVE_APPROVED==='1'));
  function ready(){if(!enabled)throw fail(503,'Оплата пока не подключена.');}
  function canPurchase(userId){return enabled&&(mode==='test'||(uuid.test(ownerId)&&userId===ownerId));}
+ async function verifyProvider(){ready();await provider('?limit=1',{method:'GET'});}
+ async function verifyGrant(){
+  ready();
+  let r;try{r=await fetchImpl(authOrigin+'/v1/internal/payments/grant',{method:'POST',headers:{'Content-Type':'application/json','x-payment-webhook-secret':secret},body:'{}',redirect:'error',signal:AbortSignal.timeout(12000)});}catch{throw Object.assign(fail(503,'Учёт генераций недоступен.'),{diagnostic:'network_error'});}
+  const d=await r.json().catch(()=>null);
+  if(r.status!==400||d?.error!=='invalid_payment_event')throw Object.assign(fail(503,'Учёт генераций не подтверждён. Оплата недоступна.'),{diagnostic:'http_'+r.status});
+ }
  async function preflight(){
   ready();if(mode!=='live')return;
-  // Read-only authentication check; no existing payment data is returned to clients.
-  await provider('?limit=1',{method:'GET'});
-  // The deliberately invalid payload must be rejected after webhook authentication and before any DB write.
-  let r;try{r=await fetchImpl(authOrigin+'/v1/internal/payments/grant',{method:'POST',headers:{'Content-Type':'application/json','x-payment-webhook-secret':secret},body:'{}',redirect:'error',signal:AbortSignal.timeout(12000)});}catch{throw fail(503,'Учёт генераций недоступен.');}
-  const d=await r.json().catch(()=>null);if(r.status!==400||d?.error!=='invalid_payment_event')throw fail(503,'Учёт генераций не подтверждён. Оплата недоступна.');
+  await verifyProvider();await verifyGrant();
  }
  function sign(userId,packageId,orderId){return crypto.createHmac('sha256',secret).update(JSON.stringify([shop,mode,userId,packageId,orderId])).digest('hex');}
  async function provider(path,options={}){
   ready();
   let response;
-  try{response=await fetchImpl('https://api.yookassa.ru/v3/payments'+path,{...options,headers:{Authorization:'Basic '+Buffer.from(shop+':'+key).toString('base64'),'Content-Type':'application/json',...options.headers},redirect:'error',signal:AbortSignal.timeout(12000)});}catch{throw fail(502,'Сервис оплаты временно недоступен.');}
-  if(!response.ok)throw fail(response.status===404?404:502,'Не удалось получить подтверждение от ЮKassa.');
-  try{return await response.json();}catch{throw fail(502,'Некорректный ответ сервиса оплаты.');}
+  try{response=await fetchImpl('https://api.yookassa.ru/v3/payments'+path,{...options,headers:{Authorization:'Basic '+Buffer.from(shop+':'+key).toString('base64'),'Content-Type':'application/json',...options.headers},redirect:'error',signal:AbortSignal.timeout(12000)});}catch{throw Object.assign(fail(502,'Сервис оплаты временно недоступен.'),{diagnostic:'network_error'});}
+  if(!response.ok)throw Object.assign(fail(response.status===404?404:502,'Не удалось получить подтверждение от ЮKassa.'),{diagnostic:'http_'+response.status});
+  try{return await response.json();}catch{throw Object.assign(fail(502,'Некорректный ответ сервиса оплаты.'),{diagnostic:'invalid_json'});}
  }
  function verified(p){
   const m=p?.metadata,plan=planFor(m?.packageId);
@@ -58,7 +61,7 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
  }
  async function status(userId,id){const p=await read(id),info=verified(p);if(!info||info.userId!==userId||p.id!==id)throw fail(404,'Платёж не найден.');const credited=await settle(p,info);return {id:p.id,status:p.status,credited,test:p.test,credits:info.plan.credits};}
  async function webhook(body){ready();if(body?.type!=='notification'||body.event!=='payment.succeeded')return;const p=await read(body.object?.id);if(p.id!==body.object.id)throw fail(502,'Не совпадает номер платежа.');const info=verified(p);if(!info)return;if(p.status!=='succeeded'||p.paid!==true)throw fail(503,'Платёж пока не подтверждён.');await settle(p,info);}
- return {enabled,mode,origin,canPurchase,preflight,create,status,webhook};
+ return {enabled,mode,origin,canPurchase,preflight,verifyProvider,verifyGrant,create,status,webhook};
 }
 export function mountBilling(app,{billing,liveProjectAccount,takeRate}){
  const guard=fn=>async(req,res)=>{res.set('Cache-Control','no-store');try{await fn(req,res);}catch(e){res.status(Number.isInteger(e.status)&&e.status>=400&&e.status<=599?e.status:503).json({error:e.status?e.message:'Оплата временно недоступна.'});}};
@@ -92,6 +95,11 @@ export function mountBilling(app,{billing,liveProjectAccount,takeRate}){
   if(env.YOOKASSA_READINESS_CHECK!=='1')return null;
   const probe=createBilling({env:{...env,YOOKASSA_MODE:'live',YOOKASSA_LIVE_APPROVED:'1'},authOrigin,fetchImpl});
   if(!probe.enabled){log('[billing-readiness] missing or invalid configuration');return false;}
-  try{await probe.preflight();log('[billing-readiness] provider authentication and grant authentication passed; no payment created');return true;}
-  catch{log('[billing-readiness] provider or grant authentication failed; no payment created');return false;}
+  const results=await Promise.allSettled([probe.verifyProvider(),probe.verifyGrant()]);
+  for(const [i,name] of ['provider','grant'].entries()){
+   const r=results[i],detail=r.status==='fulfilled'?'ok':r.reason?.diagnostic;
+   const safe=typeof detail==='string'&&/^(ok|network_error|invalid_json|http_[1-5][0-9]{2})$/.test(detail)?detail:'unknown_error';
+   log('[billing-readiness] '+name+'='+safe+'; no payment created');
+  }
+  return results.every(r=>r.status==='fulfilled');
  }
