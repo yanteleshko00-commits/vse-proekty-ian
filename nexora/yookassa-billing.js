@@ -6,10 +6,20 @@ const planFor=id=>typeof id==='string'&&Object.hasOwn(plans,id)?plans[id]:null;
 const safeEqual=(a,b)=>typeof a==='string'&&typeof b==='string'&&Buffer.byteLength(a)===Buffer.byteLength(b)&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));
 export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
  const mode=env.YOOKASSA_MODE||'disabled',shop=env.YOOKASSA_SHOP_ID||'',key=env.YOOKASSA_SECRET_KEY||'',secret=env.PAYMENT_WEBHOOK_SECRET||'';
+ const ownerId=env.YOOKASSA_PILOT_USER_ID||'';
  let origin='';
  try{const u=new URL(env.YOOKASSA_RETURN_ORIGIN||env.RENDER_EXTERNAL_URL||'');if(u.protocol==='https:'&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash)origin=u.origin;}catch{}
  const enabled=/^\d+$/.test(shop)&&secret.length>=32&&Boolean(origin)&&((mode==='test'&&key.startsWith('test_'))||(mode==='live'&&key.startsWith('live_')&&env.YOOKASSA_LIVE_APPROVED==='1'));
  function ready(){if(!enabled)throw fail(503,'Оплата пока не подключена.');}
+ function canPurchase(userId){return enabled&&(mode==='test'||(uuid.test(ownerId)&&userId===ownerId));}
+ async function preflight(){
+  ready();if(mode!=='live')return;
+  // Read-only authentication check; no existing payment data is returned to clients.
+  await provider('?limit=1',{method:'GET'});
+  // The deliberately invalid payload must be rejected after webhook authentication and before any DB write.
+  let r;try{r=await fetchImpl(authOrigin+'/v1/internal/payments/grant',{method:'POST',headers:{'Content-Type':'application/json','x-payment-webhook-secret':secret},body:'{}',redirect:'error',signal:AbortSignal.timeout(12000)});}catch{throw fail(503,'Учёт генераций недоступен.');}
+  const d=await r.json().catch(()=>null);if(r.status!==400||d?.error!=='invalid_payment_event')throw fail(503,'Учёт генераций не подтверждён. Оплата недоступна.');
+ }
  function sign(userId,packageId,orderId){return crypto.createHmac('sha256',secret).update(JSON.stringify([shop,mode,userId,packageId,orderId])).digest('hex');}
  async function provider(path,options={}){
   ready();
@@ -48,7 +58,7 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
  }
  async function status(userId,id){const p=await read(id),info=verified(p);if(!info||info.userId!==userId||p.id!==id)throw fail(404,'Платёж не найден.');const credited=await settle(p,info);return {id:p.id,status:p.status,credited,test:p.test,credits:info.plan.credits};}
  async function webhook(body){ready();if(body?.type!=='notification'||body.event!=='payment.succeeded')return;const p=await read(body.object?.id);if(p.id!==body.object.id)throw fail(502,'Не совпадает номер платежа.');const info=verified(p);if(!info)return;if(p.status!=='succeeded'||p.paid!==true)throw fail(503,'Платёж пока не подтверждён.');await settle(p,info);}
- return {enabled,mode,origin,create,status,webhook};
+ return {enabled,mode,origin,canPurchase,preflight,create,status,webhook};
 }
 export function mountBilling(app,{billing,liveProjectAccount,takeRate}){
  const guard=fn=>async(req,res)=>{res.set('Cache-Control','no-store');try{await fn(req,res);}catch(e){res.status(Number.isInteger(e.status)&&e.status>=400&&e.status<=599?e.status:503).json({error:e.status?e.message:'Оплата временно недоступна.'});}};
@@ -58,7 +68,15 @@ export function mountBilling(app,{billing,liveProjectAccount,takeRate}){
   if(req.get('origin')!==billing.origin||!req.is('application/json'))throw fail(403,'Запрос отклонён.');
   const {user}=await liveProjectAccount(req);
   if(!takeRate('billing:create:'+user.id,5,60000))throw fail(429,'Слишком много попыток.');
+  if(!billing.canPurchase(user.id))throw fail(403,'Покупка пока доступна только владельцу.');
+  await billing.preflight();
   res.json(await billing.create(user.id,req.body?.packageId,req.body?.orderId));
+ }));
+ app.get('/api/billing/preflight',guard(async(req,res)=>{
+  const {user}=await liveProjectAccount(req);
+  if(!billing.canPurchase(user.id))throw fail(403,'Проверка доступна только владельцу.');
+  if(!takeRate('billing:preflight:'+user.id,3,60000))throw fail(429,'Слишком много попыток.');
+  await billing.preflight();res.json({ok:true,test:billing.mode==='test'});
  }));
  app.get('/api/billing/status/:id',guard(async(req,res)=>{
   if(!billing.enabled)throw fail(503,'Оплата пока не подключена.');
