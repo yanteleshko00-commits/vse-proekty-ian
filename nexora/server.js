@@ -749,13 +749,14 @@ async function nexoraChatReply(req, res) {
 }
 
 async function accountGeneration(req,res,handler,product){
- const a=readSession(req);if(!a?.sessionId)return handler(req,res);
+ const a=readSession(req);if(!a?.sessionId)return send(res,401,JSON.stringify({error:'authentication_required',message:'Войдите в NEXORA ID и подтвердите почту для генерации.'}),{'Content-Type':'application/json; charset=utf-8'});
  let reservation;
  try{reservation=await reserveArgoshaUsage(a.id,crypto.randomUUID(),a.sessionId,product);if(!reservation)throw Error('missing reservation');}
- catch(error){const status=[401,402,429].includes(error.status)?error.status:503;return send(res,status,JSON.stringify({error:status===402?'no_credits':'account_unavailable',message:status===402?'Лимит исчерпан. Откройте подписку NEXORA ID.':status===429?'Достигнут лимит аккаунта. Повторите позже.':'Не удалось подтвердить аккаунт.'}),{'Content-Type':'application/json; charset=utf-8'});}
- let outcome='failure';
- try{await handler(req,res);if(res.statusCode>=200&&res.statusCode<300)outcome='success';}
- finally{for(let i=0;i<3;i++)try{await finalizeArgoshaUsage(reservation,outcome);break;}catch(error){if(i===2)console.warn('Usage finalization failed',error.name);}}
+ catch(error){const status=error.status===404?401:[401,402,429].includes(error.status)?error.status:503;return send(res,status,JSON.stringify({error:status===402?'no_credits':'account_unavailable',message:status===402?'Лимит исчерпан. Откройте подписку NEXORA ID.':status===429?'Достигнут лимит аккаунта. Повторите позже.':'Не удалось подтвердить аккаунт.'}),{'Content-Type':'application/json; charset=utf-8'});}
+ let outcome='failure',deferred=false;
+ const complete=async outcome=>{for(let i=0;i<3;i++)try{await finalizeArgoshaUsage(reservation,outcome);return;}catch(error){if(i===2)console.warn('Usage finalization failed',error.name);else await new Promise(resolve=>setTimeout(resolve,500*2**i));}};
+ try{await handler(req,res,{onAccepted:()=>{deferred=true;},onComplete:complete});if(res.statusCode>=200&&res.statusCode<300&&res.statusCode!==202)outcome='success';}
+ finally{if(!deferred)await complete(outcome);}
 }
 const backgroundChat=backgroundJSON('chat',nexoraChatReply,{maxActive:8,maxBody:20000});
 const server = http.createServer(httpGuard.wrap(async (req, res) => {
@@ -903,8 +904,10 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   if(req.method === 'POST' && url.pathname === '/api/game/code'){
     let input;try{if(!String(req.headers['content-type']||'').startsWith('application/json'))throw Error('json');input=await readJson(req,5000);if(!input||typeof input!=='object'||Array.isArray(input))throw Error('json');}catch{return send(res,400,JSON.stringify({ok:false,message:'Некорректный запрос игры.'}),{'Content-Type':'application/json; charset=utf-8'});}
     // Polls and already accepted request IDs are reads of existing work, not new billable generations.
-    const handler=(request,response)=>makeCodeGame(request,response,{input});
-    if(typeof input.jobId==='string'||existingGameJob(input))return handler(req,res);
+    const account=readSession(req);
+    if(!account?.sessionId)return send(res,401,JSON.stringify({ok:false,error:'authentication_required',message:'Войдите в NEXORA ID для генерации игры.'}),{'Content-Type':'application/json; charset=utf-8'});
+    const handler=(request,response,hooks={})=>makeCodeGame(request,response,{input,ownerId:account.id,...hooks});
+    if(typeof input.jobId==='string'||existingGameJob(input)){try{await authSessionCall('/v1/internal/session/validate',{userId:account.id,sessionId:account.sessionId});}catch(e){return send(res,e.status===401?401:503,JSON.stringify({ok:false,error:'session_unavailable'}),{'Content-Type':'application/json; charset=utf-8'});}return handler(req,res);}
     return accountGeneration(req,res,handler,'game');
   }
   if(req.method === 'POST' && url.pathname === '/api/game/preview')return prepareGamePreview(req,res);
@@ -929,7 +932,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
       return send(res, 400, JSON.stringify({ error: 'invalid_request' }), { 'Content-Type': 'application/json; charset=utf-8' });
     }
     const action = url.pathname.slice('/api/auth/'.length);
-    if (!['register', 'resend-verification', 'verify-email', 'login'].includes(action)) {
+    if (!['register', 'resend-verification', 'verify-email', 'login', 'forgot-password', 'reset-password'].includes(action)) {
       return send(res, 404, JSON.stringify({ error: 'not_found' }), { 'Content-Type': 'application/json; charset=utf-8' });
     }
     try {
@@ -1103,6 +1106,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
 }));
 
 server.headersTimeout=15000;
+server.requestTimeout=30000;
 server.keepAliveTimeout=5000;
 server.maxHeadersCount=80;
 server.listen(port, () => {
