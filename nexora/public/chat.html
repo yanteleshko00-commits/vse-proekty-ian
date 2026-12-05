@@ -856,7 +856,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
   }
   function newChat(){
     if(pending){toast("Дождитесь ответа или нажмите «Остановить»");return;}
-    activeId=null;lastError="";save();renderAll();closeMenu();$("message-input").focus();
+    activeId=null;lastError="";save();renderAll();closeMenu();$("message-input").focus({preventScroll:true});
   }
   function getOrCreate(){
     let current=getCurrent();if(current)return current;
@@ -926,7 +926,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
     }).join("");
   }
   function copy(text){navigator.clipboard?.writeText(text).then(()=>toast("Текст скопирован")).catch(()=>toast("Не удалось скопировать")); }
-  function renderMessages(){
+  function renderMessages(reveal=null){
     const current=getCurrent(),messages=current?.messages||[];
     $("welcome").hidden=messages.length>0;
     document.querySelector(".workspace").classList.toggle("is-empty",messages.length===0);
@@ -960,6 +960,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
         buttons.append(redo);
       }
       content.append(meta,bubble,buttons);row.append(avatar,content);box.append(row);
+      if(m===reveal && m.role==="assistant") revealBubble(bubble,buttons);
     }
     if(pending){
       const typing=document.createElement("div");typing.className="message assistant";
@@ -977,7 +978,40 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
     }
     requestAnimationFrame(()=>$("scroll").scrollTo({top:$("scroll").scrollHeight,behavior:"auto"}));
   }
-  function renderAll(){renderModels();renderHistory();renderMessages();}
+  // The background API returns a complete answer. Reveal it locally while
+  // retaining the formatted DOM, stored history, billing and resume protocol.
+  function revealBubble(bubble,buttons){
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches||document.hidden)return;
+    const walker=document.createTreeWalker(bubble,NodeFilter.SHOW_TEXT),parts=[];
+    let total=0,node;
+    while(node=walker.nextNode()){
+      const chars=Array.from(node.data);
+      if(chars.length){parts.push({node,chars,start:total});total+=chars.length;}
+    }
+    if(!total)return;
+    for(const part of parts)part.node.data="";
+    buttons.style.visibility="hidden";
+    const scroll=$("scroll"),duration=Math.min(5500,Math.max(420,total*12));
+    let start=null,lastPaint=-Infinity,previous=-1;
+    function frame(now){
+      if(!bubble.isConnected)return;
+      if(start===null)start=now;
+      const follow=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<100;
+      const count=document.hidden?total:Math.min(total,Math.ceil((now-start)/duration*total));
+      if(count===total||count!==previous&&now-lastPaint>=32){
+        for(const part of parts){
+          const n=Math.max(0,Math.min(part.chars.length,count-part.start));
+          if(part.shown!==n){part.node.data=part.chars.slice(0,n).join("");part.shown=n;}
+        }
+        previous=count;lastPaint=now;
+        if(follow)scroll.scrollTop=scroll.scrollHeight;
+      }
+      if(count===total){buttons.style.removeProperty("visibility");return;}
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  function renderAll(reveal=null){renderModels();renderHistory();renderMessages(reveal);}
   function toggleMenu(show){$("sidebar").classList.toggle("open",show);$("shade").classList.toggle("show",show);}
   function closeMenu(){toggleMenu(false);}
   function setModel(model){
@@ -1008,7 +1042,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
   }
   async function askModel(current,resume=null,previousAnswer=null){
     controller=new AbortController();
-    let jobId;
+    let jobId, completedAnswer=null;
     try{
       const conversation=previousAnswer?{...current,messages:current.messages.slice(0,-1)}:current;
       const response=await NXBackground.run('chat','/api/nexora-chat',resume?null:chatPayload(conversation),{
@@ -1025,14 +1059,15 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
         throw new Error("Нейросеть вернула пустой ответ. Запрос можно повторить.");
       }
       if(previousAnswer&&current.messages.at(-1)===previousAnswer)current.messages.pop();
-      current.messages.push({role:"assistant",content:data.answer.slice(0,9000),provider:String(data.provider||"NEXORA AI")});
+      completedAnswer={role:"assistant",content:data.answer.slice(0,9000),provider:String(data.provider||"NEXORA AI")};
+      current.messages.push(completedAnswer);
       current.updated=Date.now();lastError="";save();
       if(jobId)NXBackground.clear('chat',jobId);
     }catch(error){
       if(error.name!=="AbortError")lastError=error.message||"Не удалось отправить сообщение.";
       else lastError="Ожидание остановлено. Сервер может продолжать работу. Нажмите «Возобновить», чтобы получить ответ на тот же запрос.";
     }finally{
-      controller=null;setPending(false);renderAll();if(!matchMedia("(pointer:coarse)").matches)$("message-input").focus({preventScroll:true});
+      controller=null;setPending(false);renderAll(getCurrent()===current?completedAnswer:null);if(!matchMedia("(pointer:coarse)").matches)$("message-input").focus({preventScroll:true});
     }
   }
   function canResumeChat(current,saved){
@@ -1302,5 +1337,48 @@ html[data-nx-installed] body .nx-pwa-dock>a[aria-current="page"],html[data-nx-in
 @media(max-width:380px){html[data-nx-installed] body .nx-pwa-dock>a{font-size:9px!important}}
 @media(prefers-reduced-transparency:reduce){html[data-nx-installed] body .nx-pwa-dock::before{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
 </style>
+<style id="nx-chat-mobile-focus-fix">
+@media (pointer:coarse) {
+  html,body.nx-redesign{height:100%;overflow:hidden!important;overscroll-behavior:none}
+  body.nx-redesign #message-input{font-size:16px!important;outline:none!important;box-shadow:none!important;-webkit-tap-highlight-color:transparent}
+  body.nx-redesign #composer:focus-within{border-color:var(--line)!important;box-shadow:none!important}
+  html[data-nx-chat-keyboard] body.nx-redesign .app,
+  html[data-nx-installed][data-nx-chat-keyboard] body:has(>.nx-pwa-dock[data-screen="chat"]) .app{
+    position:fixed!important;inset:auto 0 auto 0!important;top:var(--nx-chat-vv-top,0px)!important;
+    height:var(--nx-chat-vv-height,100dvh)!important;min-height:0!important;max-height:none!important;
+  }
+  html[data-nx-chat-keyboard] body.nx-redesign .composer-shell{padding-bottom:8px!important;animation:none!important}
+  html[data-nx-chat-keyboard] .nx-pwa-dock{visibility:hidden!important;pointer-events:none!important}
+}
+</style>
+<script>
+(function(){
+  const input=document.getElementById("message-input"),root=document.documentElement,vv=window.visualViewport;
+  if(!input||!vv||!matchMedia("(pointer:coarse)").matches)return;
+  let frame=0,baseHeight=vv.height;
+  function sync(){
+    frame=0;
+    const focused=document.activeElement===input;
+    const keyboard=focused&&Math.max(baseHeight,window.innerHeight)-vv.height>80;
+    if(keyboard){
+      root.style.setProperty("--nx-chat-vv-height",vv.height+"px");
+      root.style.setProperty("--nx-chat-vv-top",vv.offsetTop+"px");
+      root.setAttribute("data-nx-chat-keyboard","");
+    }else{
+      root.removeAttribute("data-nx-chat-keyboard");
+      root.style.removeProperty("--nx-chat-vv-height");
+      root.style.removeProperty("--nx-chat-vv-top");
+      if(!focused)baseHeight=vv.height;
+    }
+  }
+  function schedule(){if(!frame)frame=requestAnimationFrame(sync);}
+  input.addEventListener("focus",()=>{baseHeight=Math.max(baseHeight,vv.height);schedule();});
+  input.addEventListener("blur",schedule);
+  vv.addEventListener("resize",schedule);
+  vv.addEventListener("scroll",schedule);
+  window.addEventListener("resize",schedule);
+  schedule();
+})();
+</script>
 </body>
 </html>
