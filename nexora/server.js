@@ -198,11 +198,11 @@ async function finishLogin(req, res, url) {
 
 
 const ARGOSHA_TOOLS = [
-  { id: 'project', name: 'Сделать проект', status: 'available', description: 'Школьные проекты, презентации, доклады и документы.', url: '/studio/project/' },
-  { id: 'solve', name: 'Решить задачу', status: 'available', description: 'Математика и геометрия с оформлением Дано — Найти — Решение — Ответ.', url: '/studio/math/' },
+  { id: 'project', name: 'Сделать проект', status: 'available', description: 'Школьные проекты, презентации, доклады и документы.', url: requireAccount?serviceUrls.lobby+'/studio/project/':serviceUrls.project+'/' },
+  { id: 'solve', name: 'Решить задачу', status: 'available', description: 'Математика и геометрия с оформлением Дано — Найти — Решение — Ответ.', url: requireAccount?serviceUrls.lobby+'/studio/math/':serviceUrls.math+'/' },
   { id: 'chat', name: 'NEXORA Chat', status: 'available', description: 'Удобный чат с ИИ, история диалогов и режим GPT.', url: '/chat' },
-  { id: 'image', name: 'Создать картинку', status: 'available', description: 'Генерация и редактирование изображений.', url: '/studio/image/' },
-  { id: 'text', name: 'Создать текст', status: 'available', description: 'Писать, переписывать и редактировать тексты.', url: '/studio/text/' },
+  { id: 'image', name: 'Создать картинку', status: 'available', description: 'Генерация и редактирование изображений.', url: requireAccount?serviceUrls.lobby+'/studio/image/':serviceUrls.image+'/' },
+  { id: 'text', name: 'Создать текст', status: 'available', description: 'Писать, переписывать и редактировать тексты.', url: requireAccount?serviceUrls.lobby+'/studio/text/':serviceUrls.text+'/' },
   { id: 'game', name: 'Сделать игру', status: 'available', description: 'Создавать и запускать мини-игры с ИИ.', url: '/game' }
 ];
 const ARGOSHA_PROJECT_URL = serviceUrls.project+'/';
