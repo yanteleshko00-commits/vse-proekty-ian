@@ -20,9 +20,9 @@ assert.ok(imageServer.includes('frame-src "+serviceUrls.lobby+" "+serviceUrls.pu
 assert.match(html,/Шаг 1 из 3/);
 assert.match(html,/nxqOpenImage\(\)/);
 assert.match(html,/generate\.addEventListener\('click',nxqOpenImage\)/);
-assert.match(html,/const content=\(prompt\.value\.trim\(\)\+"\. Визуальный стиль: "/);
-assert.match(html,/void run\(content,null,null,/);
-assert.match(html,/threeD:'3d',watercolor:'watercolor',anime:'anime',cinema:'cinematic'/);
+assert.match(html,/void run\(prompt\.value,null,null,nxqValues\.style\)/);
+assert.match(html,/\["3d","3D-графика"\]/);
+assert.match(html,/\["cinematic","Кинематографичный"\]/);
 assert.match(html,/prompt:clean,style,ratio:/);
 assert.match(html,/1600\/Math\.max\(im\.naturalWidth,im\.naturalHeight\)/);
 assert.match(html,/composer \.settings\{display:none!important\}/);

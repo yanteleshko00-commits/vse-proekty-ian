@@ -1073,17 +1073,16 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
  async function run(promptText,imageData,resume=null,style='realistic'){if(busy)return;const clean=String(resume?.context?.prompt||promptText||'').trim();if(clean.length<4){showMessage('Опиши изображение чуть подробнее.','error');prompt.focus();return}setBusy(true);showMessage('');try{let small=null;if(imageData)small=await smallImageData(imageData);const response=await NXBackground.run('image','/api/images/generate',resume?null:{prompt:clean,style,ratio:$('ratio').value,quality:$('quality').value,image:small},{resume,context:{prompt:clean},onStatus:t=>{$('result-status').textContent=t;}});const data=await response.json().catch(()=>({}));if(!response.ok){let failureText=data.message||data.error||'Не удалось создать изображение.';if(Array.isArray(data.providers)&&data.providers.length){const diagnosticLines=data.providers.map(item=>{let line=item.provider+': HTTP '+(item.status||0)+', этап '+(item.stage||'unknown')+', код '+(item.code||'unknown');if(item.oauthScope)line+='; scope='+item.oauthScope;if(item.detail)line+='; ответ провайдера: '+item.detail;if(Array.isArray(item.authAttempts)&&item.authAttempts.length){line+='; попытки ключей: '+item.authAttempts.map(a=>(a.keySlot||'ключ')+' → HTTP '+(a.status||0)+', код '+(a.code||'unknown')+(a.detail?' ('+a.detail+')':'')).join('; ')}return line});failureText+='\\nДиагностика: '+diagnosticLines.join(' | ')}throw new Error(failureText)}if(!data.image||typeof data.image!=='string')throw new Error('Сервис не вернул готовое изображение.');const preview=new Image();preview.src=data.image;try{await preview.decode()}catch{throw new Error('Полученное изображение не открывается. Попробуйте создать его ещё раз.')}showImage(data.image,clean,data.provider||data.model);const size=preview.naturalWidth+' × '+preview.naturalHeight;$('result-status').textContent='Готово · '+(data.provider||'ИИ')+' · '+size;showMessage(data.metadata?.ratioMatched===false?'Изображение готово ('+size+'). Провайдер вернул другое соотношение сторон.':'Изображение готово. Его можно скачать, отправить или изменить следующим промптом.','success')}catch(error){empty.style.display=currentImage?'none':'block';image.style.display=currentImage?'block':'none';if(currentImage)actions.classList.add('visible');showMessage(error.message==='Failed to fetch'?'Не удалось связаться с сервером NEXORA Image Studio. Проверьте подключение и попробуйте снова.':error.message,'error');$('result-status').textContent='Не удалось завершить генерацию'}finally{setBusy(false)}}
  
 const nxqSteps=[
- {key:"style",title:"В каком стиле создать изображение?",options:[["photo","Фотореализм"],["illustration","Иллюстрация"],["threeD","3D-графика"],["watercolor","Акварель"],["anime","Аниме"],["cinema","Кинематографичный"]]},
+ {key:"style",title:"В каком стиле создать изображение?",options:[["realistic","Фотореализм"],["illustration","Иллюстрация"],["3d","3D-графика"],["watercolor","Акварель"],["anime","Аниме"],["cinematic","Кинематографичный"]]},
  {key:"ratio",title:"Какой формат изображения?",options:[["square","Квадрат · 1:1"],["portrait","Портрет · 3:4"],["landscape","Альбом · 4:3"],["vertical","Вертикальный · 9:16"],["wide","Широкий · 16:9"]]},
  {key:"quality",title:"Какая нужна детализация?",options:[["standard","Стандартная"],["detailed","Повышенная"]]}
 ];
-const nxqStyleLabels={photo:"фотореалистичная фотография",illustration:"красивая цифровая иллюстрация",threeD:"качественный 3D-рендер",watercolor:"акварельная живопись",anime:"рисунок в стиле аниме",cinema:"кинематографическая композиция"};
 let nxqIndex=0,nxqValues={};
 const nxqEl=id=>document.getElementById(id);
 function nxqOpenImage(){
  if(busy)return;
  if(prompt.value.trim().length<4){showMessage("Опиши изображение чуть подробнее.","error");prompt.focus();return}
- nxqIndex=0;nxqValues={style:"photo",ratio:nxqEl("ratio").value,quality:nxqEl("quality").value};
+ nxqIndex=0;nxqValues={style:"realistic",ratio:nxqEl("ratio").value,quality:nxqEl("quality").value};
  nxqEl("nxq-preview").textContent=prompt.value.trim().slice(0,175);
  nxqEl("nxquiz").hidden=false;nxqRenderImage();nxqEl("nxq-back").focus();
 }
@@ -1103,14 +1102,12 @@ function nxqRenderImage(){
  nxqEl("nxq-next").textContent=nxqIndex===nxqSteps.length-1?"✦ Создать изображение":"Далее →";
 }
 function nxqAdvanceImage(skip=false){
- if(skip)nxqValues[nxqSteps[nxqIndex].key]={style:"photo",ratio:"square",quality:"standard"}[nxqSteps[nxqIndex].key];
+ if(skip)nxqValues[nxqSteps[nxqIndex].key]={style:"realistic",ratio:"square",quality:"standard"}[nxqSteps[nxqIndex].key];
  if(nxqIndex<nxqSteps.length-1){nxqIndex++;nxqRenderImage();return}
  nxqEl("nxquiz").hidden=true;
  nxqEl("ratio").value=nxqValues.ratio||"square";
  nxqEl("quality").value=nxqValues.quality||"standard";
- const style=nxqStyleLabels[nxqValues.style]||nxqStyleLabels.photo;
- const content=(prompt.value.trim()+". Визуальный стиль: "+style+".").slice(0,1200);
- void run(content,null,null,({photo:'realistic',illustration:'illustration',threeD:'3d',watercolor:'watercolor',anime:'anime',cinema:'cinematic'})[nxqValues.style]||'realistic');
+ void run(prompt.value,null,null,nxqValues.style);
 }
 nxqEl("nxq-next").addEventListener("click",()=>nxqAdvanceImage());
 nxqEl("nxq-skip").addEventListener("click",()=>nxqAdvanceImage(true));

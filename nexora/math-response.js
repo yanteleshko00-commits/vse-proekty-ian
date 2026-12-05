@@ -1,4 +1,5 @@
 import { inferMathKind } from './math-curriculum.js';
+import { checkSimpleLinearAnswer } from './math-linear-check.js';
 import { checkIntegerQuadratic } from './math-answer-check.js';
 // Normalize inconsistent chat-model output without executing model-provided content.
 const sections = /^(?:#{1,5}\s*)?(?:\*{1,2}|__)?\s*(ТИП|НАЗВАНИЕ|ДАНО|НАЙТИ|УСЛОВИЕ|РЕШЕНИЕ|ОТВЕТ|ПРОВЕРКА|ЧЕРТ[ЕЁ]Ж|ПРИМЕЧАНИЕ|УТОЧНЕНИЕ)\s*(?:\*{1,2}|__)?\s*(?:[:：–—-]\s*(.*))?$/i;
@@ -99,8 +100,10 @@ export function parseMathResponse(raw, hint = 'other', problem = '') {
       if(!text(solution.clarification).trim())throw new Error('incomplete_ai_solution');
       return solution;
     }
-    const check=checkIntegerQuadratic(problem,String(solution.answer??''));
-    if(check?.valid===false)throw Object.assign(new Error('incomplete_ai_solution'),{code:'incorrect_integer_quadratic'});
+    const answer = String(solution.answer ?? '');
+    const quadratic = checkIntegerQuadratic(problem, answer);
+    const check = quadratic ?? checkSimpleLinearAnswer(problem, answer);
+    if(check?.valid===false)throw Object.assign(new Error('incomplete_ai_solution'),{code:quadratic?'incorrect_integer_quadratic':'incorrect_linear_solution'});
     if(check?.valid)return {...solution,verification:'Проверка подстановкой: '+check.verification};
     return solution;
   };
