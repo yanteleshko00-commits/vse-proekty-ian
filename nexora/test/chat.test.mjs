@@ -359,7 +359,7 @@ test('regenerating keeps the previous answer through errors and replaces it on s
    requests.push({payload,context:options.context,resume:options.resume});
    return fail?Response.json({message:'Provider unavailable'},{status:503}):Response.json({answer:'Среда'});
   }},
-  setPending(){},renderAll(){},save(){},matchMedia:()=>({matches:true})
+  setPending(){},renderAll(){},save(){},getCurrent:()=>current,matchMedia:()=>({matches:true})
  });
  const previous=messages.at(-1);
  await askModel(current,null,previous);

@@ -5,8 +5,10 @@ on:
       - 'nexora/**'
       - 'nexora-image-studio/**'
       - 'nexora-math-studio/**'
+      - 'nexora-text-studio/**'
       - 'public/**'
       - 'server.js'
+      - 'test/questionnaire-layout.test.mjs'
       - 'test/lobby-discovery.test.mjs'
       - 'test/game-browser.test.mjs'
       - '.github/workflows/desktop-layout.yml'
@@ -19,6 +21,7 @@ on:
       - 'nexora-text-studio/**'
       - 'public/**'
       - 'test/desktop-layout.test.mjs'
+      - 'test/questionnaire-layout.test.mjs'
       - 'test/lobby-discovery.test.mjs'
       - 'test/game-browser.test.mjs'
       - '.github/workflows/desktop-layout.yml'
@@ -36,6 +39,7 @@ jobs:
       - run: npm --prefix nexora-math-studio ci --ignore-scripts --no-audit --no-fund
       - run: npm --prefix nexora-math-studio test
       - run: npx playwright install --with-deps chromium webkit
+      - run: node --test test/questionnaire-layout.test.mjs
       - run: node --test test/desktop-layout.test.mjs test/mobile-scroll.test.mjs test/pwa-dock.test.mjs test/lobby-discovery.test.mjs
       - name: Game Studio browser regression (Chromium and WebKit)
         if: always() && !cancelled()
