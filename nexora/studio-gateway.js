@@ -1,6 +1,7 @@
 // Fixed-destination same-origin gateway for the four public studios.
 // Never forwards arbitrary URLs, internal/admin routes, or lobby credentials.
 import {createHmac} from 'node:crypto';
+import {injectGenerationBalance} from './generation-balance.js';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 
@@ -157,6 +158,7 @@ export function createStudioGateway(services,{fetcher=fetch,wait=sleep,readAccou
     const raw=await readLimited(upstream.body,3*1024*1024);
     let changed=isCSS?raw:Buffer.from(studioSource(raw.toString('utf8'),k,services,{html:isPage}));
     if(isPage&&requireAccount)changed=Buffer.from(accountPage(changed.toString('utf8'),k,account));
+    if(isPage)changed=Buffer.from(injectGenerationBalance(changed.toString('utf8')));
     if(isPage){
      // Preserve upstream restrictions; allow same-origin assistant frame after rebasing.
      if(out['content-security-policy'])out['content-security-policy']=out['content-security-policy'].replace(/frame-src\s+([^;]+)/,(_m,v)=>"frame-src 'self' "+v);
