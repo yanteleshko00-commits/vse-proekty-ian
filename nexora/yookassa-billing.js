@@ -11,7 +11,7 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
  try{const u=new URL(env.YOOKASSA_RETURN_ORIGIN||env.RENDER_EXTERNAL_URL||'');if(u.protocol==='https:'&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash)origin=u.origin;}catch{}
  const enabled=/^\d+$/.test(shop)&&secret.length>=32&&Boolean(origin)&&((mode==='test'&&key.startsWith('test_'))||(mode==='live'&&key.startsWith('live_')&&env.YOOKASSA_LIVE_APPROVED==='1'));
  function ready(){if(!enabled)throw fail(503,'Оплата пока не подключена.');}
- function canPurchase(userId){return enabled&&(mode==='test'||(uuid.test(ownerId)&&userId===ownerId));}
+ function canPurchase(userId){return enabled&&typeof userId==='string'&&uuid.test(userId)&&(mode==='test'||env.YOOKASSA_PUBLIC_PURCHASES==='1'||(uuid.test(ownerId)&&userId===ownerId));}
  async function verifyProvider(){ready();await provider('?limit=1',{method:'GET'});}
  async function verifyGrant(){
   ready();
