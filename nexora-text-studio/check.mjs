@@ -161,3 +161,7 @@ try{
   assert.equal(lastBody.action,'rewrite');
   console.log('Text Studio checks passed: 6 modes, 6 auto-advancing quiz questions, target word count, 4 example topics, photo/TXT attachments, mobile UI, gateway and text responses.');
 }finally{child.kill();await new Promise(resolve=>upstream.close(resolve))}
+
+assert.equal(normalizeTextRequest({action:'proofread',source:'Превет!'}).source,'Превет!');
+assert.equal(readTextResponse({choices:[{message:{content:'Привет!'}}]}),'Привет!');
+assert.throws(()=>readTextResponse({choices:[{message:{content:'Вот готовый текст:'}}]}),/empty_text_response/);
