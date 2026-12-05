@@ -572,10 +572,13 @@ async function generateNexoraImage(req, res) {
       item.provider === 'OpenAI' &&
       ['insufficient_quota', 'billing_hard_limit_reached', 'credit_balance_exhausted'].includes(item.code)
     );
-    const message = details.length > 1
-      ? 'Ни один подключённый генератор не завершил создание изображения. ' +
-        details.map(item => item.provider + ': ' + item.message).join(' ')
-      : (details[0]?.message || 'Все подключённые генераторы изображений временно недоступны.');
+    const editAtCapacity = Boolean(imageFile && details.length && details.every(item=>item.status===429));
+    const message = editAtCapacity
+      ? 'Лимит ИИ-редактирования исчерпан. Повторите попытку позже с тем же изображением.'
+      : details.length > 1
+        ? 'Ни один подключённый генератор не завершил создание изображения. ' +
+          details.map(item => item.provider + ': ' + item.message).join(' ')
+        : (details[0]?.message || 'Все подключённые генераторы изображений временно недоступны.');
     console.error('NEXORA image providers failed:', JSON.stringify(details.map(({ provider, status, code, stage, oauthScope, detail, authAttempts }) => ({
       provider, status, code, stage, ...(oauthScope ? { oauthScope } : {}),
       ...(detail ? { detail } : {}), ...(authAttempts ? { authAttempts } : {})
