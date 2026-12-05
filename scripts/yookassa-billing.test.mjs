@@ -46,6 +46,14 @@ test('live purchases are restricted to the designated owner',()=>{
  const b=fixture('live',{YOOKASSA_PILOT_USER_ID:user}).billing;
  assert.equal(b.canPurchase(user),true);assert.equal(b.canPurchase(other),false);
 });
+test('public rollout allows every valid account only with explicit flag and live approval',()=>{
+ const env={YOOKASSA_PUBLIC_PURCHASES:'1',YOOKASSA_PILOT_USER_ID:user};
+ const b=fixture('live',env).billing;
+ assert.equal(b.canPurchase(user),true);assert.equal(b.canPurchase(other),true);
+ assert.equal(b.canPurchase(''),false);assert.equal(b.canPurchase(null),false);
+ assert.equal(fixture('live',{...env,YOOKASSA_LIVE_APPROVED:'0'}).billing.canPurchase(other),false);
+ assert.equal(fixture('live',{...env,YOOKASSA_PUBLIC_PURCHASES:'0'}).billing.canPurchase(other),false);
+});
 test('live preflight is read-only on provider and rejects unavailable grant authorization',async()=>{
  const env={YOOKASSA_MODE:'live',YOOKASSA_LIVE_APPROVED:'1',YOOKASSA_SHOP_ID:'12345',YOOKASSA_SECRET_KEY:'live_fake',PAYMENT_WEBHOOK_SECRET:'x'.repeat(32),YOOKASSA_RETURN_ORIGIN:'https://project.example',YOOKASSA_PILOT_USER_ID:user};
  let calls=[],authOK=false;
