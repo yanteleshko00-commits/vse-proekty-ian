@@ -982,7 +982,12 @@ async function attachImages(plan) {
       try {
         const query = cleanText(slide.imageQuery || slide.title, 180).toLocaleLowerCase('en');
         const subjects = slide.type === 'cover' ? [plan.title] : [slide.title];
-        const found = await commonsImage(query, used, subjects, Math.min(deadline, Date.now() + 18000), url => downloadImage(url));
+        const slideDeadline = Math.min(deadline, Date.now() + 24000);
+        let found = await commonsImage(query, used, subjects, Math.min(slideDeadline, Date.now() + 14000), url => downloadImage(url));
+        const alternateQuery = cleanText(slide.title, 180).toLocaleLowerCase('en');
+        if (!found && alternateQuery && alternateQuery !== query && Date.now() < slideDeadline - 1500) {
+          found = await commonsImage(alternateQuery, used, subjects, slideDeadline, url => downloadImage(url));
+        }
         if (!found || Date.now() >= deadline) continue;
         const image = found.downloaded;
         slide.imageUrl = found.url;
