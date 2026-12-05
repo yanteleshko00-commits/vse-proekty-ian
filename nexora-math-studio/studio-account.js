@@ -27,7 +27,7 @@ export function studioAccount({name,lobby,key,production=process.env.NODE_ENV===
   return false;
  }
  async function run(req,res,handler){
-  const a=account(req);if(!a)return handler(req,res);
+  const a=account(req);if(!a)return process.env.NEXORA_REQUIRE_ACCOUNT==='1'?send(res,401,JSON.stringify({error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.'}),{'Content-Type':'application/json; charset=utf-8'}):handler(req,res);
   let reservation;try{reservation=(await call({action:'reserve',userId:a.userId,sessionId:a.sessionId})).reservationId;if(!reservation)throw Error('reservation missing');}
   catch(e){const status=[401,402,429].includes(e.status)?e.status:503;return send(res,status,JSON.stringify({message:status===402?'Лимит исчерпан. Откройте NEXORA ID.':'Не удалось подтвердить аккаунт или достигнут лимит.'}),{'Content-Type':'application/json; charset=utf-8'});}
   let outcome='failure';try{await handler(req,res);if(res.statusCode>=200&&res.statusCode<300)outcome='success';}
