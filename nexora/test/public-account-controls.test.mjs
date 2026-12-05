@@ -66,3 +66,14 @@ test('generation responses refresh the actual server balance, including refunded
  await vm.runInContext("fetch('https://outside.test/api/solve',{method:'POST'})",ctx);await flush();
  assert.equal(reads,3);assert.equal(requests,3);
 });
+
+test('paid lobby cards expose checkout to guests and signed-in customers only when billing is enabled',()=>{
+ const html=renderAccountControls(original,true,true);
+ for(const [name,id] of [['Mini','mini'],['Pro','pro'],['Max','max']]){
+  assert.ok(html.includes('href="/billing.html?plan='+id+'" aria-label="Купить тариф '+name+'">Купить</a>'));
+ }
+ assert.doesNotMatch(html,/Скоро доступно|Покупка пока недоступна —/);
+ assert.match(html,/<span class="plan-action">При регистрации<\/span>/);
+ assert.doesNotMatch(renderAccountControls(original,true,false),/class="plan-action nx-plan-buy"/);
+ assert.equal(renderAccountControls(original,false,true),original);
+});
