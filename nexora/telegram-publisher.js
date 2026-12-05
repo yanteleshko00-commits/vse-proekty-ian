@@ -1,4 +1,5 @@
 import {timingSafeEqual} from 'node:crypto';
+import {createGithubPublisherAuth} from './telegram-github-auth.js';
 const CHANNEL='@nexoratop';
 const methods=new Set(['getMe','getChatMember','sendMessage']);
 const tools=[
@@ -7,6 +8,7 @@ const tools=[
 ];
 export function createTelegramPublisher({env=process.env,fetcher=fetch,now=Date.now}={}){
  let lastPost=-Infinity,busy=false;
+ const authorizeGithub=createGithubPublisherAuth({fetcher,now});
  const token=String(env.TELEGRAM_BOT_TOKEN||'').trim(),key=String(env.NEXORA_TELEGRAM_MCP_KEY||'').trim();
  const configured=()=>/^\d+:[A-Za-z0-9_-]{20,}$/.test(token);
  async function telegram(method,body={}){
@@ -37,12 +39,13 @@ export function createTelegramPublisher({env=process.env,fetcher=fetch,now=Date.
   }finally{busy=false;}
  }
  async function handle(req,res,url,{readJson,send}){
-  if(url.pathname!=='/telegram-mcp')return false;
+  if(!['/telegram-mcp','/telegram-github'].includes(url.pathname))return false;
+  const github=url.pathname==='/telegram-github';
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
   const reply=(status,data,extra={})=>{send(res,status,data===undefined?'':JSON.stringify(data),{...headers,...extra});return true;};
-  if(key.length<32)return reply(503,{error:'publisher_not_configured'});
+  if(!github&&key.length<32)return reply(503,{error:'publisher_not_configured'});
   const auth=String(req.headers.authorization||''),expected='Bearer '+key;
-  if(Buffer.byteLength(auth)!==Buffer.byteLength(expected)||!timingSafeEqual(Buffer.from(auth),Buffer.from(expected)))return reply(401,{error:'unauthorized'},{'WWW-Authenticate':'Bearer'});
+  if(github?!await authorizeGithub(auth):(Buffer.byteLength(auth)!==Buffer.byteLength(expected)||!timingSafeEqual(Buffer.from(auth),Buffer.from(expected))))return reply(401,{error:'unauthorized'},{'WWW-Authenticate':'Bearer'});
   if(req.headers.origin)return reply(403,{error:'origin_not_allowed'});
   if(req.method!=='POST')return reply(405,{error:'method_not_allowed'},{Allow:'POST'});
   if(!/^application\/json(?:;|$)/i.test(String(req.headers['content-type']||'')))return reply(415,{error:'json_required'});
