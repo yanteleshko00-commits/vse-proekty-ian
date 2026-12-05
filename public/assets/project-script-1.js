@@ -214,12 +214,12 @@ try{
     productType:projectData.productType,extraRequirements:projectData.requirements
   };
   const requestId=crypto.randomUUID();payload.requestId=requestId;activeProjectPoll=requestId;
-  try{localStorage.setItem("vseProektyActiveJob",JSON.stringify({jobId:requestId,payload,project:{...projectData},startedAt:Date.now()}));}catch{}
+  try{localStorage.setItem("vseProektyActiveJob",JSON.stringify({jobId:requestId,project:{...projectData},startedAt:Date.now()}));}catch{}
   const startResponse=await fetch("/api/generate-project/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),keepalive:true});
   const started=await startResponse.json().catch(()=>({}));
   if(!startResponse.ok||!started.jobId){if(startResponse.status>=400&&startResponse.status<500)try{localStorage.removeItem("vseProektyActiveJob");}catch{}throw new Error(started.error||"Не удалось запустить фоновую генерацию.");}
   activeProjectPoll=started.jobId;
-  try{localStorage.setItem("vseProektyActiveJob",JSON.stringify({jobId:started.jobId,payload,project:{...projectData},startedAt:Date.now()}));}catch{}
+  try{localStorage.setItem("vseProektyActiveJob",JSON.stringify({jobId:started.jobId,project:{...projectData},startedAt:Date.now()}));}catch{}
   let data=null;
   while(true){
     await new Promise(resolve=>setTimeout(resolve,2200));
@@ -246,6 +246,7 @@ try{
   result.style.display="block";btn.disabled=false;btn.textContent="🔄 СОЗДАТЬ ЕЩЁ РАЗ";
   result.scrollIntoView({behavior:"smooth",block:"nearest"});
 }catch(error){
+  if(error.terminal)try{localStorage.removeItem("vseProektyActiveJob");}catch{}
   stopProgress();
   bar.style.width="0%";setThinkingState("Ошибка",true);status.textContent="❌ Не удалось создать проект";
   btn.disabled=false;btn.textContent="✨ СОЗДАТЬ ПРОЕКТ";
@@ -405,8 +406,7 @@ async function resumeBackgroundJob(){
   const status=document.getElementById("status"),box=document.getElementById("progressBox"),bar=document.getElementById("progressBar");
   box.style.display="block";setGenerationProgress(3,"⚙️ Проверяем фоновую задачу...");
   try{while(true){
-    let state;
-    try{state=await pollProjectStatus(saved.jobId);}catch(e){if(!e.terminal||!saved.payload)throw e;const response=await fetch("/api/generate-project/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(saved.payload),keepalive:true});const started=await response.json().catch(()=>({}));if(!response.ok||!started.jobId)throw e;saved.jobId=started.jobId;localStorage.setItem("vseProektyActiveJob",JSON.stringify(saved));continue;}
+    const state=await pollProjectStatus(saved.jobId);
     setGenerationProgress(state.progress||3,state.message||"⚙️ Проект создаётся на сервере...");
     if(state.status==="completed"){const data=state.result;projectData={...saved.project,ai:data.project,slides:data.project?.slideCount||saved.project.slides,files:data.files||[],fileErrors:data.fileErrors||[]};saveProjectState();localStorage.removeItem("vseProektyActiveJob");showRestoredProject();return;}
     if(["failed","interrupted"].includes(state.status)){localStorage.removeItem("vseProektyActiveJob");throw new Error(state.error||"Не удалось создать проект.");}

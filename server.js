@@ -229,11 +229,12 @@ function createProductPdfBuffer(plan) {
 
 const DEFENSE_INSTRUCTIONS = 'Ты — методист, который готовит школьника к защите индивидуального проекта. Верни только JSON: speech (связная речь на 3-5 минут, с приветствием, проблемой, целью, задачами, кратким содержанием, практической частью, демонстрацией итогового продукта и выводом), questions [{question,answer}] (минимум 5 вероятных вопросов комиссии с точными, понятными ответами). Используй только переданные сведения. Не утверждай, что опрос или эксперимент уже проведён, если это не подтверждено. Пиши естественно, без канцелярита, от первого лица ученика.';
 async function generateDefenseMaterial(topic,projectContent,plan,product) {
+  // Leave time for the 45-second relay attempt and for provider fallback.
   const raw=await aiJson(DEFENSE_INSTRUCTIONS,{
     topic,projectContent,
     slides:plan.slides.map((s,i)=>({number:i+1,title:s.title,summary:s.body||s.subtitle,bullets:s.bullets})),
     finalProduct:{format:product.format,title:product.title,sections:product.sections,takeaway:product.takeaway}
-  },50000);
+  },90000);
   const speech=cleanText(raw.speech,9000);
   const questions=(Array.isArray(raw.questions)?raw.questions:[]).map(x=>({question:normalizeText(x?.question||'',220),answer:normalizeText(x?.answer||'',420)})).filter(x=>x.question&&x.answer).slice(0,10);
   if(speech.length<500||questions.length<3)throw new Error('Не удалось подготовить полноценную речь для защиты и ответы на вопросы комиссии.');
@@ -333,6 +334,7 @@ async function callAIProvider(provider, instructions, input, jsonMode, timeout) 
   if(provider.type==='deepseek-proxy'||provider.type==='muse-proxy'){
     const response=await fetch(serviceConfig().lobby.replace(/\/$/,'')+(provider.type==='muse-proxy'?'/internal/muse/text':'/internal/deepseek/text'),{method:'POST',redirect:'error',signal,headers:{'Content-Type':'application/json','X-NEXORA-Chat-Token':process.env.NEXORA_CHAT_INTERNAL_TOKEN},body:JSON.stringify({instructions,input,jsonMode})});
     const data=await response.json().catch(()=>({}));
+    signal.throwIfAborted();
     if(!response.ok||typeof data.output!=='string'||!data.output.trim())throw Object.assign(new Error(provider.name+' relay HTTP '+response.status),{status:response.status});
     return data.output;
   }
@@ -2354,6 +2356,8 @@ app.use((err, req, res, _next) => {
       lower.includes('insufficient_quota') || lower.includes('billing hard limit')) {
     status = 503;
     userMessage = 'Закончились средства или доступные кредиты API OpenAI. Пополни баланс или подключи рабочий API-ключ в настройках Render.';
+  } else if (status === 429 && ['project_busy','project_guest_limit','project_user_limit'].includes(err?.code)) {
+    userMessage = raw;
   } else if (status === 429 || lower.includes('rate limit')) {
     status = 429;
     userMessage = 'Слишком много запросов к ИИ. Подожди немного и попробуй ещё раз.';
