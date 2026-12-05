@@ -45,10 +45,20 @@ jobs:
           try:
               with opener.open(request,timeout=100) as response:
                   reply=json.load(response)
+                  print('HTTP status:',response.status)
           except Exception:
               raise SystemExit('Request not confirmed. Do not retry publication without checking Telegram.')
           result=reply.get('result',{})
           if result.get('isError') or not result.get('content'):
+              print('RPC error code:',reply.get('error',{}).get('code','none') if isinstance(reply.get('error'),dict) else 'none')
+              print('Response keys:',','.join(sorted(reply.keys())))
+              if result.get('content'):
+                  try:
+                      err=json.loads(result['content'][0]['text']).get('error','unknown')
+                      if err in ('telegram_network_error','bot_not_configured','invalid_bot_response','telegram_unavailable','unconfirmed_send') or (isinstance(err,str) and err.startswith('telegram_http_') and err[14:].isdigit()):
+                          print('Safe error:',err)
+                  except (ValueError,TypeError,KeyError):
+                      pass
               raise SystemExit('Channel request failed. Check Telegram before retrying.')
           data=json.loads(result['content'][0]['text'])
           if name=='channel_status':
