@@ -25,6 +25,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseMathResponse } from './math-response.js';
+import { checkSimpleLinearAnswer } from './math-linear-check.js';
 import { mathAnswerPrompt } from './math-prompt.js';
 import { textBridge, textBridgeHealth } from './text-bridge.js';
 import { CONTEXT as ARGOSHA_CONTEXT, contextFor, messageHistory, toolForQuery, safeArgoshaAction, parseArgoshaAnswer, argoshaSystemPrompt, localArgoshaReply } from './argosha-core.js';
@@ -576,6 +577,7 @@ async function mathBridgeSolve(req, res) {
       if(badAnswer(raw,payload.choices?.[0]?.finish_reason))throw new Error('invalid_or_truncated_math');
       const parsed = parseMathResponse(raw, solvedKind, problem);
       const solution = normalizeMathSolution(parsed, solvedKind);
+      if(!solution.needs_clarification && checkSimpleLinearAnswer(problem,solution.answer)===false)throw new Error('incorrect_linear_solution');
       if(provider.name==='DeepSeek')await verifyDeepSeek('math',problem,JSON.stringify(solution),{finish:payload.choices?.[0]?.finish_reason});
       appendFractionWorking(solution);
       if (solution.kind === 'other' || (requestedKind !== 'auto' && solution.kind !== solvedKind)) solution.kind = solvedKind;
@@ -590,7 +592,7 @@ async function mathBridgeSolve(req, res) {
       lastFailure = error.message;
       rememberTransientProviderFailure(mathProviderCooldown,provider.name,0,error.name);
       console.error('Math Studio provider failed:', provider.name, 'attempt', attempt + 1, error.message);
-      const mayRetry = ['empty_provider_response','missing_expanded_formula','unstructured_ai_response','incomplete_ai_solution','invalid_or_truncated_math','incomplete_solution'].includes(error.message);
+      const mayRetry = ['empty_provider_response','missing_expanded_formula','unstructured_ai_response','incomplete_ai_solution','invalid_or_truncated_math','incomplete_solution','incorrect_linear_solution'].includes(error.message);
       if (!mayRetry || attempt + 1 >= maxAttempts) break;
     }
     }

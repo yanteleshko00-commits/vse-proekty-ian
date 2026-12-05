@@ -1201,7 +1201,7 @@ async function generate(resume=null){
   if(!resume?.id)resume=null;
   const topic=$("topic").value.trim(),source=$("source").value.trim();
   if(!resume&&action==="create"&&topic.length<4&&!filesSelected.length){showError("Опишите тему или прикрепите файл/фотографию.");$("topic").focus();return}
-  if(!resume&&action!=="create"&&source.length<15&&!filesSelected.length){showError("Добавьте исходный текст или прикрепите фото/документ.");$("source").focus();return}
+  if(!resume&&action!=="create"&&source.length<(action==="proofread"?1:15)&&!filesSelected.length){showError("Добавьте исходный текст или прикрепите фото/документ.");$("source").focus();return}
   clearError();
   if(!resume&&action==="create"&&!wizardSkipped&&!wizardFinished&&topic.length>=4){
     wizardOpened=true;renderWizard();
