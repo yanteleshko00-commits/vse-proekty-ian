@@ -166,7 +166,7 @@ export async function textBridge(req,res){
         }
         const text=readTextResponse(answer);
         const finish=answer.choices?.[0]?.finish_reason;
-        if(badAnswer(text,finish))throw Error('invalid_or_truncated_text');
+        if(badAnswer(text,finish)||(params.action!=='proofread'&&text.length<12))throw Error('invalid_or_truncated_text');
         const {stats,wrongLanguage,wordCountWithinTarget}=assessTextResult(text,params);
         if(wrongLanguage)throw Error('wrong_output_language');
         if(p.name==='DeepSeek')await verifyDeepSeek('text',userMessage,text,{finish});
