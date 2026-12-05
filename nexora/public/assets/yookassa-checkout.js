@@ -78,4 +78,12 @@ async function init(){
 }
 for(const b of buttons)b.addEventListener('click',()=>void pay(b.dataset.plan));
 check.addEventListener('click',()=>void status());retry.addEventListener('click',()=>void init());
+// A lobby tariff link highlights the intended package, without starting a payment.
+if(Object.hasOwn(labels,selected)){
+ const chosen=buttons.find(b=>b.dataset.plan===selected);
+ if(chosen){
+  chosen.setAttribute('data-selected-package','true');
+  chosen.scrollIntoView?.({block:'nearest'});
+ }
+}
 void init();
