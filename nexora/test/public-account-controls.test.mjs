@@ -19,3 +19,30 @@ test('lobby renders customer OAuth navigation without old admin-only modal',()=>
  assert.match(html,/id="modal-close"/);
  assert.match(html,/nx-account-signed-in/);
 });
+
+import {injectGenerationBalance} from '../generation-balance.js';
+import vm from 'node:vm';
+test('balance is beside auth controls and never embeds a personal count in shared HTML',()=>{
+ const html=injectGenerationBalance(renderAccountControls(original,true));
+ assert.match(html,/data-nx-balance="1"[^>]*>[\s\S]*?data-nx-balance-value>—<\/b><\/a><a class="login-button" id="public-login-link"/);
+ assert.match(html,/src="\/nx-balance\.js\?v=1"/);
+ assert.equal(injectGenerationBalance(html),html);
+ const studio=injectGenerationBalance('<html><head></head><body><header><a class="nx-signin" href="/">Аккаунт</a></header></body></html>');
+ assert.match(studio,/data-nx-balance-value>—<\/b><\/a><a class="nx-signin"/);
+ const billing=injectGenerationBalance('<html><head></head><body><header><span class="secure">ЮKасса</span></header></body></html>',{billing:true});
+ assert.match(billing,/data-nx-balance-value>—<\/b><\/a><span class="secure">/);
+});
+test('balance sums only valid server data, distinguishes zero from unavailable and refreshes after payment',async()=>{
+ const script=readFileSync(new URL('../public/nx-balance.js',import.meta.url),'utf8');
+ const value={textContent:''},item={href:'',title:'',setAttribute(){},querySelector:()=>value},events={};
+ let status=200,data={user:{id:'test'},usage:{freeRequestsRemaining:2,paidCredits:20}};
+ let calls=0;
+ vm.runInNewContext(script,{document:{querySelectorAll:()=>[item],visibilityState:'visible',addEventListener(){}},location:{pathname:'/studio/math/'},fetch:async(url,options)=>{calls++;assert.equal(url,'/api/me');assert.equal(options.cache,'no-store');return {status,ok:status===200,json:async()=>data};},AbortSignal,addEventListener:(name,fn)=>{events[name]=fn;},setInterval:()=>{}});
+ const tick=()=>new Promise(r=>setImmediate(r));
+ await tick();assert.equal(value.textContent,'22');assert.equal(item.href,'/billing.html');
+ data={user:{id:'test'},usage:{freeRequestsRemaining:0,paidCredits:0}};
+ events['nexora:balance-changed']();await tick();assert.equal(value.textContent,'0');
+ data.usage.paidCredits=null;events['nexora:balance-changed']();await tick();assert.equal(value.textContent,'—');
+ status=401;events['nexora:balance-changed']();await tick();assert.equal(value.textContent,'—');assert.equal(item.href,'/auth/start?next=%2Fstudio%2Fmath%2F');
+ assert.equal(calls,4);
+});

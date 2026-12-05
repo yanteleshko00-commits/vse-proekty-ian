@@ -8,6 +8,7 @@ const publicAccounts=publicAccountsEnabled();
 import {handleLobbyBilling,lobbyBillingEnabled} from './lobby-billing.js';
 const lobbyBilling=lobbyBillingEnabled();
 import {createStudioGateway,unifiedNavigation} from './studio-gateway.js';
+import {injectGenerationBalance} from './generation-balance.js';
 const requireAccount=process.env.NEXORA_REQUIRE_ACCOUNT==='1';
 const studioGateway=createStudioGateway(serviceUrls,{requireAccount,readAccount:readSession,verifyAccount:async a=>authSessionCall('/v1/internal/session/validate',{userId:a.id,sessionId:a.sessionId})});
 import {readPublicFile,sendPublicAsset} from './public-performance.js';
@@ -769,10 +770,13 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   try { url = new URL(req.url, base); } catch { return send(res, 400, 'Bad Request'); }
 
   if(await handleLobbyBilling(req,res,url,{readSession,readJson,send}))return;
+  if(req.method==='GET'&&url.pathname==='/nx-balance.js'){
+    try{return send(res,200,await readPublicFile(join(publicDir,'nx-balance.js')),{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=120'});}catch{return send(res,503,'Balance unavailable');}
+  }
   if(lobbyBilling&&req.method==='GET'&&['/billing.html','/assets/yookassa-checkout.js'].includes(url.pathname)){
     const html=url.pathname==='/billing.html';
     const name=html?'billing.html':'assets/yookassa-checkout.js';
-    try{return send(res,200,await readFile(join(publicDir,name)),{'Content-Type':html?'text/html; charset=utf-8':'text/javascript; charset=utf-8','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",'Referrer-Policy':'no-referrer'});}catch{return send(res,503,'Оплата временно недоступна.');}
+    try{return send(res,200,(html?injectGenerationBalance(await readFile(join(publicDir,name),'utf8'),{billing:true}):await readFile(join(publicDir,name))),{'Content-Type':html?'text/html; charset=utf-8':'text/javascript; charset=utf-8','Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",'Referrer-Policy':'no-referrer'});}catch{return send(res,503,'Оплата временно недоступна.');}
   }
   if(await studioGateway(req,res,url,base))return;
   if(['/api/visitors/ping','/nexora-visitors.js','/internal/visitors/ingest'].includes(url.pathname)&&await handleAnalytics(req,res,url.pathname,{site:'nexora-lobby',collector:true,registered:req=>Boolean(readSession(req)?.sessionId)}))return;
@@ -854,7 +858,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     try{
       let chatPage=unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'chat.html')))),serviceUrls);
       if(requireAccount)chatPage=chatPage.replace('<body class="nx-redesign">','<body class="nx-redesign" data-account-required="1">');
-      const html=Buffer.from(chatPage);
+      const html=Buffer.from(injectGenerationBalance(chatPage));
       const scriptHashes=[...html.toString('utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>"'sha256-"+crypto.createHash('sha256').update(m[1]).digest('base64')+"'").join(' ');
       return sendPublicAsset(req,res,'chat.html',html,{
         'Content-Type':'text/html; charset=utf-8',
@@ -868,7 +872,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
 
   if (req.method === 'GET' && ['/game','/game/','/game.html'].includes(url.pathname)) {
     try {
-      const html=Buffer.from(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'game.html')))),serviceUrls));
+      const html=Buffer.from(injectGenerationBalance(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'game.html')))),serviceUrls)));
       return sendPublicAsset(req,res,'game.html',html,{
         'Content-Type':'text/html; charset=utf-8',
         'Content-Security-Policy':"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self'",
@@ -1097,7 +1101,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
 
   if (url.pathname === '/' || url.pathname === '/index.html') {
     try {
-      const html=Buffer.from(renderAccountControls(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))),serviceUrls),publicAccounts,lobbyBilling));
+      const html=Buffer.from(injectGenerationBalance(renderAccountControls(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))),serviceUrls),publicAccounts,lobbyBilling)));
       return sendPublicAsset(req,res,'index.html',html,{
         'Content-Type': 'text/html; charset=utf-8',
         'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'",

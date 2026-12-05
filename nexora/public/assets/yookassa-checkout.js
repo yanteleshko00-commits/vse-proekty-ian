@@ -38,6 +38,7 @@ async function status(){
   if(p.status==='succeeded'){
    notice(p.test?'Тестовая оплата прошла. Реальные генерации не начисляются.':p.credited?'Оплата подтверждена. Начислено '+p.credits+' генераций.':'Оплата получена. Проверяем начисление.','success');
    if(p.test||p.credited)localStorage.removeItem(storageKey());
+   if(p.credited&&!p.test&&typeof dispatchEvent==='function')dispatchEvent(new Event('nexora:balance-changed'));
   }else if(p.status==='canceled'){
    notice('Платёж отменён. Можно выбрать пакет повторно.');localStorage.removeItem(storageKey());
   }else notice('Оплата пока не подтверждена. Проверьте статус позже.');
