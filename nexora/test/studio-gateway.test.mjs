@@ -104,3 +104,12 @@ test('shared account bridge uses only verified server identity and studio-specif
   account=null;const guest=await fetch(base+'/studio/math/');assert.match(await guest.text(),/auth\/start\?next=%2Fstudio%2Fmath%2F/);
  }finally{await new Promise(r=>server.close(r));}
 });
+
+
+test('public dock replaces Game Studio with an earnings placeholder without rewriting generic game URLs',()=>{
+ const html='<nav class="nx-pwa-dock"><a data-tool="game" href="/game" aria-label="Game Studio"><svg></svg><span>Игры</span></a></nav>';
+ const output=unifiedNavigation(html,services);
+ assert.match(output,/data-tool="earn" href="\/earn"/);
+ assert.doesNotMatch(output,/data-tool="game"/);
+ assert.match(output,/Начать зарабатывать/);
+});
