@@ -341,6 +341,8 @@ async function argoshaReply(req, res) {
   });
   if(!providers.length)return send(res,200,JSON.stringify({...fallback,provider:'Подсказки NEXORA',limited:true}),{'Content-Type':'application/json; charset=utf-8'});
   const system=argoshaSystemPrompt(context,ARGOSHA_TOOLS);
+  let generated=false;
+  return accountGeneration(req,res,async()=>{
   for(const provider of providers){
     try{
       const response=await fetch(provider.url,{
@@ -366,13 +368,15 @@ async function argoshaReply(req, res) {
         if(tool&&!(context==='math'&&toolId==='solve')&&!(context==='text'&&toolId==='text')&&!(context==='image'&&toolId==='image')&&!(context==='game'&&toolId==='game')&&!(context==='projects'&&toolId==='project'))
           action=safeArgoshaAction({toolId,label:'Открыть '+tool.name},ARGOSHA_TOOLS,context);
       }
+      generated=true;
       return send(res,200,JSON.stringify({reply:parsed.reply,action,provider:provider.name,context}),{'Content-Type':'application/json; charset=utf-8'});
     }catch(error){
       console.warn('Argosha provider failed:',provider.name,error.message);
     }
   }
-  // Do not claim the model answered when every provider failed.
+  // Do not charge a generation when every provider failed and only local hints were shown.
   return send(res,200,JSON.stringify({...fallback,provider:'Подсказки NEXORA',limited:true}),{'Content-Type':'application/json; charset=utf-8'});
+  },'argosha',()=>generated);
 }
 
 /* Shared mathematics provider: reuse Lobby's OpenRouter/Groq credentials without copying secrets. */
@@ -754,13 +758,13 @@ async function nexoraChatReply(req, res) {
   }finally{chatInFlight.delete(key);}
 }
 
-async function accountGeneration(req,res,handler,product){
+async function accountGeneration(req,res,handler,product,hasResult=()=>true){
  const a=readSession(req);if(!a?.sessionId)return requireAccount?accountRequired(res):handler(req,res);
  let reservation;
  try{reservation=await reserveArgoshaUsage(a.id,crypto.randomUUID(),a.sessionId,product);if(!reservation)throw Error('missing reservation');}
  catch(error){const status=[401,402,429].includes(error.status)?error.status:503;return send(res,status,JSON.stringify({error:status===402?'no_credits':'account_unavailable',message:status===402?'Лимит исчерпан. Откройте подписку NEXORA ID.':status===429?'Достигнут лимит аккаунта. Повторите позже.':'Не удалось подтвердить аккаунт.'}),{'Content-Type':'application/json; charset=utf-8'});}
  let outcome='failure';
- try{await handler(req,res);if(res.statusCode>=200&&res.statusCode<300)outcome='success';}
+ try{await handler(req,res);if(res.statusCode>=200&&res.statusCode<300&&hasResult())outcome='success';}
  finally{for(let i=0;i<3;i++)try{await finalizeArgoshaUsage(reservation,outcome);break;}catch(error){if(i===2)console.warn('Usage finalization failed',error.name);}}
 }
 const backgroundChat=backgroundJSON('chat',nexoraChatReply,{maxActive:8,maxBody:20000});
