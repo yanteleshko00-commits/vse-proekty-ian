@@ -82,7 +82,9 @@ async function liveProjectAccount(req) {
 }
 const guestKey=PROJECT_SESSION_SECRET.length>=32?PROJECT_SESSION_SECRET:crypto.randomBytes(32);
 function guestSignature(id){return crypto.createHmac('sha256',guestKey).update('project-guest:'+id).digest('hex');}
+const requestGuests=new WeakMap();
 function guestAccount(req){
+  if(requestGuests.has(req))return requestGuests.get(req);
   const bridge=validInternalToken(req.get('x-nexora-chat-token'),process.env.NEXORA_CHAT_INTERNAL_TOKEN||'');
   const bridged=req.get('x-nexora-guest-id')||'';
   if(bridge&&/^[a-f0-9]{64}$/.test(bridged))return {user:{id:'guest:'+bridged},guest:true};
@@ -92,7 +94,9 @@ function guestAccount(req){
     id=crypto.randomBytes(32).toString('hex');
     req.res.cookie('projects_guest',id+'.'+guestSignature(id),projectCookieOptions(86400*7));
   }
-  return {user:{id:'guest:'+id},guest:true};
+  const account={user:{id:'guest:'+id},guest:true};
+  requestGuests.set(req,account);
+  return account;
 }
 async function projectWorkAccount(req){
   const bridge=validInternalToken(req.get('x-nexora-chat-token'),process.env.NEXORA_CHAT_INTERNAL_TOKEN||'');
