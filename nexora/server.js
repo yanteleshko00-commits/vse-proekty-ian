@@ -8,7 +8,8 @@ const publicAccounts=publicAccountsEnabled();
 import {handleLobbyBilling,lobbyBillingEnabled} from './lobby-billing.js';
 const lobbyBilling=lobbyBillingEnabled();
 import {createStudioGateway,unifiedNavigation} from './studio-gateway.js';
-const studioGateway=createStudioGateway(serviceUrls);
+const requireAccount=process.env.NEXORA_REQUIRE_ACCOUNT==='1';
+const studioGateway=createStudioGateway(serviceUrls,{requireAccount,readAccount:readSession,verifyAccount:async a=>authSessionCall('/v1/internal/session/validate',{userId:a.id,sessionId:a.sessionId})});
 import {readPublicFile,sendPublicAsset} from './public-performance.js';
 import {backgroundJSON} from './background-jobs.js';
 import {handleAnalytics,injectAnalytics} from './visitor-analytics.js';
@@ -116,6 +117,8 @@ function secureRandom(size = 32) {
   return crypto.randomBytes(size).toString('base64url');
 }
 
+function safeLoginNext(value){return ['/studio/image/','/studio/math/','/studio/text/','/studio/project/','/chat','/game','/billing.html'].includes(value)?value:null;}
+function accountRequired(res){return send(res,401,JSON.stringify({error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.'}),{'Content-Type':'application/json; charset=utf-8'});}
 async function startLogin(req, res) {
   if (!clientSecret || clientSecret.length < 32 || !sessionSecret || sessionSecret.length < 32) {
     return send(res, 503, 'NEXORA ID ещё не настроен. Проверьте переменные OAUTH_CLIENT_SECRET и SESSION_SECRET в Render.');
@@ -141,7 +144,7 @@ async function startLogin(req, res) {
   if (requestedMode === 'register') params.set('mode', 'register');
   const imageState=new URL(req.url,appUrl(req)).searchParams.get('image_state')||'';
   const requestedStudio=new URL(req.url,appUrl(req)).searchParams.get('studio');
-  const oauthCookie = Buffer.from(JSON.stringify({ state, verifier, redirectUri, studio:['image','math','text'].includes(requestedStudio)?requestedStudio:'image', imageState:/^[A-Za-z0-9_-]{43}$/.test(imageState)?imageState:null,billing:lobbyBilling&&new URL(req.url,appUrl(req)).searchParams.get('billing')==='1' })).toString('base64url');
+  const oauthCookie = Buffer.from(JSON.stringify({ state, verifier, redirectUri, studio:['image','math','text'].includes(requestedStudio)?requestedStudio:'image', imageState:/^[A-Za-z0-9_-]{43}$/.test(imageState)?imageState:null,billing:lobbyBilling&&new URL(req.url,appUrl(req)).searchParams.get('billing')==='1',next:safeLoginNext(new URL(req.url,appUrl(req)).searchParams.get('next')) })).toString('base64url');
   const cookieHeaders = [cookie('nexora_oauth', oauthCookie, 300)];
   if (!cookies.ecosystem_device) cookieHeaders.push(cookie('ecosystem_device', deviceToken, 315360000));
   const headers = { 'Set-Cookie': cookieHeaders };
@@ -186,7 +189,7 @@ async function finishLogin(req, res, url) {
         cookie('nexora_oauth', '', 0)
       ]
     };
-    redirect(res, /^[A-Za-z0-9_-]{43}$/.test(oauth.imageState||'')?'/auth/'+(['image','math','text'].includes(oauth.studio)?oauth.studio:'image')+'?state='+encodeURIComponent(oauth.imageState):oauth.billing&&lobbyBilling?'/billing.html':'/', headers);
+    redirect(res, /^[A-Za-z0-9_-]{43}$/.test(oauth.imageState||'')?'/auth/'+(['image','math','text'].includes(oauth.studio)?oauth.studio:'image')+'?state='+encodeURIComponent(oauth.imageState):oauth.billing&&lobbyBilling?'/billing.html':safeLoginNext(oauth.next)||'/', headers);
   } catch (error) {
     console.error('NEXORA OAuth request failed:', error.message);
     redirect(res, '/?login=failed', { 'Set-Cookie': cookie('nexora_oauth', '', 0) });
@@ -195,11 +198,11 @@ async function finishLogin(req, res, url) {
 
 
 const ARGOSHA_TOOLS = [
-  { id: 'project', name: 'Сделать проект', status: 'available', description: 'Школьные проекты, презентации, доклады и документы.', url: serviceUrls.project+'/' },
-  { id: 'solve', name: 'Решить задачу', status: 'available', description: 'Математика и геометрия с оформлением Дано — Найти — Решение — Ответ.', url: serviceUrls.math+'/' },
+  { id: 'project', name: 'Сделать проект', status: 'available', description: 'Школьные проекты, презентации, доклады и документы.', url: '/studio/project/' },
+  { id: 'solve', name: 'Решить задачу', status: 'available', description: 'Математика и геометрия с оформлением Дано — Найти — Решение — Ответ.', url: '/studio/math/' },
   { id: 'chat', name: 'NEXORA Chat', status: 'available', description: 'Удобный чат с ИИ, история диалогов и режим GPT.', url: '/chat' },
-  { id: 'image', name: 'Создать картинку', status: 'available', description: 'Генерация и редактирование изображений.', url: serviceUrls.image+'/' },
-  { id: 'text', name: 'Создать текст', status: 'available', description: 'Писать, переписывать и редактировать тексты.', url: serviceUrls.text+'/' },
+  { id: 'image', name: 'Создать картинку', status: 'available', description: 'Генерация и редактирование изображений.', url: '/studio/image/' },
+  { id: 'text', name: 'Создать текст', status: 'available', description: 'Писать, переписывать и редактировать тексты.', url: '/studio/text/' },
   { id: 'game', name: 'Сделать игру', status: 'available', description: 'Создавать и запускать мини-игры с ИИ.', url: '/game' }
 ];
 const ARGOSHA_PROJECT_URL = serviceUrls.project+'/';
@@ -234,7 +237,7 @@ const studioTickets=createStudioTicketStore();
 const studioAuthSecret=()=>String(process.env.NEXORA_STUDIO_AUTH_TOKEN||process.env.NEXORA_IMAGE_RELAY_TOKEN||'').trim();
 const studioHeaders={'Content-Type':'application/json; charset=utf-8','Referrer-Policy':'no-referrer'};
 function studioTokenValid(value,studio='image'){
-  const secret=studio==='text'?String(process.env.TEXT_BRIDGE_TOKEN||'').trim():studio==='math'?String(process.env.MATH_BRIDGE_TOKEN||'').trim():studioAuthSecret();
+  const secret=studio==='project'?String(process.env.NEXORA_CHAT_INTERNAL_TOKEN||'').trim():studio==='text'?String(process.env.TEXT_BRIDGE_TOKEN||'').trim():studio==='math'?String(process.env.MATH_BRIDGE_TOKEN||'').trim():studioAuthSecret();
   if(typeof value!=='string'||secret.length<32)return false;
   const a=Buffer.from(value),b=Buffer.from(secret);
   return a.length===b.length&&crypto.timingSafeEqual(a,b);
@@ -263,10 +266,11 @@ async function studioLogin(req,res,url,studio='image'){
 }
 async function studioInternal(req,res){
   const studio=String(req.headers['x-nexora-studio']||'image');
-  if(!['image','text','math'].includes(studio)||!studioTokenValid(req.headers['x-nexora-studio-token'],studio))return send(res,403,JSON.stringify({error:'forbidden'}),studioHeaders);
+  if(!['image','text','math','project'].includes(studio)||!studioTokenValid(req.headers['x-nexora-studio-token'],studio))return send(res,403,JSON.stringify({error:'forbidden'}),studioHeaders);
   try{
     const body=await readJson(req,4096);
-    if(body.action==='exchange'){
+    if(studio==='project'&&body.action==='validate'){const live=await authSessionCall('/v1/internal/session/validate',{userId:body.userId,sessionId:body.sessionId});return send(res,200,JSON.stringify(live),studioHeaders);}
+    if(studio!=='project'&&body.action==='exchange'){
       const t=await studioTickets.consume(body.ticket,body.state,studio);
       if(!t||t.expiresAt<=Date.now()||t.state!==body.state)return send(res,401,JSON.stringify({error:'invalid_ticket'}),studioHeaders);
       await authSessionCall('/v1/internal/session/validate', {userId:t.userId, sessionId:t.sessionId});
@@ -648,6 +652,7 @@ const maxChatInFlight=8;
 async function nexoraChatReply(req, res) {
   const jsonHeaders = { 'Content-Type': 'application/json; charset=utf-8' };
   const user = readSession(req);
+  if(requireAccount&&!user?.sessionId)return accountRequired(res);
   if(user?.sessionId){
     try{await authSessionCall('/v1/internal/session/validate',{userId:user.id,sessionId:user.sessionId});}
     catch(error){return send(res,error.status===401?401:503,JSON.stringify({error:'session_unavailable',message:'Не удалось подтвердить NEXORA ID.'}),jsonHeaders);}
@@ -749,7 +754,7 @@ async function nexoraChatReply(req, res) {
 }
 
 async function accountGeneration(req,res,handler,product){
- const a=readSession(req);if(!a?.sessionId)return handler(req,res);
+ const a=readSession(req);if(!a?.sessionId)return requireAccount?accountRequired(res):handler(req,res);
  let reservation;
  try{reservation=await reserveArgoshaUsage(a.id,crypto.randomUUID(),a.sessionId,product);if(!reservation)throw Error('missing reservation');}
  catch(error){const status=[401,402,429].includes(error.status)?error.status:503;return send(res,status,JSON.stringify({error:status===402?'no_credits':'account_unavailable',message:status===402?'Лимит исчерпан. Откройте подписку NEXORA ID.':status===429?'Достигнут лимит аккаунта. Повторите позже.':'Не удалось подтвердить аккаунт.'}),{'Content-Type':'application/json; charset=utf-8'});}
@@ -857,7 +862,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     }catch(error){console.error('[nexora-chat] page error:',error.name);return send(res,500,'Чат временно недоступен.');}
   }
   if(req.method === 'POST' && url.pathname === '/api/nexora-chat')
-    return backgroundChat(req,res);
+    return requireAccount&&!readSession(req)?.sessionId?accountRequired(res):backgroundChat(req,res);
 
   if (req.method === 'GET' && ['/game','/game/','/game.html'].includes(url.pathname)) {
     try {
@@ -901,6 +906,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   }
   if(req.method === 'POST' && url.pathname === '/api/game/generate')return accountGeneration(req,res,makeGame,'game');
   if(req.method === 'POST' && url.pathname === '/api/game/code'){
+    if(requireAccount&&!readSession(req)?.sessionId)return accountRequired(res);
     let input;try{if(!String(req.headers['content-type']||'').startsWith('application/json'))throw Error('json');input=await readJson(req,5000);if(!input||typeof input!=='object'||Array.isArray(input))throw Error('json');}catch{return send(res,400,JSON.stringify({ok:false,message:'Некорректный запрос игры.'}),{'Content-Type':'application/json; charset=utf-8'});}
     // Polls and already accepted request IDs are reads of existing work, not new billable generations.
     const handler=(request,response)=>makeCodeGame(request,response,{input});
@@ -973,6 +979,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   }
   if (url.pathname === '/api/argosha/generate' && req.method === 'POST') {
     const account = readSession(req);
+    if(requireAccount&&!account?.sessionId)return accountRequired(res);
     if (!allowArgosha(req)) return send(res, 429, JSON.stringify({ error: 'Слишком много запросов. Подожди минуту.' }), { 'Content-Type': 'application/json; charset=utf-8' });
     let body;
     try { body = await readJson(req, 5000); } catch {
@@ -998,6 +1005,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   }
   if (url.pathname.startsWith('/api/argosha/generation/') && req.method === 'GET') {
     const account=readSession(req);
+    if(requireAccount&&!account?.sessionId)return accountRequired(res);
     const jobId = url.pathname.slice('/api/argosha/generation/'.length);
     if (!/^[0-9a-f-]{36}$/i.test(jobId)) return send(res, 400, JSON.stringify({ error: 'Некорректный номер задачи.' }), { 'Content-Type': 'application/json; charset=utf-8' });
     try {
@@ -1038,7 +1046,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   if (url.pathname === '/api/argosha/tools' && req.method === 'GET') {
     return send(res, 200, JSON.stringify({ tools: ARGOSHA_TOOLS.map(({ id, name, status, description }) => ({ id, name, status, description })) }), { 'Content-Type': 'application/json; charset=utf-8' });
   }
-  if (url.pathname === '/api/argosha' && req.method === 'POST') return argoshaReply(req, res);
+  if (url.pathname === '/api/argosha' && req.method === 'POST') return requireAccount&&!readSession(req)?.sessionId?accountRequired(res):argoshaReply(req, res);
   if (url.pathname === '/api/me' && req.method === 'GET') {
     const user = readSession(req);
     if (!user) return send(res, 401, JSON.stringify({ error: 'not_signed_in' }), { 'Content-Type': 'application/json; charset=utf-8' });
