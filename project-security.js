@@ -108,9 +108,9 @@ const activeProjectUsers=new Set();
 async function beginProjectWork(req){
   const live=await projectWorkAccount(req);
   const id=live.user.id;
-  if(live.guest&&!takeRate('guest-ip:'+req.ip,6,3600000))throw Object.assign(Error('Гостевой лимит: 6 запросов в час. Повторите позже.'),{status:429});
-  if(!takeRate('user:'+id,8))throw Object.assign(Error('Слишком много запросов.'),{status:429});
-  if(activeProjectWork>=1||activeProjectUsers.has(id))throw Object.assign(Error('Генератор занят. Повторите запрос позже.'),{status:429});
+  if(activeProjectWork>=1||activeProjectUsers.has(id))throw Object.assign(Error('Генератор занят. Повторите запрос позже.'),{status:429,code:'project_busy'});
+  if(live.guest&&!takeRate('guest-ip:'+req.ip,6,3600000))throw Object.assign(Error('Гостевой лимит: 6 запросов в час. Повторите позже.'),{status:429,code:'project_guest_limit'});
+  if(!takeRate('user:'+id,8))throw Object.assign(Error('Слишком много запросов. Повторите позже.'),{status:429,code:'project_user_limit'});
   activeProjectWork++;activeProjectUsers.add(id);
   try{
     if(live.guest)return {id,guest:true};

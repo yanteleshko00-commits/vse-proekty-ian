@@ -2354,6 +2354,8 @@ app.use((err, req, res, _next) => {
       lower.includes('insufficient_quota') || lower.includes('billing hard limit')) {
     status = 503;
     userMessage = 'Закончились средства или доступные кредиты API OpenAI. Пополни баланс или подключи рабочий API-ключ в настройках Render.';
+  } else if (status === 429 && ['project_busy','project_guest_limit','project_user_limit'].includes(err?.code)) {
+    userMessage = raw;
   } else if (status === 429 || lower.includes('rate limit')) {
     status = 429;
     userMessage = 'Слишком много запросов к ИИ. Подожди немного и попробуй ещё раз.';
