@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessTextResult } from '../nexora/text-engine.js';
+import { assessTextResult, normalizeTextRequest, buildTextPrompt } from '../nexora/text-engine.js';
 import { parseMathResponse } from '../nexora/math-response.js';
 import { presentationQueryKey } from '../presentation-query.js';
+import sharp from 'sharp';
+import { frameGeneratedImage, buildImagePrompt } from '../nexora-image-studio/image-framing.js';
 import { imageResultMetadata } from '../nexora-image-studio/image-result.js';
 
 test('English text rejects a clearly Russian output while neutral snippets remain allowed',()=>{
@@ -40,4 +42,41 @@ test('image preview metadata checks actual container and requested orientation',
   assert.equal(imageResultMetadata(image.slice(0,-12),'square'),null);
   assert.equal(imageResultMetadata(image.replace('image/png','image/jpeg'),'square'),null);
   assert.equal(imageResultMetadata(image+'=','square'),null);
+});
+
+test('a short rewrite can specify a 45-word target and preserves its source restrictions',()=>{
+  const params=normalizeTextRequest({action:'rewrite',format:'email',source:'Выставка 15 мая в 17:30.',targetWords:45});
+  assert.equal(params.targetWords,45);
+  const prompt=buildTextPrompt(params);
+  assert.match(prompt,/45 слов/);
+  assert.match(prompt,/даты, время/);
+  assert.match(prompt,/выдуманного человека или должности/);
+});
+
+test('math checks the denominator before accepting the cancelled equation root',()=>{
+  const sample=answer=>JSON.stringify({answer,steps:[{text:'Раскладываем числитель на множители.'}]});
+  const excluded='Реши (x²-9)/(x-3)=6';
+  assert.throws(()=>parseMathResponse(sample('x = 3'),'algebra',excluded),{code:'incorrect_rational_solution'});
+  assert.match(parseMathResponse(sample('Корней нет'),'algebra',excluded).verification,/знаменатель в ноль/);
+  const permitted='(x²-9)/(x+3)=6';
+  assert.match(parseMathResponse(sample('x = 9'),'algebra',permitted).verification,/ОДЗ: x ≠ -3/);
+  assert.throws(()=>parseMathResponse(sample('Корней нет'),'algebra',permitted),{code:'incorrect_rational_solution'});
+  assert.doesNotThrow(()=>parseMathResponse(sample('x = 3'),'algebra',excluded+' на выбранном промежутке'));
+});
+
+test('moderate ratio differences crop to the chosen format without enlarging the image',async()=>{
+  const create=(width,height)=>sharp({create:{width,height,channels:3,background:'#999'}}).jpeg().toBuffer();
+  const dataUrl=async (width,height)=>'data:image/jpeg;base64,'+(await create(width,height)).toString('base64');
+  const source=await dataUrl(1216,832);
+  const cropped=await frameGeneratedImage(source,imageResultMetadata(source,'wide'));
+  assert.equal(cropped.metadata.width,1216);
+  assert.equal(cropped.metadata.height,684);
+  assert.equal(cropped.metadata.framing,'center_crop');
+  assert.equal(cropped.metadata.ratioMatched,true);
+  const tooFar=await dataUrl(400,400);
+  const preserved=await frameGeneratedImage(tooFar,imageResultMetadata(tooFar,'vertical'));
+  assert.equal(preserved.image,tooFar);
+  assert.equal(preserved.metadata.ratioMatched,false);
+  assert.match(buildImagePrompt({prompt:'Two pears',style:'Photo',ratio:'wide'}),/Canvas: 16:9/);
+  assert.match(buildImagePrompt({prompt:'Change the cup',style:'Photo',ratio:'square',editing:true}),/preserve everything else/);
 });

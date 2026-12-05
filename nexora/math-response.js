@@ -1,6 +1,6 @@
 import { inferMathKind } from './math-curriculum.js';
 import { checkSimpleLinearAnswer } from './math-linear-check.js';
-import { checkIntegerQuadratic } from './math-answer-check.js';
+import { checkIntegerQuadratic, checkCancellableRationalEquation } from './math-answer-check.js';
 // Normalize inconsistent chat-model output without executing model-provided content.
 const sections = /^(?:#{1,5}\s*)?(?:\*{1,2}|__)?\s*(ТИП|НАЗВАНИЕ|ДАНО|НАЙТИ|УСЛОВИЕ|РЕШЕНИЕ|ОТВЕТ|ПРОВЕРКА|ЧЕРТ[ЕЁ]Ж|ПРИМЕЧАНИЕ|УТОЧНЕНИЕ)\s*(?:\*{1,2}|__)?\s*(?:[:：–—-]\s*(.*))?$/i;
 const trimLine = v => String(v || '').replace(/^\s*(?:[-•]\s*)/, '').replace(/^\s*\*\*(.*?)\*\*\s*$/, '$1').trim();
@@ -101,9 +101,12 @@ export function parseMathResponse(raw, hint = 'other', problem = '') {
       return solution;
     }
     const answer = String(solution.answer ?? '');
+    const rational = checkCancellableRationalEquation(problem, answer);
     const quadratic = checkIntegerQuadratic(problem, answer);
-    const check = quadratic ?? checkSimpleLinearAnswer(problem, answer);
-    if(check?.valid===false)throw Object.assign(new Error('incomplete_ai_solution'),{code:quadratic?'incorrect_integer_quadratic':'incorrect_linear_solution'});
+    const check = rational ?? quadratic ?? checkSimpleLinearAnswer(problem, answer);
+    if(check?.valid===false)throw Object.assign(new Error('incomplete_ai_solution'),{
+      code:rational?'incorrect_rational_solution':quadratic?'incorrect_integer_quadratic':'incorrect_linear_solution'
+    });
     if(check?.valid)return {...solution,verification:'Проверка подстановкой: '+check.verification};
     return solution;
   };

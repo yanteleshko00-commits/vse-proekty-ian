@@ -778,8 +778,8 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
           <div class="wizard-options" id="wizard-options" role="group" aria-label="Варианты ответа"></div>
           <div class="wizard-words-custom" id="wizard-words-custom" hidden>
             <label for="wizard-word-count">Введите нужное количество слов</label>
-            <input id="wizard-word-count" type="number" min="50" max="1200" step="1" inputmode="numeric" placeholder="Например, 350">
-            <small>От 50 до 1200 слов. ИИ постарается приблизиться к этому объёму.</small>
+            <input id="wizard-word-count" type="number" min="20" max="1200" step="1" inputmode="numeric" placeholder="Например, 350">
+            <small>От 20 до 1200 слов. ИИ постарается приблизиться к этому объёму.</small>
           </div>
           <p class="wizard-input-error" id="wizard-input-error" hidden role="alert"></p>
           <div class="wizard-extra" id="wizard-extra" hidden>
@@ -798,6 +798,10 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
       <div class="field" id="source-field" hidden>
         <label for="source">Исходный текст <small>до 16 000 знаков</small></label>
         <textarea id="source" maxlength="16000" style="min-height:164px" placeholder="Вставьте сюда текст, который нужно изменить, исправить, сократить или пересказать…"></textarea>
+      </div>
+      <div class="field" id="revision-length-field" hidden>
+        <label for="revision-length">Желаемый объём <small>необязательно</small></label>
+        <input id="revision-length" type="number" min="20" max="1200" step="1" inputmode="numeric" placeholder="Например, 80 слов">
       </div>
       <div class="field" id="attachments-field">
         <span class="section-label">Прикрепить исходные материалы</span>
@@ -1012,7 +1016,7 @@ function wizardOptionLabel(key,value){
 function wizardWordCount(){
  const value=wizardAnswers.words==="custom"?wizardAnswers.customWords:wizardAnswers.words;
  const number=Number(value);
- return /^\d+$/.test(String(value))&&Number.isSafeInteger(number)&&number>=50&&number<=1200?number:null;
+ return /^\d+$/.test(String(value))&&Number.isSafeInteger(number)&&number>=20&&number<=1200?number:null;
 }
 function resetWizard(){
  clearTimeout(wizardAdvanceTimer);
@@ -1033,7 +1037,7 @@ function advanceWizard(){
  clearTimeout(wizardAdvanceTimer);
  if(!answeredCurrentQuestion()){
    wizardError(wizardSteps[wizardStep].key==="words"?
-     "Введите целое количество слов от 50 до 1200.":"Выберите один вариант ответа.");
+     "Введите целое количество слов от 20 до 1200.":"Выберите один вариант ответа.");
    return;
  }
  wizardError("");
@@ -1169,6 +1173,7 @@ function mode(next){
  action=next;
  actions.forEach(b=>{const yes=b.dataset.action===action;b.classList.toggle("active",yes);b.setAttribute("aria-pressed",String(yes))});
  $("source-field").hidden=next==="create";
+ $("revision-length-field").hidden=next==="create"||next==="proofread";
  $("example-topics").hidden=next!=="create";
  $("topic-label").textContent=next==="create"?"Тема или идея":"Что изменить? (необязательно)";
  $("topic").placeholder=next==="create"?"Опишите, какой текст хотите получить…":"Например: сохранить имена, убрать повторы, сделать проще…";
@@ -1211,7 +1216,13 @@ async function generate(resume=null){
   const requirements=wizardRequirements().slice(0,1300);
   const format=action==="create"&&!wizardSkipped?wizardAnswers.format:"free";
   const tone=action==="create"&&!wizardSkipped?wizardAnswers.tone:"neutral";
-  const targetWords=action==="create"&&!wizardSkipped?wizardWordCount():null;
+  const revisionLength=$("revision-length");
+  const editingLength=action!=="create"&&action!=="proofread";
+  if(!resume&&editingLength&&!revisionLength.validity.valid){
+    showError("Введите целое количество слов от 20 до 1200.");revisionLength.focus();return;
+  }
+  const targetWords=action==="create"&&!wizardSkipped?wizardWordCount():
+    editingLength&&revisionLength.value&&revisionLength.validity.valid?revisionLength.valueAsNumber:null;
   const size=targetWords===null?"medium":targetWords<=150?"short":targetWords>=600?"long":"medium";
   const data={action,topic,source,format,tone,size,targetWords,language:$("language").value,requirements};
   controller=new AbortController();loading(true);

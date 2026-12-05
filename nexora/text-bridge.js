@@ -133,9 +133,12 @@ export async function textBridge(req,res){
     let bestLength=null;
     const userMessage=buildTextUserMessage(params);
     const ordered=available.filter(p=>(providerCooldown.get(p.name)||0)<=Date.now());
-    const candidates=ordered.length?ordered:available;
+    const configured=ordered.length?ordered:available;
+    const retryLength=configured.length===1&&params.targetWords&&params.action!=='proofread';
+    const candidates=retryLength?[configured[0],configured[0]]:configured;
     for(const [index,p] of candidates.entries()){
       if(bestLength && index>bestLength.index+1)break;
+      if(retryLength&&index===1&&!bestLength)break;
       const remaining=deadline-Date.now();
       if(remaining<3000)break;
       try{
@@ -151,7 +154,10 @@ export async function textBridge(req,res){
             ...(p.name==='DeepSeek'&&!p.aethel?{thinking:{type:'disabled'}}:{}),
             messages:[
               {role:'system',content:buildTextPrompt(params)+'\nBefore returning, silently check the requested language, format, factual consistency and all explicit constraints. Do not add a self-check report.'},
-              {role:'user',content:userMessage}
+              {role:'user',content:bestLength
+                ? userMessage+'\n\nНапиши полную версию заново. Предыдущий вариант содержал '+bestLength.candidate.stats.words+
+                  ' слов. Цель: '+params.targetWords+' слов. Сохрани факты, формат и все ограничения исходного задания.'
+                : userMessage}
             ]
           }),
           signal:AbortSignal.timeout(Math.min(42000,Math.max(3000,Math.floor(remaining/Math.min(2,candidates.length-index)))))
@@ -172,7 +178,7 @@ export async function textBridge(req,res){
         if(p.name==='DeepSeek')await verifyDeepSeek('text',userMessage,text,{finish});
         const candidate={ok:true,text,provider:p.name,stats,wordCountWithinTarget};
         const difference=Math.abs(stats.words-params.targetWords);
-        if(wordCountWithinTarget===false && difference>Math.max(10,Math.round(params.targetWords*0.25))){
+        if(wordCountWithinTarget===false){
           if(bestLength){
             if(difference<bestLength.difference)bestLength={candidate,difference,index};
             break;
