@@ -59,23 +59,54 @@
   $("ai-loading").hidden=!active;
   $("ai-placeholder").classList.toggle("is-building",active);
  }
- let lastSource='',lastAttempt=null;
+ let lastAttempt=null;
+ const assemblyParts=[
+  ["chassis",/\b(chassis|wheelbase|axle|carMesh|vehicleMesh|carBody|vehicleBody|carGeometry|vehicleGeometry)\b|шасси|подвеск/i,"Основание автомобиля"],
+  ["wheels",/\b(wheels?|tyres?|tires?|wheelMesh|wheelGeometry|wheelRadius|wheelRotation)\b|кол[её]с|шин[аы]/i,"Колёса"],
+  ["body",/\b(carBody|vehicleBody|carMesh|vehicleMesh|cockpit|windshield|carModel|bodyMesh|carGeometry)\b|кузов|кабин/i,"Кузов автомобиля"],
+  ["road",/\b(road|roadMesh|track|trackMesh|roadWidth|trackWidth|asphalt|racetrack|lane|lanes)\b|дорог|трасс/i,"Трасса"],
+  ["environment",/\b(trees?|terrain|mountains?|buildings?|scenery|forest|skybox|environment)\b|дерев|гор[аы]|окружен/i,"Окружение"],
+  ["platform",/\b(platforms?|ground|terrain|floor|world|scene)\b|платформ|земл|сцен[аы]/i,"Основа игрового мира"],
+  ["objects",/\b(objects?|obstacles?|enemies|collectibles|entities|blocks|walls|mesh|geometry)\b|объект|препятств|блок/i,"Игровые объекты"],
+  ["player",/\b(player|character|avatar|hero|camera|playerMesh|playerPosition)\b|персонаж|игрок/i,"Игрок и камера"],
+  ["controls",/\b(addEventListener|keydown|keyup|pointerdown|touchstart|controls|joystick|input|ArrowLeft)\b|управлен/i,"Управление"]
+ ];
  function resetLive(){
-  lastSource='';lastAttempt=null;
+  lastAttempt=null;
   $("nx-live-provider").textContent="Подключение к ИИ";
-  $("nx-live-count").textContent="0 символов";
-  $("nx-live-source").textContent="Ожидаю первые строки кода…";
+  $("nx-live-count").textContent="Подготовка";
+  const scene=$("nx-live-scene");
+  scene.dataset.kind=/гонк|машин|автомоб|racing|race|driv(e|ing)|car\b/i.test(idea.value)?"car":"world";
+  scene.dataset.phase="waiting";
+  scene.querySelectorAll(".nx-build-part").forEach(part=>part.classList.remove("is-built"));
+  $("nx-live-object").textContent="Подготовка схемы мира";
   $("nx-live-phase").textContent="Ожидание ответа модели";
  }
  function showLive(progress){
   if(!progress||typeof progress!=="object")return;
   const source=typeof progress.source==="string"?progress.source:"";
-  const pre=$("nx-live-source");
-  if(progress.attempt!==lastAttempt){lastAttempt=progress.attempt;lastSource="";}
+  const scene=$("nx-live-scene"),phase=String(progress.phase||"waiting");
+  if(progress.attempt!==lastAttempt){lastAttempt=progress.attempt;scene.querySelectorAll(".nx-build-part").forEach(part=>part.classList.remove("is-built"));}
+  scene.dataset.phase=phase;
   $("nx-live-provider").textContent=String(progress.provider||"NEXORA AI").slice(0,80);
-  $("nx-live-count").textContent=source.length.toLocaleString("ru-RU")+" символов";
-  $("nx-live-phase").textContent=progress.phase==="designing"?"Проектирую дизайн, правила и игровые механики":progress.phase==="designed"?"План готов · перехожу к разработке":progress.phase==="design_fallback"?"Планирование внутри модели · отдельный план недоступен":progress.phase==="parallel"?"DeepSeek и Gemini создают варианты одновременно":progress.phase==="reviewing"?"ИИ проверяет код и игровые механики":progress.phase==="repairing"?"ИИ исправляет обнаруженные ошибки":progress.phase==="writing"?"Получаю реальный HTML / CSS / JS":"Ожидаю ответ модели";
-  if(source!==lastSource||!source){pre.textContent=source||"Ожидаю первые строки кода…";pre.scrollTop=pre.scrollHeight;lastSource=source;}
+  const phases={designing:["Проектирование","Проектирую дизайн, правила и игровые механики"],designed:["План","План готов · перехожу к разработке"],design_fallback:["Планирование","Модель планирует игру"],parallel:["Два варианта","DeepSeek и Gemini создают варианты одновременно"],reviewing:["Проверка","ИИ проверяет код и игровые механики"],repairing:["Доработка","ИИ исправляет обнаруженные ошибки"],writing:["Сборка","Получаю данные игры"],validating:["Пробный запуск","Проверка игровых кадров и управления"]};
+  const labels=phases[phase]||["Подготовка","Ожидаю ответ модели"];
+  $("nx-live-count").textContent=labels[0];
+  $("nx-live-phase").textContent=labels[1];
+  // Never run or display untrusted partial code. These are illustrative symbols
+  // selected from the current real source snapshot, not screenshots of the game.
+  if(["writing","reviewing","repairing","validating"].includes(phase)&&source){
+   const detected=[];
+   for(const [part,pattern,label] of assemblyParts){
+    const node=scene.querySelector(".nx-build-"+part);
+    const relevant=scene.dataset.kind==="car"?!["platform","objects","player"].includes(part):!["chassis","wheels","body","road"].includes(part);
+    if(!node||!relevant)continue;
+    if(pattern.test(source)){node.classList.add("is-built");detected.push(label);}
+   }
+   $("nx-live-object").textContent=detected.length?detected.join(" · "):"Получаю структуру игровой сцены";
+  }else if(!["writing","reviewing","repairing","validating"].includes(phase)){
+   $("nx-live-object").textContent=phase==="designed"?"Схема игры подготовлена":"Подготовка схемы мира";
+  }
  }
  const pad=player.querySelector(".ai-dpad"),padButtons=[...pad.querySelectorAll("[data-game-arrow]")];
  const actionLabels={jump:"Прыжок",shoot:"Выстрел",interact:"Взаимодействие",boost:"Ускорение",brake:"Тормоз",drift:"Дрифт"};
@@ -303,10 +334,10 @@
    selectedId=pending.id;
    const draft={id:pending.id,title:data.title||description,idea:description,html:raw,dimension:gameDimension,design:currentDesign,checkControls,levelCount,review:{...currentReview,status:"needs_review",issues:[...(currentReview.issues||[]),"Пробный запуск в браузере ещё не завершён."]},createdAt:Date.now()};
    storeLibrary([draft,...readLibrary().filter(x=>x.id!==pending.id)]);renderLibrary();
-   showLive({provider:data.provider,phase:"writing",source:raw,attempt:"final"});
+   showLive({provider:data.provider,phase:"validating",source:raw,attempt:"final"});
    $("nx-live-phase").textContent="Код получен · проверка и запуск";
    const renderedDimension=data.dimension==="3d"?"3d":dimension;
-   $("ai-placeholder-title").textContent="Код создан — собираю игру…";
+   $("ai-placeholder-title").textContent="Игра собрана — проверяю запуск…";
    $("ai-placeholder-description").textContent="Проверяю HTML и подготавливаю безопасное игровое окно.";
    setStatus("Код готов. Подготавливаю "+(dimension==="3d"?"3D WebGL":"игру")+" для запуска…");
    $("ai-game-title").textContent=data.title||description;
@@ -323,7 +354,7 @@
      if(!firstError.runtime)throw firstError;
      setStatus("Первый вариант не запустился. Проверяю код второй модели…");
      raw=alternative.html;code.value=raw;renderDesign(alternative.design);currentReview=alternative.review||{status:"needs_review",issues:[]};
-     showLive({provider:alternative.provider,phase:"writing",source:raw,attempt:"alternative"});
+     showLive({provider:alternative.provider,phase:"validating",source:raw,attempt:"alternative"});
      try{await compileGame(raw,false);}
      catch(secondError){
       if(!secondError.runtime)throw secondError;
