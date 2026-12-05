@@ -275,7 +275,7 @@
     if(response.status===202&&data.pending){
      needsStart=false;missing=0;unreachable=0;
      if(data.jobId&&data.jobId!==pending.id){pending.id=data.jobId;savePending(pending);}
-     showLive(data.progress);setStatus("ИИ продолжает генерацию. Сайт можно закрыть.");
+     showLive(data.progress);setStatus((data.progress?.phase? $("nx-live-phase").textContent : "ИИ продолжает генерацию")+". Сайт можно закрыть.");
     }else if(response.status===404&&data.error==="job_missing"){
      // Missing after a server restart or a start that never reached the server.
      // Retry with the original id; the live server deduplicates repeated starts.
