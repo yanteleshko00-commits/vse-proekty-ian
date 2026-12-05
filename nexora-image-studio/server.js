@@ -707,6 +707,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   if(req.method==='GET'&&url.pathname==='/auth/start')return studioStart(res);
   if(req.method==='GET'&&url.pathname==='/auth/callback')return studioCallback(req,res,url);
   if (req.method === 'POST' && url.pathname === '/api/images/generate') {
+    if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&!readStudioSession(req))return send(res,401,JSON.stringify({error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.'}),studioJson);
     return backgroundImage(req, res);
   }
 
@@ -714,6 +715,8 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     return send(res, 404, 'Not Found');
   }
 
+  // The gateway-view marker only selects public HTML and does not authorize generation.
+  if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&req.headers['x-nexora-gateway-view']!=='1')return send(res,302,'',{Location:studioLobby+'/studio/image/'});
   try {
     const html=Buffer.from(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))));
     return sendPublicAsset(req,res,'index.html',html,{
