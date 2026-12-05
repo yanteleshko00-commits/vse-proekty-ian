@@ -94,7 +94,7 @@ export function studioAccountHeaders(k,account,env=process.env,clock=Date.now){
 }
 function accountPage(html,k,account){
  const target='/auth/start?next='+encodeURIComponent(prefix(k)+'/');
- return String(html).replace(/(<a\b[^>]*\bclass=["'][^"']*\bnx-signin\b[^"']*["'][^>]*\bhref=)(["'])[^"']*\2([^>]*>)[\s\S]*?<\/a>/g,(_m,a,q,b)=>a+q+(account?.sessionId?'/':target)+q+b+(account?.sessionId?'Аккаунт':'Войти')+'</a>');
+ return String(html).replace(/(<a\b[^>]*\bclass=["'][^"']*\bnx-signin\b[^"']*["'][^>]*\bhref=)(["'])[^"']*\2([^>]*>)[\s\S]*?<\/a>/g,(_m,a,q,b)=>a+q+(account?.sessionId?'/':target)+q+(account?.sessionId?b.replace('Войти в NEXORA','Аккаунт NEXORA'):b)+(account?.sessionId?'Аккаунт':'Войти')+'</a>');
 }
 export function createStudioGateway(services,{fetcher=fetch,wait=sleep,readAccount=null,verifyAccount=null,requireAccount=false,env=process.env}={}){
  return async function gateway(req,res,url,base){
@@ -122,6 +122,7 @@ export function createStudioGateway(services,{fetcher=fetch,wait=sleep,readAccou
   const close=()=>{if(!res.writableEnded)controller.abort();};res.once('close',close);
   try{
    const headers={Accept:req.headers.accept||'*/*','Accept-Encoding':'identity'};
+   if(isPage&&requireAccount)headers['x-nexora-gateway-view']='1';
    for(const name of ['content-type','x-nexora-job','x-nexora-job-poll'])if(typeof req.headers[name]==='string')headers[name]=req.headers[name];
    if(incomingOrigin)headers.Origin=upstreamOrigin;
    if(requireAccount){const identity=studioAccountHeaders(k,account,env);if(identity)Object.assign(headers,identity);}
