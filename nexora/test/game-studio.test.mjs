@@ -63,7 +63,7 @@ test('Game Studio UI has bold text, playable mobile controls and standalone expo
 test('Lobby serves Game Studio and handles generation with built-in fallback',async()=>{
  const port=22000+process.pid%20000;
  const child=spawn(process.execPath,[join(root,'server.js')],{
-  env:{...process.env,PORT:String(port),OPENROUTER_API_KEY:'',GROQ_API_KEY:''},stdio:'ignore'
+  env:{...process.env,NEXORA_REQUIRE_ACCOUNT:'0',PORT:String(port),OPENROUTER_API_KEY:'',GROQ_API_KEY:''},stdio:'ignore'
  });
  try{
   let live=false;
@@ -186,7 +186,7 @@ test('Game Studio supports genuine editable HTML code and swipe-to-arrow control
 test('Public game maker returns a clear provider error without silently substituting a template',async()=>{
  const port=24000+process.pid%15000;
  const child=spawn(process.execPath,[join(root,'server.js')],{
-  env:{...process.env,PORT:String(port),NEXORA_CHAT_INTERNAL_TOKEN:'',SESSION_SECRET:'',OPENROUTER_API_KEY:'',GROQ_API_KEY:'',NODE_ENV:'test'},stdio:'ignore'
+  env:{...process.env,NEXORA_REQUIRE_ACCOUNT:'0',PORT:String(port),NEXORA_CHAT_INTERNAL_TOKEN:'',SESSION_SECRET:'',OPENROUTER_API_KEY:'',GROQ_API_KEY:'',NODE_ENV:'test'},stdio:'ignore'
  });
  try{
   let ready=false;
@@ -262,7 +262,7 @@ test('Unauthenticated players can create an original game through the protected 
  await new Promise(resolve=>mock.listen(0,'127.0.0.1',resolve));
  const port=22500+process.pid%17000;
  const child=spawn(process.execPath,[join(root,'server.js')],{
-  env:{...process.env,PORT:String(port),NODE_ENV:'test',SESSION_SECRET:'',
+  env:{...process.env,NEXORA_REQUIRE_ACCOUNT:'0',PORT:String(port),NODE_ENV:'test',SESSION_SECRET:'',
    OPENROUTER_API_KEY:'',GROQ_API_KEY:'',NEXORA_CHAT_INTERNAL_TOKEN:secret,
    PROJECT_GENERATOR_URL:'http://127.0.0.1:'+mock.address().port},
   stdio:'ignore'

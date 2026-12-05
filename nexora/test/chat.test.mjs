@@ -74,7 +74,7 @@ test('chat page is public and guest requests still enforce origin and input vali
   });
   await new Promise(resolve=>mockAuth.listen(0,'127.0.0.1',resolve));
   const child=spawn(process.execPath,[join(here,'server.js')],{
-    env:{...process.env,PORT:String(port),SESSION_SECRET:sessionSecret,
+    env:{...process.env,NEXORA_REQUIRE_ACCOUNT:'0',PORT:String(port),SESSION_SECRET:sessionSecret,
       NEXORA_CHAT_INTERNAL_TOKEN:'b'.repeat(48),NODE_ENV:'test',AUTH_SERVICE_API_KEY:'c'.repeat(48),AUTH_PUBLIC_URL:'http://127.0.0.1:'+mockAuth.address().port},stdio:'ignore'
   });
   try {
@@ -140,7 +140,7 @@ test('signed-in chat forwards only validated messages to the internal AI server'
   const port=22000+process.pid%17000;
   const key='n'.repeat(48);
   const child=spawn(process.execPath,[join(here,'server.js')],{
-    env:{...process.env,PORT:String(port),NODE_ENV:'test',SESSION_SECRET:key,
+    env:{...process.env,NEXORA_REQUIRE_ACCOUNT:'0',PORT:String(port),NODE_ENV:'test',SESSION_SECRET:key,
       NEXORA_CHAT_INTERNAL_TOKEN:secret,
       APP_URL:'',RENDER_EXTERNAL_URL:'',
       AUTH_PUBLIC_URL:'http://127.0.0.1:'+upstreamPort,AUTH_SERVICE_API_KEY:'s'.repeat(48),
@@ -234,7 +234,7 @@ test('example idea cards immediately send prompts with optional login',async()=>
   assert.doesNotMatch(html, /if\(!signedIn\)\{showSignInNotice\(suggestion\);return;\}/);
   assert.match(html, /id="chat-signin-notice"/);
   assert.match(html, /id="chat-signin-link"/);
-  assert.match(html, /href="\/auth\/start" id="chat-signin-link"/);
+  assert.match(html, /href="\/auth\/start\?next=%2Fchat" id="chat-signin-link"/);
   assert.match(html, /localStorage\.setItem\("nexora-chat-draft-v1",value\)/);
   assert.match(html, /localStorage\.getItem\("nexora-chat-draft-v1"\)/);
   assert.doesNotMatch(html, /data-prompt"\]\)\.forEach[\s\S]{0,180}\.focus\(\)/,

@@ -767,7 +767,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
         </div>
       <div class="chat-signin-notice" id="chat-signin-notice" role="status" hidden style="display:none!important">
         <span>Чтобы получить ответ, войдите в NEXORA ID.</span>
-        <a href="/auth/start" id="chat-signin-link">Войти</a>
+        <a href="/auth/start?next=%2Fchat" id="chat-signin-link">Войти</a>
       </div>
       <p class="composer-caption">Ответы ИИ могут содержать ошибки. Проверяйте важную информацию.</p>
     </div></div>
@@ -1035,11 +1035,13 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
     $("message-input").value=value;
     autoGrow();
     $("chat-signin-notice").hidden=false;
+    $("chat-signin-notice").style.removeProperty("display");
     try{localStorage.setItem("nexora-chat-draft-v1",value);}catch{}
   }
   async function submit(text){
     const value=String(text||"").trim();
     if(pending||!value)return;
+    if(document.body.dataset.accountRequired==="1"&&!signedIn){await auth();if(!signedIn){showSignInNotice(value);return;}}
     const saved=NXBackground.read("chat");
     if(saved){
       const waiting=sessions.find(item=>item.id===saved.context?.sessionId);
@@ -1074,7 +1076,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
   }
   function updateAccount(){
     $("account-name").textContent=signedIn?(window.__chatUser?.name||"Аккаунт NEXORA"):"Войти в NEXORA ID";
-    $("account-detail").textContent=signedIn?"Ваша учётная запись":"Вход необязателен";
+    $("account-detail").textContent=signedIn?"Ваша учётная запись":(document.body.dataset.accountRequired==="1"?"Войдите для генерации":"Вход необязателен");
     $("account-avatar").textContent=signedIn?(window.__chatUser?.name||"N").charAt(0).toUpperCase():"◈";
     $("account-link").href=signedIn?"/":"/auth/start";
   }
@@ -1085,6 +1087,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
       const data=await response.json();window.__chatUser=data.user;signedIn=Boolean(data.user?.id);
     }catch{signedIn=false;}
     if(signedIn)$("chat-signin-notice").hidden=true;
+    if(document.body.dataset.accountRequired==="1"){const link=document.querySelector("header .nx-signin");if(link){link.textContent=signedIn?"Аккаунт":"Войти";link.href=signedIn?"/":"/auth/start?next=%2Fchat";link.setAttribute("aria-label",signedIn?"Аккаунт NEXORA":"Войти в NEXORA");}}
     updateAccount();
   }
   $("new-chat").addEventListener("click",newChat);
@@ -1117,7 +1120,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
   document.addEventListener("keydown",e=>{if(e.key==="Escape")closeMenu();});
   load();
   try{const draft=localStorage.getItem("nexora-chat-draft-v1");if(draft)$("message-input").value=draft.slice(0,2400);}catch{}
-  renderAll();autoGrow(); // Public chat works without an account lookup.
+  renderAll();autoGrow(); if(document.body.dataset.accountRequired==="1")void auth();
   const savedChatJob=NXBackground.read('chat');if(savedChatJob){const current=sessions.find(s=>s.id===savedChatJob.context?.sessionId);if(current&&current.messages.at(-1)?.role==="user"){activeId=current.id;setPending(true);renderAll();void askModel(current,savedChatJob);}else NXBackground.clear('chat',savedChatJob.id);}
 })();
 </script>

@@ -47,6 +47,8 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   try { url = new URL(req.url || '/', 'http://localhost'); }
   catch { return respond(res, 400, { message: 'Некорректный адрес.' }); }
   if(['/api/visitors/ping','/nexora-visitors.js','/internal/visitors/ingest'].includes(url.pathname)&&await handleAnalytics(req,res,url.pathname,{site:'nexora-math-studio'}))return;
+  // This marker only selects the public HTML shell; it never grants API access.
+  if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&req.method==='GET'&&['/','/index.html'].includes(url.pathname)&&req.headers['x-nexora-gateway-view']!=='1'){res.writeHead(302,{Location:lobby+'/studio/math/','Cache-Control':'no-store'});res.end();return;}
   if(await account.route(req,res,url))return;
   if(serveBrand(req,res,url.pathname,"NEXORA Math Studio"))return;
   if (req.method === 'GET' && url.pathname === '/health') return respond(res, 200, {
@@ -66,6 +68,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     }
   }
   if (req.method !== 'POST' || url.pathname !== '/api/solve') return respond(res, 404, { message: 'Не найдено.' });
+  if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&!account.account(req))return respond(res,401,{error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.'});
   return backgroundMath(req,res);
 }));
 async function solveMath(req,res){

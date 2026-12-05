@@ -1,5 +1,6 @@
 // Fixed-destination same-origin gateway for the four public studios.
 // Never forwards arbitrary URLs, internal/admin routes, or lobby credentials.
+import {createHmac} from 'node:crypto';
 import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 
@@ -75,7 +76,27 @@ function waitingPage(res,k){
  res.writeHead(503,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Retry-After':'5','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"});
  res.end('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="8"><title>NEXORA · Подключение студии</title><style>:root{color-scheme:light dark}body{font:16px system-ui;margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;box-sizing:border-box}main{max-width:420px}a{display:inline-block;padding:12px 0;margin-right:20px}p{line-height:1.6}h1{font-size:28px}</style></head><body><main><p>NEXORA / '+names[k]+'</p><h1>Студия подключается</h1><p>Сервис запускается или временно недоступен. Страница обновится автоматически через 8 секунд. Генерация ещё не началась.</p><a href="'+prefix(k)+'/">Повторить сейчас</a><a href="/">В лобби</a></main></body></html>');
 }
-export function createStudioGateway(services,{fetcher=fetch,wait=sleep}={}){
+// Mint only short-lived, studio-specific server-to-server credentials. Never
+// forward the browser's lobby cookie or trust client-supplied identity headers.
+export function studioAccountHeaders(k,account,env=process.env,clock=Date.now){
+ if(!account?.id||!account?.sessionId)return null;
+ if(k==='project'){
+  const secret=String(env.NEXORA_CHAT_INTERNAL_TOKEN||'').trim();
+  return secret.length>=32?{'x-nexora-chat-token':secret,'x-nexora-user-id':account.id,'x-nexora-session-id':account.sessionId}:null;
+ }
+ if(!['image','math','text'].includes(k))return null;
+ const secret=String(k==='image'?(env.NEXORA_STUDIO_AUTH_TOKEN||env.NEXORA_IMAGE_RELAY_TOKEN||''):k==='math'?env.MATH_BRIDGE_TOKEN||'':env.TEXT_BRIDGE_TOKEN||'').trim();
+ if(secret.length<32)return null;
+ const expiry=clock()+300000;
+ const value=Buffer.from(JSON.stringify({userId:account.id,sessionId:account.sessionId,...(k==='image'?{expiresAt:expiry}:{exp:expiry})})).toString('base64url');
+ const sig=createHmac('sha256',secret).update((k==='image'?'image-studio-session-v1:':k+':session:')+value).digest('base64url');
+ return {Cookie:(k==='image'?'nexora_image_session':'nx_'+k+'_session')+'='+value+'.'+sig};
+}
+function accountPage(html,k,account){
+ const target='/auth/start?next='+encodeURIComponent(prefix(k)+'/');
+ return String(html).replace(/(<a\b[^>]*\bclass=["'][^"']*\bnx-signin\b[^"']*["'][^>]*\bhref=)(["'])[^"']*\2([^>]*>)[\s\S]*?<\/a>/g,(_m,a,q,b)=>a+q+(account?.sessionId?'/':target)+q+(account?.sessionId?b.replace('Войти в NEXORA','Аккаунт NEXORA'):b)+(account?.sessionId?'Аккаунт':'Войти')+'</a>');
+}
+export function createStudioGateway(services,{fetcher=fetch,wait=sleep,readAccount=null,verifyAccount=null,requireAccount=false,env=process.env}={}){
  return async function gateway(req,res,url,base){
   const match=/^\/studio\/(image|math|text|project)(\/.*)?$/.exec(url.pathname);
   if(!match)return false;
@@ -87,6 +108,13 @@ export function createStudioGateway(services,{fetcher=fetch,wait=sleep}={}){
   const unavailable=(reason,status=502)=>{console.warn('[studio-gateway]',JSON.stringify({studio:k,path:isPage?'page':path,reason,status}));return pageGet?waitingPage(res,k):answer(res,status,reason);};
   const upstreamOrigin=services[k];
   if(!upstreamOrigin||new URL(upstreamOrigin).origin===new URL(base).origin){unavailable('studio_unavailable',503);return true;}
+  const account=readAccount?.(req)||null;
+  const needsIdentity=(req.method==='POST'&&writes[k].includes(path))||(k==='project'&&(path==='/api/me'||projectJob.test(path)));
+  if(requireAccount&&needsIdentity){
+   if(!account?.sessionId){res.writeHead(401,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify({error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.',login:'/auth/start?next='+encodeURIComponent(prefix(k)+'/')}));return true;}
+   try{await verifyAccount?.(account);}catch(e){answer(res,e.status===401?401:503,'session_unavailable');return true;}
+   if(!studioAccountHeaders(k,account,env)){answer(res,503,'studio_auth_unavailable');return true;}
+  }
   const incomingOrigin=req.headers.origin;
   if(req.method==='POST'&&(req.headers['sec-fetch-site']==='cross-site'||(incomingOrigin&&incomingOrigin!==new URL(base).origin))){answer(res,403,'cross_site_request');return true;}
   if(req.method==='POST'&&!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json')){answer(res,415,'unsupported_media_type');return true;}
@@ -94,9 +122,11 @@ export function createStudioGateway(services,{fetcher=fetch,wait=sleep}={}){
   const close=()=>{if(!res.writableEnded)controller.abort();};res.once('close',close);
   try{
    const headers={Accept:req.headers.accept||'*/*','Accept-Encoding':'identity'};
+   if(isPage&&requireAccount)headers['x-nexora-gateway-view']='1';
    for(const name of ['content-type','x-nexora-job','x-nexora-job-poll'])if(typeof req.headers[name]==='string')headers[name]=req.headers[name];
    if(incomingOrigin)headers.Origin=upstreamOrigin;
-   const cookie=cookiesFor(k,req.headers.cookie);if(cookie)headers.Cookie=cookie;
+   if(requireAccount){const identity=studioAccountHeaders(k,account,env);if(identity)Object.assign(headers,identity);}
+   else{const cookie=cookiesFor(k,req.headers.cookie);if(cookie)headers.Cookie=cookie;}
    const body=req.method==='POST'?await readLimited(req,maxBody[k]):undefined;
    let upstream;
    // Only retry page navigation; never repeat a paid POST automatically.
@@ -117,7 +147,7 @@ export function createStudioGateway(services,{fetcher=fetch,wait=sleep}={}){
    const out={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
    for(const key of responseHeaders){const value=upstream.headers.get(key);if(value)out[key]=value;}
    const setCookies=(upstream.headers.getSetCookie?.()||[]).map(v=>upstreamCookie(k,v)).filter(Boolean);
-   if(setCookies.length)out['Set-Cookie']=setCookies;
+   if(setCookies.length&&!requireAccount)out['Set-Cookie']=setCookies;
    const isScript=path.endsWith('.js'),isCSS=path.endsWith('.css');
    if(req.method==='HEAD'){res.writeHead(upstream.status,out);res.end();return true;}
    if(isPage||isScript||isCSS){
@@ -125,7 +155,8 @@ export function createStudioGateway(services,{fetcher=fetch,wait=sleep}={}){
     const valid=isPage?/^text\/html\b/i.test(type):isScript?/javascript|ecmascript/i.test(type):/^text\/css\b/i.test(type);
     if(!upstream.ok||!valid){await upstream.body?.cancel();unavailable('studio_unavailable');return true;}
     const raw=await readLimited(upstream.body,3*1024*1024);
-    const changed=isCSS?raw:Buffer.from(studioSource(raw.toString('utf8'),k,services,{html:isPage}));
+    let changed=isCSS?raw:Buffer.from(studioSource(raw.toString('utf8'),k,services,{html:isPage}));
+    if(isPage&&requireAccount)changed=Buffer.from(accountPage(changed.toString('utf8'),k,account));
     if(isPage){
      // Preserve upstream restrictions; allow same-origin assistant frame after rebasing.
      if(out['content-security-policy'])out['content-security-policy']=out['content-security-policy'].replace(/frame-src\s+([^;]+)/,(_m,v)=>"frame-src 'self' "+v);
