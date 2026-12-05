@@ -2167,15 +2167,11 @@ app.post(['/api/nexora-chat/internal','/api/nexora-game/internal'], asyncRoute(a
   const available = configuredAIProviders();
   const providers = gameMode
     ? available.filter(providerAvailable).sort((a,b)=>gameGatewayTier(a)-gameGatewayTier(b))
-    : chatModelProviders(available, data.model, openAIQuotaBlockedUntil > Date.now());
+    : chatModelProviders(available.filter(providerAvailable), data.model, openAIQuotaBlockedUntil > Date.now());
   if (!providers.length) {
     return res.status(503).json({
       error: 'provider_unavailable',
-      message: data.model === 'gpt'
-        ? 'GPT сейчас недоступен из-за лимита OpenAI. Переключитесь на Алису.'
-        : data.model === 'alice'
-          ? 'Алиса не подключена. Проверьте настройки Yandex Image Studio.'
-          : 'Нет доступных ИИ. Проверьте подключения сервера.'
+      message: 'Нет доступных ИИ. Попробуйте чуть позже.'
     });
   }
   const system = gameMode
@@ -2192,20 +2188,24 @@ app.post(['/api/nexora-chat/internal','/api/nexora-game/internal'], asyncRoute(a
   const errors = [];
   const deadline = Date.now() + (gameMode?95000:65000);
   const gamePhase=gameMode&&/^NEXORA_GAME_DESIGN:/.test(input)?'design':gameMode&&/^NEXORA_GAME_REVIEW:/.test(input)?'review':'code';
-  for (const provider of (gameMode?providers:providers.slice(0, data.model === 'auto' ? 5 : 1))) {
+  const candidates = providers;
+  for (const [index, provider] of candidates.entries()) {
     const remaining = deadline - Date.now();
     if (remaining < 4000) break;
+    // Keep a shared deadline and leave enough time to try backup providers.
+    const timeout = gameMode ? Math.min(36000, remaining)
+      : Math.min(36000, Math.max(4000, Math.floor(remaining / (candidates.length-index))));
     try {
       let answer = cleanText(await callAIProvider(provider, system, input, gameMode&&gamePhase!=='code',
-        Math.min(36000, remaining)), gameMode?52000:9000);
-      if (!answer) throw new Error('Пустой ответ');
+        timeout), gameMode?52000:9000);
+      if (!answer || (!gameMode && badAnswer(answer))) throw new Error('Пустой или некорректный ответ');
       if(gameMode){if(gamePhase==='design'&&!parseGameDesign(answer)||gamePhase==='review'&&!parseGameVerdict(answer))throw Error('invalid_game_json');if(gamePhase==='code'){const html=playableGameHTML(answer);if(!html||/настоящий 3D WebGL|ОБЯЗАТЕЛЬНО.*WebGL/.test(input.slice(0,1000))&&!isWebGLGame(html))throw Error('invalid_game_html');answer=html;}}
       return res.json({ ok: true, answer:gameMode?answer:enforceChatReply(answer), provider: provider.name, model: data.model });
     } catch (error) {
       if (provider.type === 'openai' && (Number(error?.status) === 429 || isOpenAIQuotaError(error))) {
         openAIQuotaBlockedUntil = Date.now() + 15 * 60 * 1000;
       }
-      if(gameMode)rememberProviderFailure(provider,error);
+      rememberProviderFailure(provider,error);
       errors.push({status: error.status || 0});
       console.warn('[nexora-chat] ' + provider.name + ': provider failed (' + (error.status || 'network') + ')');
     }

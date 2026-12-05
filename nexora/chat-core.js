@@ -40,15 +40,12 @@ export function validInternalToken(received, expected) {
 }
 
 export function chatModelProviders(configured, model, openAiBlocked = false) {
-  const alice = configured.filter(item => item.type === 'alice' || item.type === 'alice-proxy');
-  const gpt = configured.filter(item => item.type === 'openai' && !openAiBlocked);
-  const deepseek=configured.filter(item=>item.name==='DeepSeek');
-  if (model === 'deepseek') return deepseek;
-  if (model === 'alice') return alice;
-  if (model === 'gpt') return gpt;
-  const others = configured.filter(item => !alice.includes(item) && !gpt.includes(item) &&
-    !(item.type === 'openai' && openAiBlocked));
-  return [...deepseek, ...alice, ...gpt, ...others.filter(item=>!deepseek.includes(item))];
+  const available = configured.filter(p => !(openAiBlocked && p.type === 'openai'));
+  const alice = available.filter(p => p.type === 'alice' || p.type === 'alice-proxy');
+  const gpt = available.filter(p => p.type === 'openai');
+  const deepseek = available.filter(p => p.name === 'DeepSeek');
+  const preferred = model === 'gpt' ? gpt : model === 'alice' ? alice : model === 'deepseek' ? deepseek : [];
+  return [...new Set([...preferred, ...deepseek, ...alice, ...gpt, ...available])];
 }
 
 
@@ -103,14 +100,5 @@ export function chatPrompt(messages) {
 }
 
 export function safeChatFailure(model, errors) {
-  const codes = errors.map(item => Number(item.status) || 0);
-  if (model === 'gpt' && codes.includes(429))
-    return 'GPT временно достиг лимита запросов. Переключитесь на Алису или попробуйте позже.';
-  if (model === 'gpt')
-    return 'GPT сейчас недоступен. Можно продолжить беседу с Алисой.';
-  if (model === 'alice' && codes.includes(403))
-    return 'Алисе не хватает разрешения на текстовую модель Яндекса. Проверьте доступ ai.languageModels.user.';
-  if (model === 'alice')
-    return 'Алиса сейчас не отвечает. Попробуйте ещё раз или выберите автоматический режим.';
-  return 'Подключённые модели временно не ответили. Попробуйте позднее.';
+  return 'Доступные модели временно не ответили. Попробуйте чуть позже.';
 }

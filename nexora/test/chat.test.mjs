@@ -16,13 +16,13 @@ test('multi-turn chat input strips arbitrary fields and prevents role injections
   assert.throws(()=>validateChatRequest({model:'alice',messages:[{role:'assistant',content:'привет'}]}),/новый чат/);
   assert.throws(()=>validateChatRequest({model:'alice',messages:[{role:'user',content:'x'.repeat(2500)}]}),/2400/);
 });
-test('provider choice is truthful: GPT never silently becomes Alice',()=>{
+test('preferred chat model falls back to other configured providers and skips blocked OpenAI',()=>{
   const p=[{type:'alice-proxy',name:'Alice AI LLM'},{type:'openai',name:'OpenAI'},{type:'groq',name:'Groq'}];
-  assert.deepEqual(chatModelProviders(p,'gpt').map(x=>x.name),['OpenAI']);
-  assert.deepEqual(chatModelProviders(p,'alice').map(x=>x.name),['Alice AI LLM']);
+  assert.deepEqual(chatModelProviders(p,'gpt').map(x=>x.name),['OpenAI','Alice AI LLM','Groq']);
+  assert.deepEqual(chatModelProviders(p,'alice').map(x=>x.name),['Alice AI LLM','OpenAI','Groq']);
   assert.deepEqual(chatModelProviders(p,'auto',true).map(x=>x.name),['Alice AI LLM','Groq']);
-  assert.deepEqual(chatModelProviders(p,'gpt',true),[]);
-  assert.match(safeChatFailure('gpt',[{status:429}]),/Алису/);
+  assert.deepEqual(chatModelProviders(p,'gpt',true).map(x=>x.name),['Alice AI LLM','Groq']);
+  assert.match(safeChatFailure('gpt',[{status:429}]),/модели временно не ответили/);
 });
 test('internal requests require correctly configured constant-time secret',()=>{
   assert.equal(validInternalToken('r'.repeat(64),'r'.repeat(64)),true);
@@ -204,6 +204,8 @@ test('minimal centered GPT-style UI avoids mislabeling the default model', async
   assert.ok(page.indexOf('id="composer"') < page.indexOf('class="prompts"'),
     'Prompt suggestions should appear after the central composer');
   assert.match(page,/<strong>Стандартный<\/strong>/);
+  assert.match(page,/<b id="composer-model"[^>]*>ChatGPT<\/b>/);
+  assert.ok(page.includes('Модель указана над ответом'));
   assert.match(page,/data-model="gpt"/);
   assert.match(page,/names=\{alice:"Стандартный",gpt:"GPT",auto:"Авто",deepseek:"DeepSeek"\}/);
   assert.doesNotMatch(page,/Алиса|Алисы|Алисой|Yandex AI/);
@@ -241,7 +243,7 @@ test('example idea cards immediately send prompts with optional login',async()=>
     'One-click suggestions should not open the phone keyboard instead of sending');
 });
 
- test('DeepSeek selection and auto mode prioritize the actual DeepSeek provider',()=>{const ds={type:'deepseek-proxy',name:'DeepSeek'},alice={type:'alice-proxy',name:'Alice AI LLM'};assert.deepEqual(chatModelProviders([alice,ds],'deepseek'),[ds]);assert.deepEqual(chatModelProviders([alice,ds],'auto'),[ds,alice]);});
+ test('DeepSeek selection and auto mode prioritize the actual DeepSeek provider',()=>{const ds={type:'deepseek-proxy',name:'DeepSeek'},alice={type:'alice-proxy',name:'Alice AI LLM'};assert.deepEqual(chatModelProviders([alice,ds],'deepseek'),[ds,alice]);assert.deepEqual(chatModelProviders([alice,ds],'auto'),[ds,alice]);});
 
 
 test('chat routes creation requests, but keeps conceptual questions in chat',async()=>{
