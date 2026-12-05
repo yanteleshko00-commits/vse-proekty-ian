@@ -701,10 +701,10 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
     <button type="button" class="new-chat" id="new-chat"><span class="plus">＋</span><span>Новый диалог</span></button>
     <div class="sb-title">Режим общения</div>
     <nav class="model-list" aria-label="Нейросети">
-      <button class="model-option active" type="button" data-model="alice" aria-pressed="true"><span class="pic">✦</span><span class="model-name"><strong>Стандартный</strong><small>NEXORA AI</small></span><span class="dot"></span></button>
+      <button class="model-option" type="button" data-model="alice" aria-pressed="false"><span class="pic">✦</span><span class="model-name"><strong>Стандартный</strong><small>NEXORA AI</small></span><span class="dot"></span></button>
       <button class="model-option" type="button" data-model="gpt" aria-pressed="false"><span class="pic">GPT</span><span class="model-name"><strong>GPT</strong><small>OpenAI · отдельный режим</small></span><span class="dot"></span></button>
       <button class="model-option" type="button" data-model="deepseek" aria-pressed="false"><span class="pic">DS</span><span class="model-name"><strong>DeepSeek</strong><small>DeepSeek Flash</small></span><span class="dot"></span></button>
-      <button class="model-option" type="button" data-model="auto" aria-pressed="false"><span class="pic">✦</span><span class="model-name"><strong>Авто</strong><small>Доступная модель</small></span><span class="dot"></span></button>
+      <button class="model-option active" type="button" data-model="auto" aria-pressed="true"><span class="pic">✦</span><span class="model-name"><strong>Авто</strong><small>Доступная модель</small></span><span class="dot"></span></button>
     </nav>
     <div class="sb-title history-title"><span>Ваши диалоги</span><span class="history-hint">на устройстве</span></div>
     <div class="search-wrap">
@@ -754,7 +754,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
       <form id="composer" class="composer">
         <textarea id="message-input" rows="1" maxlength="2400" placeholder="Спросите что-нибудь…" aria-label="Сообщение" autocomplete="off"></textarea>
         <div class="composer-bottom">
-          <span class="composer-model">✦ &nbsp;<b id="composer-model">Стандартный</b><span id="message-count">· до 2400 символов</span></span>
+          <span class="composer-model">✦ &nbsp;<b id="composer-model">Авто</b><span id="message-count">· до 2400 символов</span></span>
           <button class="send-button" id="send" type="submit" aria-label="Отправить сообщение" title="Отправить (Enter)"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.5" stroke-linecap="round"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
           <button class="send-button stop-button" id="stop" type="button" aria-label="Остановить ожидание; сервер может продолжать работу" title="Остановить ожидание" hidden>■</button>
         </div>
@@ -823,7 +823,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
   const THEME="nexora-chat-theme-v1";
   const names={alice:"Стандартный",gpt:"GPT",auto:"Авто",deepseek:"DeepSeek"};
   const details={alice:"Ваш чат с ИИ",gpt:"Режим OpenAI GPT",auto:"Автоматический выбор модели",deepseek:"DeepSeek Flash"};
-  let sessions=[],activeId=null,defaultModel="alice",signedIn=false,pending=false,controller=null,lastError="";
+  let sessions=[],activeId=null,defaultModel="auto",signedIn=false,pending=false,controller=null,lastError="";
   const uuid=()=>typeof crypto!=="undefined"&&crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2);
   function getCurrent(){return sessions.find(s=>s.id===activeId)||null;}
   function load(){
@@ -838,7 +838,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
               .map(m=>({role:m.role,content:m.content.slice(0,9000),provider:String(m.provider||"").slice(0,60)}))
           }));
         activeId=typeof parsed.activeId==="string"&&sessions.some(s=>s.id===parsed.activeId)?parsed.activeId:null;
-        defaultModel=names[parsed.defaultModel]?parsed.defaultModel:"alice";
+        defaultModel=names[parsed.defaultModel]?parsed.defaultModel:"auto";
       }
     }catch{}
     try{document.documentElement.dataset.theme=(navigator.standalone===true||matchMedia("(display-mode: standalone)").matches)?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):(localStorage.getItem(THEME)||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"));}catch{}
