@@ -234,7 +234,7 @@ test('example idea cards immediately send prompts with optional login',async()=>
   assert.doesNotMatch(html, /if\(!signedIn\)\{showSignInNotice\(suggestion\);return;\}/);
   assert.match(html, /id="chat-signin-notice"/);
   assert.match(html, /id="chat-signin-link"/);
-  assert.match(html, /href="\/auth\/start" id="chat-signin-link"/);
+  assert.match(html, /href="\/auth\/start\?next=%2Fchat" id="chat-signin-link"/);
   assert.match(html, /localStorage\.setItem\("nexora-chat-draft-v1",value\)/);
   assert.match(html, /localStorage\.getItem\("nexora-chat-draft-v1"\)/);
   assert.doesNotMatch(html, /data-prompt"\]\)\.forEach[\s\S]{0,180}\.focus\(\)/,
