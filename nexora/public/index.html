@@ -1913,5 +1913,6 @@ body.nx-redesign .juice-orbit-section{max-width:600px;margin:32px auto}
 @media(max-width:760px){body.nx-redesign #tools{grid-template-columns:repeat(2,minmax(0,1fr))!important}.juice-composer button{padding:10px}.juice-composer input{padding:8px}.juice-orbit-section{margin:20px auto}}
 body.nx-redesign #tools .tile[hidden]{display:none!important}
 </style>
+<script id="nx-lobby-chat-handoff">document.querySelector('.juice-composer')?.addEventListener('submit',function(e){const value=this.elements.prompt.value.trim();if(!value)return;try{sessionStorage.setItem('nx-lobby-chat-draft',value);e.preventDefault();location.assign('/chat')}catch{}});</script>
 </body>
 </html>
