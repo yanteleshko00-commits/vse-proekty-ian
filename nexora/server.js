@@ -10,6 +10,8 @@ const lobbyBilling=lobbyBillingEnabled();
 import {createStudioGateway,unifiedNavigation} from './studio-gateway.js';
 import {injectGenerationBalance} from './generation-balance.js';
 import {questPhoto} from './quest-photos.js';
+import {createTelegramPublisher} from './telegram-publisher.js';
+const telegramPublisher=createTelegramPublisher();
 const requireAccount=process.env.NEXORA_REQUIRE_ACCOUNT==='1';
 const studioGateway=createStudioGateway(serviceUrls,{requireAccount,readAccount:readSession,verifyAccount:async a=>authSessionCall('/v1/internal/session/validate',{userId:a.id,sessionId:a.sessionId})});
 import {readPublicFile,sendPublicAsset} from './public-performance.js';
@@ -782,6 +784,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   let url;
   try { url = new URL(req.url, base); } catch { return send(res, 400, 'Bad Request'); }
 
+  if(await telegramPublisher.handle(req,res,url,{readJson,send}))return;
   if(await handleLobbyBilling(req,res,url,{readSession,readJson,send}))return;
   if(req.method==='GET'&&url.pathname==='/nx-balance.js'){
     try{return send(res,200,await readPublicFile(join(publicDir,'nx-balance.js')),{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=120'});}catch{return send(res,503,'Balance unavailable');}
@@ -1179,6 +1182,7 @@ server.keepAliveTimeout=5000;
 server.maxHeadersCount=80;
 server.listen(port, () => {
   console.log('NEXORA lobby listening on port ' + port);
+  if(telegramPublisher.configured())void telegramPublisher.status().then(s=>console.info('Telegram publisher permission:',s.canPost?'ready':'missing_post_permission')).catch(()=>console.warn('Telegram publisher permission: unavailable'));
   if(allowStartupSmoke('ARGOSHA_SMOKE_TEST')){
     setTimeout(async()=>{
       try{
