@@ -54,8 +54,13 @@ test('Lobby search, mobile geometry and tool navigation through actual gateway',
       });
       const page=await context.newPage();
       await page.goto(lobby,{waitUntil:'domcontentloaded'});
-      assert.equal(await page.locator('#greeting').innerText(),'От идеи\nк результату.');
+      assert.equal(await page.locator('#greeting').innerText(),'Рабочее пространство NEXORA');
       assert.equal(await page.locator('#tools .tile:visible').count(),6);
+      await page.locator('.juice-composer input').fill('Проверка черновика');
+      await page.locator('.juice-composer button').click();
+      await page.locator('#message-input').waitFor();
+      assert.equal(await page.locator('#message-input').inputValue(),'Проверка черновика');
+      await page.goto(lobby,{waitUntil:'domcontentloaded'});
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow at '+width);
       const search=page.getByRole('searchbox');
       for(const [query,key] of [['  МАТЕМАТИКА! ','math'],['квадратное уравнение','math'],['афиша','image'],['слайды','project'],['3d игра','game']]){
