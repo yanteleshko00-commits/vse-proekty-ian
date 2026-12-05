@@ -1243,7 +1243,7 @@ body.nx-redesign .hero-content .nx-starters{margin-top:19px}
 </header>
 
 <main class="shell">
-  <section class="hero juice-workspace" aria-labelledby="greeting"><div class="hero-content"><h1 id="greeting">Рабочее пространство NEXORA</h1><form class="juice-composer" action="/chat" method="get"><input name="prompt" maxlength="2400" aria-label="Сообщение для центрального чата" placeholder="Спросите центральный чат или опишите задачу…" required><button type="submit">Отправить</button></form></div></section>
+  <section class="hero juice-workspace" aria-labelledby="greeting"><div class="hero-content"><h1 id="greeting">Рабочее пространство NEXORA</h1><form class="juice-composer" action="/chat" method="get"><input name="prompt" maxlength="2400" aria-label="Сообщение для центрального чата" placeholder="Спросите центральный чат или опишите задачу…" required><button type="submit">Отправить</button></form><div class="nx-link-row"><a class="nx-cta" href="#tools">Все инструменты <span aria-hidden="true">↓</span></a></div></div></section>
 
   <div class="discovery" role="search"><span class="discovery-icon" aria-hidden="true">⌕</span><input id="tool-search" type="search" autocomplete="off" placeholder="Например: презентация, математика, афиша" aria-label="Поиск по инструментам"><span class="discovery-count" id="search-count" role="status" aria-live="polite">6 инструментов</span></div>
   <div class="tools-heading"><div><h2>Генераторы</h2></div><p>Выберите инструмент по результату.</p></div>
@@ -1899,18 +1899,19 @@ body.nx-redesign main.shell .hero h1{font-size:clamp(36px,4.5vw,56px);letter-spa
 </style>
 <style id="nx-juice-workspace-v2">
 body.nx-redesign{--juice-page:#fff;--juice-ink:#171717;--juice-line:#ddd;--juice-card:#f7f7f7;--juice-accent:#ffdb33;background:var(--juice-page)!important;color:var(--juice-ink)!important}
-html[data-theme=dark] body.nx-redesign{--juice-page:#161616;--juice-ink:#f4f4f4;--juice-line:#444;--juice-card:#242424}
-@media(prefers-color-scheme:dark){html:not([data-theme=light]) body.nx-redesign{--juice-page:#161616;--juice-ink:#f4f4f4;--juice-line:#444;--juice-card:#242424}}
-body.nx-redesign .juice-workspace{display:block!important;min-height:0!important;padding:clamp(28px,6vw,80px) 0 32px!important;background:none!important;border:0!important;box-shadow:none!important;text-align:center}
+html[data-theme=dark] body.nx-redesign{--juice-page:#18191e;--juice-ink:#f4f4f4;--juice-line:#444;--juice-card:#242424}
+@media(prefers-color-scheme:dark){html:not([data-theme=light]) body.nx-redesign{--juice-page:#18191e;--juice-ink:#f4f4f4;--juice-line:#444;--juice-card:#242424}}
+body.nx-redesign .juice-workspace{display:block!important;min-height:0!important;padding:clamp(28px,6vw,80px) 18px 32px!important;background:none!important;border:0!important;box-shadow:none!important;text-align:center}
 body.nx-redesign .juice-workspace .hero-content{max-width:760px;margin:auto;width:100%;padding:0!important}
 body.nx-redesign .juice-workspace h1{font-size:clamp(30px,4vw,48px)!important;line-height:1.15!important;letter-spacing:-.04em!important;color:var(--juice-ink)!important;margin:0 0 24px!important}
 .juice-composer{display:flex;gap:8px;padding:8px;border:1px solid var(--juice-line);border-radius:15px;background:var(--juice-card);max-width:100%;box-sizing:border-box}
 .juice-composer input{flex:1;min-width:0;border:0;background:transparent;color:var(--juice-ink);padding:12px;font:inherit;font-size:16px}
 .juice-composer button{border:0;border-radius:8px;padding:12px 20px;background:var(--juice-accent);color:#111;font:inherit;font-weight:700;cursor:pointer}
 body.nx-redesign #tools{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px!important}
-body.nx-redesign #tools .tile{background:var(--juice-card)!important;color:var(--juice-ink)!important;border:1px solid var(--juice-line)!important;border-radius:15px!important;box-shadow:none!important;min-height:150px!important}
+body.nx-redesign #tools .tile{background:var(--juice-card)!important;color:var(--juice-ink)!important;border:1px solid var(--juice-line)!important;border-radius:16px!important;box-shadow:none!important;min-height:0!important;aspect-ratio:1}
 body.nx-redesign .juice-orbit-section{max-width:600px;margin:32px auto}
-@media(max-width:700px){body.nx-redesign #tools{grid-template-columns:repeat(2,minmax(0,1fr))!important}.juice-composer button{padding:10px}.juice-composer input{padding:8px}.juice-orbit-section{margin:20px auto}}
+@media(max-width:760px){body.nx-redesign #tools{grid-template-columns:repeat(2,minmax(0,1fr))!important}.juice-composer button{padding:10px}.juice-composer input{padding:8px}.juice-orbit-section{margin:20px auto}}
+body.nx-redesign #tools .tile[hidden]{display:none!important}
 </style>
 </body>
 </html>
