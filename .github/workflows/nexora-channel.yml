@@ -5,7 +5,8 @@ on:
 permissions: {}
 jobs:
   channel:
-    if: github.event.issue.user.id == 329242371 && github.actor_id == '329242371' && github.run_attempt == '1' && (github.event.issue.title == 'NEXORA Telegram: status' || github.event.issue.title == 'NEXORA Telegram: publish')
+    if: >-
+      github.event.issue.user.id == 329242371 && github.actor_id == '329242371' && github.run_attempt == '1' && (github.event.issue.title == 'NEXORA Telegram: status' || github.event.issue.title == 'NEXORA Telegram: publish')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
