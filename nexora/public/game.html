@@ -683,8 +683,9 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
  <a class="back" href="/">‹ &nbsp; В лобби</a>
 </div></header>
 <main class="shell">
+<nav class="nx-local-nav" aria-label="Разделы сервиса"><strong>Game Studio</strong><div class="nx-local-links"><a href="#ai-workspace">Создать игру</a><a href="#my-games-heading">Мои игры</a><a href="#nx-ready-heading">Готовые игры</a></div></nav>
  <div class="hero"><div class="kicker">NEXORA / GAME STUDIO</div><h1>Создай <span>свою игру.</span></h1><p id="ai-hero-label">Опишите игру — получите готовый код</p></div>
- <section class="nx-library" aria-labelledby="my-games-heading"><div class="nx-library-heading"><div><div class="kicker">ВАША КОЛЛЕКЦИЯ</div><h2 id="my-games-heading">Мои игры</h2></div><span id="my-games-status" role="status"></span></div><div id="my-games-list" class="nx-library-grid"></div></section>
+ 
  <!-- START AI STUDIO -->
  <section class="ai-workspace" id="ai-workspace" aria-label="ИИ-конструктор HTML-игр">
   <div class="card ai-create-card">
@@ -770,7 +771,8 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
    <p id="ai-status" class="ai-status" role="status" aria-live="polite">Готов создать первую игру.</p>
   </section>
  </section>
- <section class="nx-ready-games" aria-labelledby="nx-ready-heading">
+ <section class="nx-library" aria-labelledby="my-games-heading"><div class="nx-library-heading"><div><div class="kicker">ВАША КОЛЛЕКЦИЯ</div><h2 id="my-games-heading">Мои игры</h2></div><span id="my-games-status" role="status"></span></div><div id="my-games-list" class="nx-library-grid"></div></section>
+<section class="nx-ready-games" aria-labelledby="nx-ready-heading">
   <h2 id="nx-ready-heading">Готовые игры</h2>
   <div class="nx-race-links">
    <a href="/game/ridge-race">Играть в «Горный спринт»</a>
@@ -1042,21 +1044,28 @@ body.nx-redesign :is(.ai-preview-card,.edit-pane){background:transparent!importa
 }
 </style>
 
-<style id="nx-juice-design-v1" data-juice-generation="gen_4HzblQN_Yc6ES5sFVn494Dzq">
-:root{--nx-juice-bg:#ffffff;--nx-juice-ink:#171717;--nx-juice-surface:#f7f7f7;--nx-juice-line:#dddddd;--nx-juice-glass:rgba(255,255,255,.92)}
-:root[data-theme="dark"]{--nx-juice-bg:#18191e;--nx-juice-ink:#ffffff;--nx-juice-surface:#141414;--nx-juice-line:#303030;--nx-juice-glass:rgba(17,17,17,.92)}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--nx-juice-bg:#18191e;--nx-juice-ink:#ffffff;--nx-juice-surface:#141414;--nx-juice-line:#303030;--nx-juice-glass:rgba(17,17,17,.92)}}
-html:root body.nx-redesign{--nx-ink:var(--nx-juice-ink);--nx-surface:var(--nx-juice-surface);--nx-line:var(--nx-juice-line);background:var(--nx-juice-bg)!important;background-image:none!important;color:var(--nx-juice-ink)!important;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-body.nx-redesign .top{background:var(--nx-juice-glass)!important;border-bottom:1px solid var(--nx-juice-line)!important}
-body.nx-redesign .ai-workspace>*{min-width:0}
-body.nx-redesign .ai-preview-card .stage{border-radius:12px!important;background:var(--nx-juice-surface)!important;border:1px solid var(--nx-juice-line)!important}
-body.nx-redesign .ai-toolbar{gap:8px;flex-wrap:wrap}
-body.nx-redesign .ai-source{max-width:100%;overflow:auto;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;line-height:1.55}
-body.nx-redesign .ai-game-frame{max-width:100%}
-body.nx-redesign .hero h1{letter-spacing:-.04em;line-height:1.1}
-@media(min-width:1000px){body.nx-redesign:not(.standalone) .ai-workspace{display:grid;grid-template-columns:minmax(290px,.78fr) minmax(0,1.22fr)!important;gap:24px;align-items:start}body.nx-redesign .ai-preview-card .stage{min-height:380px}}
-@media(max-width:760px){body.nx-redesign .ai-workspace{grid-template-columns:minmax(0,1fr)!important}body.nx-redesign .hero h1{font-size:clamp(28px,8vw,40px)}}
-@media(prefers-reduced-motion:reduce){body.nx-redesign .hero{animation:none!important;transition:none!important}}
+<style id="nx-original-editorial-v1">
+/* NEXORA original editorial system: shared rhythm, local navigation, neutral working surfaces. No Apple assets. */
+:root{--nx-a-bg:#fff;--nx-a-panel:#f5f5f7;--nx-a-ink:#1d1d1f;--nx-a-muted:#626267;--nx-a-line:#dcdce1;--nx-a-action:#0066cc;--nx-a-glass:rgba(255,255,255,.94)}
+:root[data-theme="dark"]{--nx-a-bg:#18191e;--nx-a-panel:#23242a;--nx-a-ink:#f5f5f7;--nx-a-muted:#b8b8c0;--nx-a-line:#393a42;--nx-a-action:#0066cc;--nx-a-glass:rgba(24,25,30,.94)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--nx-a-bg:#18191e;--nx-a-panel:#23242a;--nx-a-ink:#f5f5f7;--nx-a-muted:#b8b8c0;--nx-a-line:#393a42;--nx-a-action:#0066cc;--nx-a-glass:rgba(24,25,30,.94)}}
+html:root body.nx-redesign{--nx-ink:var(--nx-a-ink);--nx-muted:var(--nx-a-muted);--nx-surface:var(--nx-a-panel);--nx-line:var(--nx-a-line);background:var(--nx-a-bg)!important;background-image:none!important;color:var(--nx-a-ink)!important;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+html:root body.nx-redesign :is(.topbar,header.top,body>header){background:var(--nx-a-glass)!important;border-bottom:1px solid var(--nx-a-line)!important;box-shadow:none!important}
+body.nx-redesign :is(main .hero,main .intro,.nx-project-hero){background:transparent!important;box-shadow:none!important;border:0!important;padding:clamp(24px,4vw,48px) clamp(18px,3vw,40px)!important}
+body.nx-redesign :is(main .hero,main .intro,.nx-project-hero) h1{font-size:clamp(34px,5vw,60px)!important;font-weight:700!important;letter-spacing:-.045em!important;line-height:1.07!important;text-wrap:balance}
+body.nx-redesign :is(main .hero,main .intro,.nx-project-hero) p{font-size:clamp(16px,1.5vw,19px);line-height:1.5;color:var(--nx-a-muted)!important}
+body.nx-redesign :is(.hero-main,.nx-cta,.hero-cta .cta){border-radius:999px!important;background:var(--nx-a-action)!important;color:white!important;border:1px solid transparent!important;box-shadow:none!important;min-height:44px}
+body.nx-redesign .nx-local-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1200px;margin:0 auto;padding:12px 18px;border-bottom:1px solid var(--nx-a-line);color:var(--nx-a-ink);font-size:14px;box-sizing:border-box}
+body.nx-redesign .nx-local-nav strong{font-size:15px;font-weight:650;white-space:nowrap}
+body.nx-redesign .nx-local-nav .nx-local-links{display:flex;gap:clamp(10px,2vw,24px);flex-wrap:wrap;justify-content:flex-end;align-items:center;min-width:0}
+body.nx-redesign .nx-local-nav a{color:var(--nx-a-muted);text-decoration:none;padding:5px 0;line-height:1.35}
+body.nx-redesign .nx-local-nav a:hover{text-decoration:underline;color:var(--nx-a-ink)}
+body.nx-redesign :is(.footer,.site-footer,.nx-project-footer){background:transparent!important;color:var(--nx-a-muted)!important}
+body.nx-redesign :is(.workspace,.layout,.ai-workspace)>*{min-width:0}
+@media(max-width:760px){body.nx-redesign .nx-local-nav{align-items:flex-start;flex-direction:column;gap:6px;padding:12px 18px}body.nx-redesign .nx-local-nav .nx-local-links{justify-content:flex-start;gap:8px 20px}body.nx-redesign :is(main .hero,main .intro,.nx-project-hero) h1{font-size:clamp(32px,8vw,44px)!important;overflow-wrap:anywhere}}
+@media(prefers-reduced-motion:reduce){body.nx-redesign .nx-local-nav a{transition:none!important}}
+
+body.nx-redesign main.shell>.hero{min-height:0!important}body.nx-redesign .ai-workspace>.card{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;min-width:0}body.nx-redesign .ai-preview-card .stage{background:var(--nx-a-panel)!important;border:1px solid var(--nx-a-line)!important;border-radius:20px!important}body.nx-redesign .ai-toolbar{flex-wrap:wrap;gap:8px}body.nx-redesign .ai-source{max-width:100%;overflow:auto}body.nx-redesign .ai-game-frame{max-width:100%}@media(min-width:1000px){body.nx-redesign:not(.standalone) .ai-workspace{grid-template-columns:minmax(290px,.78fr) minmax(0,1.22fr)!important;gap:24px;align-items:start}}@media(max-width:760px){body.nx-redesign .ai-workspace{grid-template-columns:minmax(0,1fr)!important}}
 </style>
 </body>
 </html>
