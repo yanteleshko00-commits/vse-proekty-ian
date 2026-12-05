@@ -1,14 +1,14 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-let challenge='',signed=false,busy=false,installEvent=null,step=0,steps=[];
+let challenge='',signed=false,busy=false,installEvent=null,step=0,device='',browser='',answers={};
 const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const tell=s=>{$('message').textContent=s};
 function state(data){
  signed=true;$('guest').hidden=true;
  $('earned').textContent=data.earned;
- $('registered').textContent='Приглашено: '+data.registrations;
- $('purchases').textContent='Оплатили: '+data.purchases;
- $('ref').value=new URL('/r/'+encodeURIComponent(data.code),location.origin).href;
+ $('registered').textContent=data.registrations?'Выполнено ✓ — награда получена':'Ожидает регистрации друга';
+ $('purchases').textContent=data.purchases?'Выполнено ✓ — награда получена':'Ожидает первой оплаты';
+ $('ref').value=data.shareUrl||new URL('/r/'+encodeURIComponent(data.code),location.origin).href;
  $('copy').disabled=false;
  challenge=data.installChallenge||'';
  $('install').disabled=!!data.installed;$('install').textContent=data.installed?'Выполнено ✓':standalone()?'Получить награду':'Выполнить';
@@ -30,29 +30,40 @@ async function refresh(){
 }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;});
 window.addEventListener('appinstalled',()=>{tell('Откройте NEXORA с главного экрана, войдите в аккаунт и получите награду.');});
-function renderStep(){
- $('stepCount').textContent='Шаг '+(step+1)+' из '+steps.length;
- $('step').textContent=steps[step];$('back').disabled=step===0;
- $('next').textContent=step===steps.length-1?'Понятно':'Далее';
+const browserOptions={ios:['Safari','Другой браузер'],android:['Chrome','Другой браузер'],computer:['Chrome / Edge','Safari на Mac','Другой браузер']};
+function question(){
+ if(step===0)return {title:'На каком устройстве вы хотите установить NEXORA?',options:[['ios','iPhone / iPad'],['android','Android'],['computer','Компьютер']]};
+ if(step===1)return {title:'Какой браузер вы используете?',options:(browserOptions[device]||[]).map(x=>[x,x])};
+ if(step===2){
+  const instruction=device==='ios'?'Откройте NEXORA в Safari и нажмите «Поделиться».':browser==='Safari на Mac'?'Откройте NEXORA в Safari и выберите «Файл» → «Добавить в Dock».':'Откройте меню браузера и найдите «Установить приложение» или «Добавить на главный экран».';
+  return {title:instruction+' Получилось?',options:[['yes','Да, получилось'],['no','Нет, нужна помощь']]};
+ }
+ if(step===3)return {title:device==='ios'?'Выбрали «На экран Домой» и нажали «Добавить»?':'Подтвердили установку приложения?',options:[['yes','Да, приложение добавлено'],['no','Пока нет']]};
+ return {title:'Открыли NEXORA с главного экрана или из списка установленных приложений?',options:[['yes','Да, уже открыл'],['no','Нет, ещё в браузере']]};
 }
-$('back').onclick=()=>{if(step>0)step--;renderStep();};
-$('next').onclick=()=>{if(step+1<steps.length){step++;renderStep()}else $('guide').close()};
-$('close').onclick=()=>$('guide').close();
-$('install').onclick=async()=>{
- if(!signed)return;
- if(standalone()){
-  $('install').disabled=true;
-  try{
+function renderStep(){
+ const q=question();$('stepCount').textContent='Вопрос '+(step+1)+' из 5';
+ $('guideProgress').style.width=((step+1)*20)+'%';
+ $('step').textContent=q.title;$('back').disabled=step===0;
+ $('next').textContent=step===4?'Проверить установку':'Далее';
+ $('next').disabled=!answers[step]||((step>=2)&&answers[step]!=='yes');
+ const host=$('answers');host.replaceChildren();
+ for(const [value,label] of q.options){const btn=document.createElement('button');btn.type='button';btn.textContent=label;btn.setAttribute('aria-pressed',String(answers[step]===value));btn.onclick=()=>{answers[step]=value;for(let i=step+1;i<5;i++)delete answers[i];if(step===0)device=value;if(step===1)browser=value;renderStep();if(value==='no'&&step>=2){const help=document.createElement('p');help.textContent=step===4?'Закройте это окно и откройте NEXORA через установленную иконку.':device==='ios'?'Используйте Safari. Если пункта нет, прокрутите меню «Поделиться» вниз.':'Попробуйте Chrome или Edge с поддержкой установки приложений.';host.append(help);}};host.append(btn);}
+ if(step===2&&device!=='ios'&&installEvent){const btn=document.createElement('button');btn.textContent='Установить через браузер';btn.onclick=async()=>{const e=installEvent;installEvent=null;try{await e.prompt();await e.userChoice;}catch{}renderStep();};host.append(btn);}
+}
+async function claimInstall(){
+ if(!standalone()){tell('Пока приложение открыто в браузере. Откройте его с главного экрана и вернитесь к квесту.');return;}
+ $('install').disabled=true;
+ try{
    if(!challenge||Number(challenge.split('.')[0])<Date.now()+5000){const d=await request('/api/quests');state(d);}
    const data=await request('/api/quests/install',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge,standalone:standalone()})});
    state(data);await refresh();tell(data.awarded?'Начислена +1 генерация!':'Награда уже получена.');
-  }catch(e){tell(e.message);$('install').disabled=false;}return;
- }
- if(installEvent){const e=installEvent;installEvent=null;try{await e.prompt();await e.userChoice;}catch{}tell('После установки откройте приложение с главного экрана.');return;}
- const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
- steps=ios?['Откройте NEXORA в Safari.','Нажмите кнопку «Поделиться» (квадрат со стрелкой вверх).','Выберите «На экран Домой» и нажмите «Добавить».','Откройте NEXORA с главного экрана, войдите и вернитесь к этому квесту.']:['Откройте NEXORA в Chrome, Edge или совместимом браузере.','В меню браузера найдите «Установить приложение» или «Добавить на главный экран».','Подтвердите установку.','Откройте установленное приложение, войдите и вернитесь к этому квесту.'];
- step=0;renderStep();$('guide').showModal();
-};
+ }catch(e){tell(e.message);$('install').disabled=false;}
+}
+$('back').onclick=()=>{if(step>0)step--;renderStep();};
+$('next').onclick=()=>{if($('next').disabled)return;if(step<4){step++;renderStep()}else{$('guide').close();void claimInstall();}};
+$('close').onclick=()=>$('guide').close();
+$('install').onclick=()=>{if(!signed)return;if(standalone()){void claimInstall();return;}step=0;device='';browser='';answers={};renderStep();$('guide').showModal();};
 $('copy').onclick=async()=>{if(!signed)return;try{await navigator.clipboard.writeText($('ref').value);tell('Ссылка скопирована.')}catch{$('ref').select();tell('Скопируйте выделенную ссылку.')}};
 window.addEventListener('focus',refresh);window.addEventListener('pageshow',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 refresh();
