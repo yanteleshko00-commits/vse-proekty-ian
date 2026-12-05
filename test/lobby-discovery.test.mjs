@@ -58,10 +58,12 @@ test('Lobby search, mobile geometry and tool navigation through actual gateway',
       assert.equal(await page.locator('#tools .tile:visible').count(),6);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow at '+width);
       const search=page.getByRole('searchbox');
-      for(const [query,key] of [['  МАТЕМАТИКА! ','math'],['квадратное уравнение','math'],['афиша','image'],['слайды','project'],['3d игра','game']]){
+      for(const [query,key] of [['  МАТЕМАТИКА! ','math'],['квадратное уравнение','math'],['афиша','image'],['слайды','project'],['заработок','earn']]){
         await search.fill(query);
         assert.deepEqual(await page.locator('#tools .tile:visible').evaluateAll(nodes=>nodes.map(el=>el.dataset.tool)),[key],query);
       }
+      await search.fill('3d игра');
+      assert.equal(await page.locator('#tools .tile:visible').count(),0,'Game Studio is temporarily hidden');
       await search.fill('несуществующий запрос');
       await page.locator('#search-empty').waitFor();
       await page.getByRole('button',{name:'Показать все инструменты'}).click();

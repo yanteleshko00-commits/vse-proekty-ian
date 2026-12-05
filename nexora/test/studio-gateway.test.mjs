@@ -64,7 +64,7 @@ test('cold studio retries GET then renders HTML; exhausted dependency shows reco
  const handler=createStudioGateway(services,{wait:async()=>{},fetcher:async()=>{calls++;return broken||calls===1?new Response('starting',{status:503,headers:{'content-type':'text/plain'}}):new Response('<html><title>Math Studio</title></html>',{headers:{'content-type':'text/html'}});}});
  const server=createServer(async(req,res)=>{const base='http://127.0.0.1:'+server.address().port;await handler(req,res,new URL(req.url,base),base);});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
- try{let r=await fetch(base+'/studio/math/');assert.equal(r.status,200);assert.equal(calls,2);assert.match(await r.text(),/Math Studio/);broken=true;r=await fetch(base+'/studio/math/');assert.equal(r.status,503);assert.equal(calls,5);assert.match(await r.text(),/Студия подключается/);assert.match(r.headers.get('content-type'),/text\/html/);r=await fetch(base+'/studio/math/api/solve',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});assert.equal(calls,6);assert.equal(r.status,502);}
+ try{let r=await fetch(base+'/studio/math/');assert.equal(r.status,200);assert.equal(calls,2);assert.match(await r.text(),/Math Studio/);broken=true;r=await fetch(base+'/studio/math/');assert.equal(r.status,503);assert.equal(calls,5);const waiting=await r.text();assert.match(waiting,/Открываем Математика/);assert.match(waiting,/aria-label="NEXORA"/);assert.match(waiting,/Генерация ещё не началась/);assert.match(r.headers.get('content-type'),/text\/html/);r=await fetch(base+'/studio/math/api/solve',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});assert.equal(calls,6);assert.equal(r.status,502);}
  finally{await new Promise(r=>server.close(r));}
 });
 
@@ -103,4 +103,13 @@ test('shared account bridge uses only verified server identity and studio-specif
   assert.equal(calls[1].options.headers['x-nexora-gateway-view'],'1');
   account=null;const guest=await fetch(base+'/studio/math/');assert.match(await guest.text(),/auth\/start\?next=%2Fstudio%2Fmath%2F/);
  }finally{await new Promise(r=>server.close(r));}
+});
+
+
+test('public dock replaces Game Studio with an earnings placeholder without rewriting generic game URLs',()=>{
+ const html='<nav class="nx-pwa-dock"><a data-tool="game" href="/game" aria-label="Game Studio"><svg></svg><span>Игры</span></a></nav>';
+ const output=unifiedNavigation(html,services);
+ assert.match(output,/data-tool="earn" href="\/earn"/);
+ assert.doesNotMatch(output,/data-tool="game"/);
+ assert.match(output,/Начать зарабатывать/);
 });

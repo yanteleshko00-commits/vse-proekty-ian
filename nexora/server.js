@@ -44,6 +44,8 @@ const clientId = process.env.OAUTH_CLIENT_ID || 'nexora';
 const clientSecret = process.env.OAUTH_CLIENT_SECRET || '';
 const sessionSecret = process.env.SESSION_SECRET || '';
 const production = process.env.NODE_ENV === 'production';
+// Persistent, bounded browser session; the account service remains authoritative.
+const sessionSeconds=7*86400;
 const imageStudioUrl = serviceUrls.image;
 
 function appUrl(req) {
@@ -66,7 +68,7 @@ function parseCookies(req) {
 
 function cookie(name, value, maxAge) {
   const parts = [name + '=' + encodeURIComponent(value), 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=' + maxAge];
-  if (production) parts.push('Secure');
+  if (production || process.env.RENDER==='true') parts.push('Secure');
   return parts.join('; ');
 }
 
@@ -98,7 +100,7 @@ function readSession(req) {
   if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) return null;
   try {
     const user = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
-    if (!user.id || !user.name || !Number.isFinite(user.issuedAt) || user.issuedAt>Date.now()+60000 || Date.now() - user.issuedAt > 7 * 86400000) return null;
+    if (!user.id || !user.name || !Number.isFinite(user.issuedAt) || user.issuedAt>Date.now()+60000 || Date.now() - user.issuedAt > sessionSeconds * 1000) return null;
     return user;
   } catch {
     return null;
@@ -186,7 +188,7 @@ async function finishLogin(req, res, url) {
     }
     const headers = {
       'Set-Cookie': [
-        cookie('nexora_session', makeSessionCookie(data.user, data.usage, data.packages, data.sessionId), 604800),
+        cookie('nexora_session', makeSessionCookie(data.user, data.usage, data.packages, data.sessionId), sessionSeconds),
         cookie('nexora_oauth', '', 0)
       ]
     };
@@ -204,7 +206,7 @@ const ARGOSHA_TOOLS = [
   { id: 'chat', name: 'NEXORA Chat', status: 'available', description: 'Удобный чат с ИИ, история диалогов и режим GPT.', url: '/chat' },
   { id: 'image', name: 'Создать картинку', status: 'available', description: 'Генерация и редактирование изображений.', url: requireAccount?serviceUrls.lobby+'/studio/image/':serviceUrls.image+'/' },
   { id: 'text', name: 'Создать текст', status: 'available', description: 'Писать, переписывать и редактировать тексты.', url: requireAccount?serviceUrls.lobby+'/studio/text/':serviceUrls.text+'/' },
-  { id: 'game', name: 'Сделать игру', status: 'available', description: 'Создавать и запускать мини-игры с ИИ.', url: '/game' }
+  { id: 'earn', name: 'Начать зарабатывать', status: 'soon', description: 'Новый раздел NEXORA.', url: '/earn' }
 ];
 const ARGOSHA_PROJECT_URL = serviceUrls.project+'/';
 const PROJECT_GENERATOR_BASE = serviceUrls.project;
@@ -960,7 +962,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
         if (!meResponse.ok || !me.user) return send(res, 502, JSON.stringify({ error: 'session_verification_failed', message: 'Не удалось проверить созданную сессию.' }), { 'Content-Type': 'application/json; charset=utf-8' });
         return send(res, 200, JSON.stringify({ ok: true, user: me.user }), {
           'Content-Type': 'application/json; charset=utf-8',
-          'Set-Cookie': cookie('nexora_session', makeSessionCookie(me.user, me.usage, me.packages, me.sessionId), 604800)
+          'Set-Cookie': cookie('nexora_session', makeSessionCookie(me.user, me.usage, me.packages, me.sessionId), sessionSeconds)
         });
       }
       const headers = { 'Content-Type': 'application/json; charset=utf-8' };
@@ -1063,7 +1065,10 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     if(!user.sessionId)return send(res,401,JSON.stringify({error:'not_signed_in'}),studioHeaders);
     try{
       const fresh=await authSessionCall('/v1/internal/session/validate',{userId:user.id,sessionId:user.sessionId});
-      return send(res,200,JSON.stringify(fresh),studioHeaders);
+      // Renew only after the central service confirms the original session is still valid.
+      const headers={...studioHeaders};
+      if(Date.now()-user.issuedAt>86400000&&fresh?.user?.id===user.id)headers['Set-Cookie']=cookie('nexora_session',makeSessionCookie(fresh.user,fresh.usage,fresh.packages,user.sessionId),sessionSeconds);
+      return send(res,200,JSON.stringify(fresh),headers);
     }catch(error){return send(res,error.status===401?401:503,JSON.stringify({error:'session_unavailable',message:'Не удалось подтвердить NEXORA ID.'}),studioHeaders);}
 
   }
@@ -1103,6 +1108,9 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     }
   }
 
+  if(req.method==='GET'&&['/earn','/earn/'].includes(url.pathname)){
+    return send(res,200,'<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Начать зарабатывать · NEXORA</title><link rel="icon" href="/nexora-mark.svg"><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:Canvas;color:CanvasText;font:16px system-ui,-apple-system,sans-serif}main{box-sizing:border-box;width:min(100%,520px);padding:36px 24px;text-align:center}img{width:64px;height:64px;border-radius:16px}h1{font-size:clamp(28px,6vw,42px);letter-spacing:-.04em}p{opacity:.7}a{display:inline-block;margin-top:24px;padding:12px 20px;border-radius:14px;background:#7254be;color:white;text-decoration:none;font-weight:650}</style></head><body><main><img src="/nexora-mark.svg" alt="NEXORA"><h1>Начать зарабатывать</h1><p>Раздел готовится к запуску.</p><a href="/">В лобби</a></main></body></html>',{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'"});
+  }
   if (url.pathname === '/' || url.pathname === '/index.html') {
     try {
       const html=Buffer.from(injectGenerationBalance(renderAccountControls(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'index.html')))),serviceUrls),publicAccounts,lobbyBilling)));
