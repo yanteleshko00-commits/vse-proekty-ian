@@ -452,7 +452,7 @@ test('anonymous 3D game request forwards dimension and returns WebGL rather than
 
 test('public Game Studio prioritizes the dedicated free coding model over random OpenRouter routing',async()=>{
  const {createServer}=await import('node:http');
- const {makeCodeGame}=await import('../game-code.js');
+ const {makeCodeGame,gameTextProviders}=await import('../game-code.js');
  const priorRouter=process.env.OPENROUTER_API_KEY,priorGroq=process.env.GROQ_API_KEY;
  const priorGameModel=process.env.GAME_OPENROUTER_MODEL;
  process.env.OPENROUTER_API_KEY='testing-only-openrouter-key';delete process.env.GROQ_API_KEY;
@@ -478,9 +478,13 @@ test('public Game Studio prioritizes the dedicated free coding model over random
   assert.equal(data.source,'ai');
   assert.equal(data.provider,'OpenRouter Code');
   assert.equal(data.html,html);
-  assert.equal(observed.model,'recursive/flint-v1.0:free');
+  assert.equal(observed.model,'recursive/flint-v1.1:free');
   assert.equal(observed.messages[0].role,'system');
   assert.match(observed.messages[1].content,/ЗАПРОС ПОЛЬЗОВАТЕЛЯ: Игра про мяч и лабиринт/);
+  process.env.GAME_OPENROUTER_MODEL='recursive/flint-v1.0:free';
+  assert.equal(gameTextProviders().find(p=>p.name==='OpenRouter Code').model,'recursive/flint-v1.1:free');
+  process.env.GAME_OPENROUTER_MODEL='example/explicit-model';
+  assert.equal(gameTextProviders().find(p=>p.name==='OpenRouter Code').model,'example/explicit-model');
  }finally{
   await new Promise(resolve=>server.close(resolve));
   if(priorRouter===undefined)delete process.env.OPENROUTER_API_KEY;else process.env.OPENROUTER_API_KEY=priorRouter;
