@@ -80,3 +80,20 @@ test('readiness independently diagnoses both services without logging secrets or
   assert.ok(!logs.join(' ').includes(env.PAYMENT_WEBHOOK_SECRET));
  }
 });
+
+test('guest project job owner stays identical across start and subsequent poll',async()=>{
+ const {createProjectSecurity}=await import('../project-security.js');
+ const sec=createProjectSecurity({authPublicUrl:'https://auth.example',oauthClientId:'project',sessionSecret:'test-only-secret'.repeat(4),sessionCookieName:'project_session',sessionTTL:3600,projectServiceKey:'test-only'.repeat(5),asyncRoute:fn=>fn});
+ const cookies=[];
+ const request={ip:'127.0.0.1',headers:{},get:()=>undefined,res:{cookie:(name,value)=>cookies.push({name,value})}};
+ const owner=await sec.projectWorkAccount(request);
+ const work=await sec.beginProjectWork(request);
+ try{
+  assert.equal(work.id,owner.user.id);
+  assert.equal(cookies.length,1);
+  const poll={...request,headers:{cookie:cookies[0].name+'='+encodeURIComponent(cookies[0].value)}};
+  assert.equal((await sec.projectWorkAccount(poll)).user.id,work.id);
+  const stranger={...request,headers:{}};
+  assert.notEqual((await sec.projectWorkAccount(stranger)).user.id,work.id);
+ }finally{await sec.endProjectWork(work,'failure');}
+});

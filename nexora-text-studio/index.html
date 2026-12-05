@@ -1491,5 +1491,16 @@ body.nx-redesign header .nx-signin{display:inline-flex!important;align-items:cen
 body.nx-redesign header .nx-signin:focus-visible{outline:2px solid #9279ec;outline-offset:3px}
 @media(max-width:600px){body.nx-redesign header .nx-signin{padding:0 10px!important;min-width:60px;font-size:12px!important}body.nx-redesign header .top-right .availability{display:none!important}body.nx-redesign header .head-title{min-width:0}body.nx-redesign header .head-title strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 </style>
+<style id="nx-mobile-polish-v1">/* Minimal native-style dock. Preserve seven destinations, gesture handling and safe area. */
+html[data-nx-installed] body .nx-pwa-dock{--nx-material:rgba(250,250,252,.96);--nx-lens-fill:#e6e6ec;--nx-rim:#00000012;--nx-lens-rim:transparent;background:var(--nx-material)!important;border:1px solid #00000012!important;box-shadow:0 4px 16px #00000012!important;border-radius:22px!important;padding:4px!important;gap:0!important}
+html[data-nx-installed] body .nx-pwa-dock::before{background:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+html[data-nx-installed] body .nx-pwa-dock::after,html[data-nx-installed] body .nx-pwa-dock[data-dragging]::after{border-radius:16px!important;background:var(--nx-lens-fill)!important;box-shadow:none!important;border:0!important}
+html[data-nx-installed] body .nx-pwa-dock>a{gap:3px!important;min-width:0;padding:4px 1px!important;font-size:10px!important;letter-spacing:-.025em;font-weight:500!important;color:#68686f!important;text-shadow:none!important}
+html[data-nx-installed] body .nx-pwa-dock>a svg{width:21px!important;height:21px!important;stroke-width:1.7!important}
+html[data-nx-installed] body .nx-pwa-dock>a[aria-current="page"],html[data-nx-installed] body .nx-pwa-dock>a[data-preview]{color:#5b42b3!important;font-weight:650!important}
+@media(prefers-color-scheme:dark){html[data-nx-installed] body .nx-pwa-dock{--nx-material:rgba(33,34,40,.97);--nx-lens-fill:#393942;--nx-rim:#ffffff18;border-color:#ffffff15!important}html[data-nx-installed] body .nx-pwa-dock>a{color:#b9b9c2!important}html[data-nx-installed] body .nx-pwa-dock>a[aria-current="page"],html[data-nx-installed] body .nx-pwa-dock>a[data-preview]{color:#c4a7ff!important}}
+@media(max-width:380px){html[data-nx-installed] body .nx-pwa-dock>a{font-size:9px!important}}
+@media(prefers-reduced-transparency:reduce){html[data-nx-installed] body .nx-pwa-dock::before{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
+</style>
 </body>
 </html>
