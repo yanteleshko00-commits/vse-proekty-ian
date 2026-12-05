@@ -214,3 +214,13 @@ test('compact prompt does not reveal or invent textbook content', () => {
   assert.match(prompt,/Иванов, задание №11/);
   assert.match(prompt,/не по одному номеру задачи/);
 });
+
+ test('independent exact check detects incorrect simple linear answers without guessing complex formats',async()=>{
+ const {checkSimpleLinearAnswer}=await import('../math-linear-check.js');
+ assert.equal(checkSimpleLinearAnswer('Решите уравнение 2x + 3 = 7.','x = 2'),true);
+ assert.equal(checkSimpleLinearAnswer('Решите уравнение 2x + 3 = 7.','x = 3'),false);
+ assert.equal(checkSimpleLinearAnswer('3x=1','x=1/3'),true);
+ assert.equal(checkSimpleLinearAnswer('-2x=1','x=-0,5'),true);
+ assert.equal(checkSimpleLinearAnswer('x²=4','x=2'),null);
+ assert.equal(checkSimpleLinearAnswer('2x+3=7','корень уравнения равен двум'),null);
+ });
