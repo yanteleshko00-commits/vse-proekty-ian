@@ -92,39 +92,29 @@ test('Lobby search, mobile geometry and tool navigation through actual gateway',
   }
 });
 
-/* Temporary owner-requested live QA. Never merge this paid probe into main. */
+
+/* Temporary one-shot live QA. Never merge into main. */
 if(process.env.GITHUB_HEAD_REF==='qa/live-generators-20261205'){
-test('One bounded live request per NEXORA generator', {timeout:480000}, async()=>{
+test('Real Game Studio asynchronous generation using the browser protocol', {timeout:480000},async()=>{
  const {randomUUID}=await import('node:crypto');
- const lobby='https://nexora-lobby.onrender.com';
- const image='https://nexora-image-studio.onrender.com';
- const math='https://nexora-math-studio.onrender.com';
- const text='https://nexora-text-studio.onrender.com';
- const project='https://vse-proekty-ian-1.onrender.com';
- const wait=ms=>new Promise(r=>setTimeout(r,ms));
- const clean=v=>String(v||'').replace(/(?:sk-[A-Za-z0-9_-]+|Bearer\s+\S+|https?:\/\/\S+)/gi,'[redacted]').slice(0,180);
- async function call(base,path,body,extra={},method='POST'){
-   const r=await fetch(base+path,{method,headers:{'Content-Type':'application/json','Origin':base,...extra},body:method==='GET'?undefined:JSON.stringify(body),signal:AbortSignal.timeout(35000),redirect:'error'});
-   const d=await r.json().catch(()=>null);
-   return {status:r.status,d,cookie:r.headers.get('set-cookie')?.split(';')[0]};
+ const base='https://nexora-lobby.onrender.com',id=randomUUID(),wait=ms=>new Promise(r=>setTimeout(r,ms));
+ const sanitize=x=>String(x||'').replace(/(?:sk-[A-Za-z0-9_-]+|Bearer\s+\S+|https?:\/\/\S+)/gi,'[redacted]').slice(0,160);
+ async function send(body,extra={}){
+  const res=await fetch(base+'/api/game/code',{method:'POST',headers:{'Content-Type':'application/json','Origin':base,...extra},body:JSON.stringify(body),signal:AbortSignal.timeout(25000),redirect:'error'});
+  return {status:res.status,d:await res.json().catch(()=>null)};
  }
- async function check(name,fn){const start=Date.now();try{const v=await fn();console.log('LIVE_QA '+JSON.stringify({name,ms:Date.now()-start,...v}));return v;}catch(e){const v={pass:false,error:clean(e.cause?.code||e.name||e.message)};console.log('LIVE_QA '+JSON.stringify({name,ms:Date.now()-start,...v}));return v;}}
- function summary(r,valid){return {pass:r.status>=200&&r.status<300&&!!valid,status:r.status,provider:clean(r.d?.provider),error:r.status>=400?clean(r.d?.error||r.d?.message):undefined,detail:valid?'validated result':clean(r.d?.message||r.d?.error||'missing result')};}
- async function background(base,path,body,valid){
-   const id=randomUUID();let r=await call(base,path,body,{'x-nexora-job':id});
-   if(r.status!==202)return summary(r,valid(r.d));
-   const until=Date.now()+240000;
-   while(Date.now()<until){await wait(5000);try{r=await call(base,path,{}, {'x-nexora-job-poll':id});}catch{continue;}if(r.status!==202)return summary(r,valid(r.d));}
-   return {pass:false,status:202,error:'poll deadline; no duplicate paid start'};
+ let r=await send({idea:'Простая двумерная игра: игрок двигает квадрат стрелками, собирает звёзды и получает очки.',dimension:'2d',requestId:id},{'X-NEXORA-Async':'1'});
+ console.log('LIVE_QA_GAME_START '+JSON.stringify({status:r.status,pending:r.d?.pending===true,idMatches:r.d?.jobId===id}));
+ const until=Date.now()+410000;
+ let phase='';
+ while(r.status===202&&Date.now()<until){
+  await wait(6000);
+  try{r=await send({jobId:id});}catch{continue;}
+  const next=r.d?.progress?.phase;
+  if(next&&next!==phase){phase=next;console.log('LIVE_QA_GAME_PHASE '+sanitize(phase));}
  }
- const validText=v=>typeof v==='string'&&v.trim().length>0;
- await Promise.all([
- check('chat',()=>background(lobby,'/api/nexora-chat',{model:'auto',messages:[{role:'user',content:'Сколько будет 2 плюс 2? Ответь одним числом.'}]},d=>validText(d?.answer)&&/\b4\b/.test(d.answer))),
- check('math',()=>background(math,'/api/solve',{problem:'Решите уравнение 2x + 3 = 7.',kind:'algebra',grade:6,level:'basic'},d=>d?.ok&&d?.solution?.answer&&d?.solution?.steps?.length)),
- check('text',()=>background(text,'/api/generate',{action:'create',topic:'Короткий абзац о пользе чтения книг.',format:'post',tone:'friendly',size:'short',language:'ru'},d=>d?.ok&&validText(d.text))),
- check('image',()=>background(image,'/api/images/generate',{prompt:'A simple red apple on a plain white background',ratio:'square',style:'realistic',quality:'standard'},d=>typeof d?.image==='string'&&d.image.startsWith('data:image/')&&d.image.length>1000)),
- check('game',async()=>{const id=randomUUID();let r=await call(lobby,'/api/game/code',{idea:'Простая двумерная игра: игрок двигает квадрат стрелками, собирает звёзды, получает очки.',dimension:'2d',requestId:id});const until=Date.now()+360000;while(r.status===202&&Date.now()<until){await wait(6500);try{r=await call(lobby,'/api/game/code',{jobId:id});}catch{continue;}}return summary(r,typeof r.d?.html==='string'&&r.d.html.length>500);}),
- check('project',async()=>{const id=randomUUID();let r=await call(project,'/api/generate-project/start',{topic:'Польза чтения книг',slidesCount:7,requestId:id});if(r.status!==202||!r.d?.jobId)return summary(r,false);const cookie=r.cookie;const until=Date.now()+360000;while(Date.now()<until){await wait(7000);try{r=await call(project,'/api/generation-jobs/'+encodeURIComponent(id),null,cookie?{Cookie:cookie}:{},'GET');}catch{continue;}if(r.d?.status==='completed')return summary(r,!!r.d.result);if(r.status>=400||['failed','interrupted'].includes(r.d?.status))return summary(r,false);}return {pass:false,error:'project poll deadline'};})
- ]);
+ const valid=r.status===200&&r.d?.ok===true&&r.d?.source==='ai'&&typeof r.d?.html==='string'&&r.d.html.length>500;
+ console.log('LIVE_QA '+JSON.stringify({name:'game',pass:valid,status:r.status,provider:sanitize(r.d?.provider),review:sanitize(r.d?.review?.status),error:valid?undefined:sanitize(r.d?.message||r.d?.error||'pending or invalid result')}));
+ assert.ok(valid,'Game generation did not return valid AI source');
 });
 }
