@@ -12,6 +12,8 @@ import {injectGenerationBalance} from './generation-balance.js';
 import {questPhoto} from './quest-photos.js';
 import {createTelegramPublisher} from './telegram-publisher.js';
 const telegramPublisher=createTelegramPublisher();
+import {createTelegramUserBot} from './telegram-user-bot.js';
+const telegramUserBot=createTelegramUserBot();
 const requireAccount=process.env.NEXORA_REQUIRE_ACCOUNT==='1';
 const studioGateway=createStudioGateway(serviceUrls,{requireAccount,readAccount:readSession,verifyAccount:async a=>authSessionCall('/v1/internal/session/validate',{userId:a.id,sessionId:a.sessionId})});
 import {readPublicFile,sendPublicAsset} from './public-performance.js';
@@ -784,6 +786,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   let url;
   try { url = new URL(req.url, base); } catch { return send(res, 400, 'Bad Request'); }
 
+  if(await telegramUserBot.handle(req,res,url,{readJson,send}))return;
   if(await telegramPublisher.handle(req,res,url,{readJson,send}))return;
   if(await handleLobbyBilling(req,res,url,{readSession,readJson,send}))return;
   if(req.method==='GET'&&url.pathname==='/nx-balance.js'){
@@ -1182,6 +1185,7 @@ server.keepAliveTimeout=5000;
 server.maxHeadersCount=80;
 server.listen(port, () => {
   console.log('NEXORA lobby listening on port ' + port);
+  if(telegramUserBot.enabled&&process.env.RENDER==='true')void telegramUserBot.setup().then(s=>console.info('Telegram user bot:',s.ready?'webhook ready @'+s.username+'; menu '+(s.menuReady?'ready':'partial'):'not ready '+s.reason)).catch(()=>console.warn('Telegram user bot: setup failed'));
   if(telegramPublisher.configured())void telegramPublisher.status().then(s=>console.info('Telegram publisher permission:',s.canPost?'ready':'missing_post_permission')).catch(()=>console.warn('Telegram publisher permission: unavailable'));
   if(allowStartupSmoke('ARGOSHA_SMOKE_TEST')){
     setTimeout(async()=>{

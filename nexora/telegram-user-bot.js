@@ -1,0 +1,86 @@
+import {createHmac,timingSafeEqual} from 'node:crypto';
+const SITE='https://nexora-lobby.onrender.com',CHANNEL='https://t.me/nexoratop',PATH='/telegram-user-webhook';
+const commands=[{command:'start',description:'Главное меню'},{command:'studio',description:'Открыть студии'},{command:'prices',description:'Тарифы и генерации'},{command:'bonus',description:'Получить бонусы'},{command:'news',description:'Новости NEXORA'},{command:'help',description:'Помощь'}];
+const link=(text,path)=>({text,url:SITE+path}),button=(text,callback_data)=>({text,callback_data});
+const back=[button('🏠 Главное меню','menu')];
+const screens={
+ menu:{text:'👋 Добро пожаловать в NEXORA!\n\nСоздавайте проекты, презентации, изображения и тексты, решайте задачи и общайтесь с ИИ. Выберите раздел:',rows:[[link('🚀 Открыть NEXORA','/')],[button('✨ Студии','studio'),button('💳 Тарифы','prices')],[button('🎁 Бонусы','bonus'),button('❓ Помощь','help')],[button('📢 Новости','news')]]},
+ studio:{text:'✨ Студии NEXORA\n\nВыберите инструмент. Генерации доступны на сайте после входа в аккаунт.',rows:[[link('📊 Проекты и презентации','/studio/project/')],[link('🎨 Изображения','/studio/image/'),link('📝 Тексты','/studio/text/')],[link('🧮 Математика','/studio/math/'),link('💬 Чат с ИИ','/chat')],back]},
+ prices:{text:'💳 Тарифы NEXORA\n\nАктуальные цены, пакеты генераций и доступный баланс можно посмотреть в личном кабинете на сайте. Оплата проводится только через официальный сайт.',rows:[[link('Посмотреть тарифы','/billing.html')],back]},
+ bonus:{text:'🎁 Бонусные генерации\n\nВыполняйте доступные квесты, приглашайте друзей и получайте бонусы. Условия и статус заданий доступны на сайте.',rows:[[link('Открыть задания','/earn')],back]},
+ news:{text:'📢 Новости NEXORA\n\nОбновления, анонсы и новые функции — в нашем официальном канале.',rows:[[{text:'Перейти в канал',url:CHANNEL}],back]},
+ help:{text:'❓ Помощь\n\nДля начала откройте NEXORA и войдите в аккаунт. Выберите студию, опишите задачу и запустите генерацию. Баланс и тарифы доступны на сайте.\n\nЯ бот-навигатор: не принимаю пароли, платежи или файлы и не запускаю генерации в Telegram. Для общения с ИИ откройте NEXORA Chat.',rows:[[link('💬 Открыть чат с ИИ','/chat')],[link('🌐 На сайт','/')],back]}
+};
+function route(text){
+ const t=String(text||'').trim().toLowerCase().slice(0,200);
+ const cmd=t.match(/^\/([a-z]+)(?:@[a-z0-9_]+)?(?:\s|$)/)?.[1];
+ if(cmd)return ({start:'menu',menu:'menu',studio:'studio',prices:'prices',bonus:'bonus',news:'news',help:'help'})[cmd]||'help';
+ if(/тариф|цен|оплат|подписк|баланс|стоимост/.test(t))return 'prices';
+ if(/бонус|квест|реферал|приглас|бесплат/.test(t))return 'bonus';
+ if(/новост|канал|обновлен/.test(t))return 'news';
+ if(/студи|презентац|проект|картин|изображ|математ|текст|генер/.test(t))return 'studio';
+ if(/^(привет|здравствуй|здравствуйте|меню|начать|hi|hello)[!. ]*$/.test(t))return 'menu';
+ return 'help';
+}
+export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.now}={}){
+ const token=String(env.TELEGRAM_BOT_TOKEN||'').trim();
+ const enabled=/^\d+:[A-Za-z0-9_-]{20,}$/.test(token);
+ const secret=createHmac('sha256',token).update('nexora-user-webhook-v1').digest('hex');
+ const methods=new Set(['getMe','getWebhookInfo','setWebhook','setMyCommands','setMyDescription','setMyShortDescription','setChatMenuButton','sendMessage','answerCallbackQuery']);
+ const seen=new Map(),visitors=new Map();let active=0,windowStart=0,windowCount=0;
+ async function api(method,body={}){
+  if(!enabled||!methods.has(method))throw Error('bot_unavailable');
+  try{
+   const r=await fetcher('https://api.telegram.org/bot'+token+'/'+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(7000)});
+   const j=await r.json();if(!r.ok||j?.ok!==true)throw Error('telegram_error');
+   return j.result;
+  }catch{throw Error('telegram_error');}
+ }
+ async function setup(){
+  if(!enabled)return {ready:false,reason:'not_configured'};
+  const bot=await api('getMe'),existing=await api('getWebhookInfo');
+  if(bot?.is_bot!==true||!/^\w{5,32}$/.test(bot.username||''))throw Error('bot_unavailable');
+  if(existing?.url&&existing.url!==SITE+PATH)return {ready:false,reason:'existing_webhook_conflict'};
+  await api('setWebhook',{url:SITE+PATH,secret_token:secret,max_connections:5,allowed_updates:['message','callback_query'],drop_pending_updates:false});
+  const settings=await Promise.allSettled([
+   api('setMyCommands',{commands,scope:{type:'all_private_chats'}}),
+   api('setMyDescription',{description:'NEXORA — студии ИИ для проектов, презентаций, изображений, текстов и математики. Откройте меню, узнайте о тарифах и бонусах, перейдите к генерации на сайте.'}),
+   api('setMyShortDescription',{short_description:'Ваш помощник по NEXORA: студии, тарифы, бонусы и новости.'}),
+   api('setChatMenuButton',{menu_button:{type:'commands'}})
+  ]);
+  const info=await api('getWebhookInfo');
+  return {ready:info?.url===SITE+PATH,username:bot.username,menuReady:settings.every(s=>s.status==='fulfilled'),pending:Number(info?.pending_update_count||0)};
+ }
+ function prune(map,cutoff,max){for(const [k,v] of map)if(v<cutoff)map.delete(k);while(map.size>=max)map.delete(map.keys().next().value);}
+ async function handle(req,res,url,{readJson,send}){
+  if(url.pathname!==PATH)return false;
+  const reply=(status)=>{send(res,status,'',{ 'Cache-Control':'no-store' });return true;};
+  if(!enabled)return reply(503);
+  const header=req.headers['x-telegram-bot-api-secret-token'];
+  if(typeof header!=='string'||Buffer.byteLength(header)!==Buffer.byteLength(secret)||!timingSafeEqual(Buffer.from(header),Buffer.from(secret)))return reply(403);
+  if(req.method!=='POST')return reply(405);
+  let u;try{u=await readJson(req,131072);}catch{return reply(400);}
+  if(!Number.isSafeInteger(u?.update_id))return reply(400);
+  const cb=u.callback_query,m=cb?.message||u.message,from=cb?.from||m?.from;
+  if(m?.chat?.type!=='private'||!Number.isSafeInteger(m.chat.id)||from?.is_bot||from?.id!==m.chat.id)return reply(200);
+  const t=now();prune(seen,t-3600000,5000);prune(visitors,t-60000,5000);
+  if(seen.has(u.update_id))return reply(200);
+  if(t-windowStart>=60000){windowStart=t;windowCount=0;}
+  if(active>=5||windowCount>=120)return reply(429);
+  if(visitors.has(m.chat.id)&&t-visitors.get(m.chat.id)<900){
+   seen.set(u.update_id,t);if(cb?.id)await api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});return reply(200);
+  }
+  seen.set(u.update_id,t);visitors.set(m.chat.id,t);windowCount++;active++;
+  try{
+   if(cb?.id)await api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});
+   const name=cb?(Object.hasOwn(screens,cb.data)?cb.data:'help'):route(m.text);
+   const screen=screens[name];
+   await api('sendMessage',{chat_id:m.chat.id,text:screen.text,reply_markup:{inline_keyboard:screen.rows},link_preview_options:{is_disabled:true}});
+   return reply(200);
+  }catch{
+   // Avoid re-sending a possibly delivered message after an ambiguous timeout.
+   return reply(200);
+  }finally{active--;}
+ }
+ return {handle,setup,enabled};
+}
