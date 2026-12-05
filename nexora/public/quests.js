@@ -43,7 +43,7 @@ $('install').onclick=async()=>{
  if(standalone()){
   $('install').disabled=true;
   try{
-   if(!challenge){const d=await request('/api/quests');state(d);}
+   if(!challenge||Number(challenge.split('.')[0])<Date.now()+5000){const d=await request('/api/quests');state(d);}
    const data=await request('/api/quests/install',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge,standalone:standalone()})});
    state(data);await refresh();tell(data.awarded?'Начислена +1 генерация!':'Награда уже получена.');
   }catch(e){tell(e.message);$('install').disabled=false;}return;
