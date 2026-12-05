@@ -91,7 +91,8 @@ const imageConcurrency=boundedInt(process.env.IMAGE_CONCURRENCY,2,1,4);
 let imageInFlight=0;
 async function protectedImage(req,res){
   const account=readStudioSession(req);
-  // Guests use the existing IP limiter and global concurrency limit.
+  if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&!account)return send(res,401,JSON.stringify({error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.'}),studioJson);
+  // Legacy guest mode is available only before the authenticated rollout.
   if(imageInFlight>=imageConcurrency)return send(res,503,JSON.stringify({error:'busy',message:'Генератор занят. Повторите запрос позже.'}),{...studioJson,'Retry-After':'5'});
   imageInFlight++;
   let reservationId=null,outcome='failure';
