@@ -57,7 +57,7 @@ export function normalizeTextRequest(value){
   const images = Array.isArray(value.images) ? value.images : [];
   if(images.length>3)throw new Error('Можно прикрепить не более трёх фотографий.');
   if(action==='create' && topic.length<4 && source.length<15 && images.length===0) throw new Error('Опишите тему или прикрепите материал для создания текста.');
-  if(action!=='create' && source.length<15 && images.length===0) throw new Error('Вставьте исходный текст или прикрепите фото/документ.');
+  if(action!=='create' && source.length<(action==='proofread'?1:15) && images.length===0) throw new Error('Вставьте исходный текст или прикрепите фото/документ.');
   if(typeof value.topic==='string' && value.topic.length>1500)throw new Error('Тема слишком длинная.');
   if(typeof value.source==='string' && value.source.length>16000)throw new Error('Исходный текст слишком длинный (максимум 16 000 символов).');
   return {action,format,tone,size,language,topic,source,requirements,images,targetWords};
@@ -95,8 +95,8 @@ export function readTextResponse(payload){
   let raw=typeof content==='string'?content:Array.isArray(content)?content.filter(x=>x?.type==='text'&&typeof x.text==='string').map(x=>x.text).join('\n'):'';
   raw=raw.replace(/<think>[\s\S]*?<\/think>/gi,'').trim();
   raw=raw.replace(/^\x60{3}(?:text|markdown)?\s*/i,'').replace(/\s*\x60{3}$/,'').trim();
-  if(!raw||raw.length<12)throw new Error('empty_text_response');
   raw=raw.replace(/^Вот (?:готовый |исправленный |переработанный )?текст:\s*/i,'').trim();
+  if(!raw)throw new Error('empty_text_response');
   return raw.slice(0,25000);
 }
 export function summarizeTextStats(value){
