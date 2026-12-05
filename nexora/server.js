@@ -46,6 +46,8 @@ const sessionSecret = process.env.SESSION_SECRET || '';
 const production = process.env.NODE_ENV === 'production';
 // Persistent, bounded browser session; the account service remains authoritative.
 const sessionSeconds=7*86400;
+const questUUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const telegramQuestUrl='https://t.me/+vYupqH4SPZk4OWUy';
 const imageStudioUrl = serviceUrls.image;
 
 function appUrl(req) {
@@ -120,7 +122,7 @@ function secureRandom(size = 32) {
   return crypto.randomBytes(size).toString('base64url');
 }
 
-function safeLoginNext(value){return ['/studio/image/','/studio/math/','/studio/text/','/studio/project/','/chat','/game','/billing.html'].includes(value)?value:null;}
+function safeLoginNext(value){return ['/studio/image/','/studio/math/','/studio/text/','/studio/project/','/chat','/game','/billing.html','/earn'].includes(value)?value:null;}
 function accountRequired(res){return send(res,401,JSON.stringify({error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.'}),{'Content-Type':'application/json; charset=utf-8'});}
 async function startLogin(req, res) {
   if (!clientSecret || clientSecret.length < 32 || !sessionSecret || sessionSecret.length < 32) {
@@ -144,7 +146,11 @@ async function startLogin(req, res) {
     device_signature: deviceSignature
   });
   const requestedMode = new URL(req.url, appUrl(req)).searchParams.get('mode');
-  if (requestedMode === 'register') params.set('mode', 'register');
+  if (requestedMode === 'register') {
+    params.set('mode', 'register');
+    const ref=new URL(req.url,appUrl(req)).searchParams.get('ref');
+    if(questUUID.test(ref||''))params.set('ref',ref);
+  }
   const imageState=new URL(req.url,appUrl(req)).searchParams.get('image_state')||'';
   const requestedStudio=new URL(req.url,appUrl(req)).searchParams.get('studio');
   const oauthCookie = Buffer.from(JSON.stringify({ state, verifier, redirectUri, studio:['image','math','text'].includes(requestedStudio)?requestedStudio:'image', imageState:/^[A-Za-z0-9_-]{43}$/.test(imageState)?imageState:null,billing:lobbyBilling&&new URL(req.url,appUrl(req)).searchParams.get('billing')==='1',next:safeLoginNext(new URL(req.url,appUrl(req)).searchParams.get('next')) })).toString('base64url');
@@ -206,7 +212,7 @@ const ARGOSHA_TOOLS = [
   { id: 'chat', name: 'NEXORA Chat', status: 'available', description: 'Удобный чат с ИИ, история диалогов и режим GPT.', url: '/chat' },
   { id: 'image', name: 'Создать картинку', status: 'available', description: 'Генерация и редактирование изображений.', url: requireAccount?serviceUrls.lobby+'/studio/image/':serviceUrls.image+'/' },
   { id: 'text', name: 'Создать текст', status: 'available', description: 'Писать, переписывать и редактировать тексты.', url: requireAccount?serviceUrls.lobby+'/studio/text/':serviceUrls.text+'/' },
-  { id: 'earn', name: 'Начать зарабатывать', status: 'soon', description: 'Новый раздел NEXORA.', url: '/earn' }
+  { id: 'earn', name: 'Начать зарабатывать', status: 'available', description: 'Квесты и реферальные награды.', url: '/earn' }
 ];
 const ARGOSHA_PROJECT_URL = serviceUrls.project+'/';
 const PROJECT_GENERATOR_BASE = serviceUrls.project;
@@ -1108,8 +1114,33 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     }
   }
 
-  if(req.method==='GET'&&['/earn','/earn/'].includes(url.pathname)){
-    return send(res,200,'<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Начать зарабатывать · NEXORA</title><link rel="icon" href="/nexora-mark.svg"><style>body{margin:0;min-height:100dvh;display:grid;place-items:center;background:Canvas;color:CanvasText;font:16px system-ui,-apple-system,sans-serif}main{box-sizing:border-box;width:min(100%,520px);padding:36px 24px;text-align:center}img{width:64px;height:64px;border-radius:16px}h1{font-size:clamp(28px,6vw,42px);letter-spacing:-.04em}p{opacity:.7}a{display:inline-block;margin-top:24px;padding:12px 20px;border-radius:14px;background:#7254be;color:white;text-decoration:none;font-weight:650}</style></head><body><main><img src="/nexora-mark.svg" alt="NEXORA"><h1>Начать зарабатывать</h1><p>Раздел готовится к запуску.</p><a href="/">В лобби</a></main></body></html>',{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'"});
+  const referral=/^\/r\/([0-9a-f-]{36})$/i.exec(url.pathname);
+  if(req.method==='GET'&&referral&&questUUID.test(referral[1])){
+    return redirect(res,'/auth/start?mode=register&next=%2Fearn&ref='+encodeURIComponent(referral[1]),{'Referrer-Policy':'no-referrer'});
+  }
+  if(req.method==='GET'&&['/earn','/earn/','/quests.js'].includes(url.pathname)){
+    const js=url.pathname==='/quests.js';
+    try{return send(res,200,await readPublicFile(join(publicDir,js?'quests.js':'earn.html')),{'Content-Type':js?'text/javascript; charset=utf-8':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",'Referrer-Policy':'no-referrer'});}
+    catch{return send(res,503,'Раздел квестов временно недоступен.');}
+  }
+  if(['/api/quests','/api/quests/install','/api/quests/telegram'].includes(url.pathname)){
+    const action=url.pathname==='/api/quests'?'status':url.pathname.endsWith('/install')?'install':'telegram';
+    if(req.method!==(action==='status'?'GET':'POST'))return send(res,405,'Method not allowed');
+    const account=readSession(req);
+    if(!account?.sessionId)return accountRequired(res);
+    if(action!=='status'&&req.headers.origin!==new URL(base).origin)return send(res,403,JSON.stringify({error:'origin_not_allowed'}),studioHeaders);
+    const tokenFor=exp=>signature('quest-install:'+account.id+':'+account.sessionId+':'+exp);
+    if(action==='install'){
+      let body;try{body=await readJson(req,2048);}catch{return send(res,400,JSON.stringify({error:'invalid_request'}),studioHeaders);}
+      const match=/^(\d{13})\.([A-Za-z0-9_-]{43})$/.exec(typeof body?.challenge==='string'?body.challenge:'');
+      if(!match||body.standalone!==true||Number(match[1])<Date.now()||Number(match[1])>Date.now()+600000||!crypto.timingSafeEqual(Buffer.from(match[2]),Buffer.from(tokenFor(match[1]))))return send(res,403,JSON.stringify({error:'installation_unconfirmed'}),studioHeaders);
+    }
+    try{
+      const data=await authSessionCall('/v1/internal/quests',{userId:account.id,sessionId:account.sessionId,action});
+      if(action==='telegram')return send(res,303,'',{Location:telegramQuestUrl,'Referrer-Policy':'no-referrer'});
+      const exp=Date.now()+600000;
+      return send(res,200,JSON.stringify({...data,installChallenge:exp+'.'+tokenFor(exp)}),studioHeaders);
+    }catch(error){return send(res,error.status===401?401:error.status===429?429:503,JSON.stringify({error:'quest_unavailable'}),studioHeaders);}
   }
   if (url.pathname === '/' || url.pathname === '/index.html') {
     try {
