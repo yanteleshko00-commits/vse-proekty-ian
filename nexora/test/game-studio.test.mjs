@@ -80,7 +80,14 @@ test('Lobby serves Game Studio and handles generation with built-in fallback',as
   assert.equal(js.status,200);
   assert.match(js.headers.get('content-type')||'',/javascript/);
   const tools=await fetch('http://127.0.0.1:'+port+'/api/argosha/tools').then(x=>x.json());
-  assert.ok(!tools.tools.some(t=>t.id==='game')); assert.ok(tools.tools.some(t=>t.id==='earn'&&t.status==='soon')); const lobby=await fetch('http://127.0.0.1:'+port+'/'); assert.equal(lobby.status,200); const lobbyHtml=await lobby.text(); assert.match(lobbyHtml,/<h3>Начать зарабатывать<\/h3>/); assert.doesNotMatch(lobbyHtml,/<h3>Сделать игру<\/h3>/); const earn=await fetch('http://127.0.0.1:'+port+'/earn'); assert.equal(earn.status,200); assert.match(await earn.text(),/Раздел готовится к запуску/);
+  assert.ok(!tools.tools.some(t=>t.id==='game')); assert.ok(tools.tools.some(t=>t.id==='earn'&&t.status==='available')); const lobby=await fetch('http://127.0.0.1:'+port+'/'); assert.equal(lobby.status,200); const lobbyHtml=await lobby.text(); assert.match(lobbyHtml,/<h3>Начать зарабатывать<\/h3>/); assert.doesNotMatch(lobbyHtml,/<h3>Сделать игру<\/h3>/); const earn=await fetch('http://127.0.0.1:'+port+'/earn'); assert.equal(earn.status,200); assert.match(await earn.text(),/Ваши квесты/);
+  const guest=await fetch('http://127.0.0.1:'+port+'/api/quests'); assert.equal(guest.status,401);
+  const claim=await fetch('http://127.0.0.1:'+port+'/api/quests/install',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); assert.equal(claim.status,401);
+  const ref='c901b274-7210-44bc-8297-948efcf09c13';
+  const invitation=await fetch('http://127.0.0.1:'+port+'/r/'+ref,{redirect:'manual'}); assert.equal(invitation.status,302); assert.equal(invitation.headers.get('location'),'/auth/start?mode=register&next=%2Fearn&ref='+ref);
+  const invalidRef=await fetch('http://127.0.0.1:'+port+'/r/not-a-code',{redirect:'manual'}); assert.equal(invalidRef.status,404);
+  const telegramGet=await fetch('http://127.0.0.1:'+port+'/api/quests/telegram'); assert.equal(telegramGet.status,405);
+
   const result=await fetch('http://127.0.0.1:'+port+'/api/game/generate',{
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({idea:'Космическая змейка с фруктами',type:'snake',level:'easy',color:'blue'})
