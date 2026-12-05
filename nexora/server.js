@@ -852,7 +852,9 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
 
   if(req.method === 'GET' && ['/chat','/chat/','/chat.html'].includes(url.pathname)){
     try{
-      const html=Buffer.from(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'chat.html')))),serviceUrls));
+      let chatPage=unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'chat.html')))),serviceUrls);
+      if(requireAccount)chatPage=chatPage.replace('<body class="nx-redesign">','<body class="nx-redesign" data-account-required="1">');
+      const html=Buffer.from(chatPage);
       const scriptHashes=[...html.toString('utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>"'sha256-"+crypto.createHash('sha256').update(m[1]).digest('base64')+"'").join(' ');
       return sendPublicAsset(req,res,'chat.html',html,{
         'Content-Type':'text/html; charset=utf-8',
