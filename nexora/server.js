@@ -1120,7 +1120,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   }
   if(req.method==='GET'&&['/earn','/earn/','/quests.js'].includes(url.pathname)){
     const js=url.pathname==='/quests.js';
-    try{return send(res,200,await readPublicFile(join(publicDir,js?'quests.js':'earn.html')),{'Content-Type':js?'text/javascript; charset=utf-8':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",'Referrer-Policy':'no-referrer'});}
+    try{return send(res,200,await readPublicFile(join(publicDir,js?'quests.js':'earn.html')),{'Content-Type':js?'text/javascript; charset=utf-8':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self' https://t.me; base-uri 'none'",'Referrer-Policy':'same-origin'});}
     catch{return send(res,503,'Раздел квестов временно недоступен.');}
   }
   if(['/api/quests','/api/quests/install','/api/quests/telegram'].includes(url.pathname)){
