@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {serviceConfig} from './nexora/runtime-config.js';
 import { validInternalToken } from './nexora/chat-core.js';
 
 // Separate security and accounting from presentation generation.
@@ -64,7 +65,17 @@ function takeRate(key, limit, period=60000) {
 }
 
 async function projectAuthCall(endpoint, body) {
-  if(projectServiceKey.length<32)throw Object.assign(Error('Сервис учёта NEXORA ID не настроен.'),{status:503});
+  if(projectServiceKey.length<32){
+    const token=String(process.env.NEXORA_CHAT_INTERNAL_TOKEN||'').trim();
+    const lobby=serviceConfig().lobby;
+    const final=/^\/v1\/internal\/usage\/([0-9a-f-]{36})\/finalize$/i.exec(endpoint);
+    const action=endpoint==='/v1/internal/session/validate'?'validate':endpoint==='/v1/internal/usage/reserve'?'reserve':final?'finalize':null;
+    if(!action||token.length<32)throw Object.assign(Error('Сервис учёта NEXORA ID не настроен.'),{status:503});
+    const response=await fetchImpl(lobby+'/internal/studio-auth',{method:'POST',headers:{'Content-Type':'application/json','x-nexora-studio':'project','x-nexora-studio-token':token},body:JSON.stringify({...body,action,...(final?{reservationId:final[1]}:{})}),signal:AbortSignal.timeout(20000),redirect:'error'});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw Object.assign(Error(data.message||'Не удалось подтвердить NEXORA ID.'),{status:[401,402,429].includes(response.status)?response.status:503});
+    return data;
+  }
   const response=await fetchImpl(AUTH_PUBLIC_URL+endpoint,{
     method:'POST',headers:{'Content-Type':'application/json','x-service-id':OAUTH_CLIENT_ID,'x-service-api-key':projectServiceKey},
     body:JSON.stringify(body),signal:AbortSignal.timeout(12000)
@@ -101,6 +112,7 @@ function guestAccount(req){
 async function projectWorkAccount(req){
   const bridge=validInternalToken(req.get('x-nexora-chat-token'),process.env.NEXORA_CHAT_INTERNAL_TOKEN||'');
   if(readProjectSession(req)||(bridge&&req.get('x-nexora-user-id')&&req.get('x-nexora-session-id')))return liveProjectAccount(req);
+  if(process.env.NEXORA_REQUIRE_ACCOUNT==='1')throw Object.assign(Error('Войдите в NEXORA ID перед генерацией.'),{status:401,code:'not_signed_in'});
   return guestAccount(req);
 }
 let activeProjectWork=0;
