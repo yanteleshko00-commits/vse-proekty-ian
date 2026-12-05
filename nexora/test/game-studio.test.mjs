@@ -84,7 +84,7 @@ test('Lobby serves Game Studio and handles generation with built-in fallback',as
   const guest=await fetch('http://127.0.0.1:'+port+'/api/quests'); assert.equal(guest.status,401);
   const claim=await fetch('http://127.0.0.1:'+port+'/api/quests/install',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); assert.equal(claim.status,401);
   const ref='c901b274-7210-44bc-8297-948efcf09c13';
-  const invitation=await fetch('http://127.0.0.1:'+port+'/r/'+ref,{redirect:'manual'}); assert.equal(invitation.status,302); assert.equal(invitation.headers.get('location'),'/auth/start?mode=register&next=%2Fearn&ref='+ref);
+  const invitation=await fetch('http://127.0.0.1:'+port+'/r/'+ref,{redirect:'manual'}); assert.equal(invitation.status,200); assert.match(await invitation.text(),/Приглашение в NEXORA/); const inviteScript=await fetch('http://127.0.0.1:'+port+'/quests-invite.js'); assert.equal(inviteScript.status,200); assert.match(await inviteScript.text(),/Вас пригласил/);
   const invalidRef=await fetch('http://127.0.0.1:'+port+'/r/not-a-code',{redirect:'manual'}); assert.equal(invalidRef.status,404);
   const telegramGet=await fetch('http://127.0.0.1:'+port+'/api/quests/telegram'); assert.equal(telegramGet.status,405);
 
