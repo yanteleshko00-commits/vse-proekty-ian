@@ -9,6 +9,7 @@ import {handleLobbyBilling,lobbyBillingEnabled} from './lobby-billing.js';
 const lobbyBilling=lobbyBillingEnabled();
 import {createStudioGateway,unifiedNavigation} from './studio-gateway.js';
 import {injectGenerationBalance} from './generation-balance.js';
+import {questPhoto} from './quest-photos.js';
 const requireAccount=process.env.NEXORA_REQUIRE_ACCOUNT==='1';
 const studioGateway=createStudioGateway(serviceUrls,{requireAccount,readAccount:readSession,verifyAccount:async a=>authSessionCall('/v1/internal/session/validate',{userId:a.id,sessionId:a.sessionId})});
 import {readPublicFile,sendPublicAsset} from './public-performance.js';
@@ -1114,13 +1115,27 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     }
   }
 
-  const referral=/^\/r\/([0-9a-f-]{36})$/i.exec(url.pathname);
-  if(req.method==='GET'&&referral&&questUUID.test(referral[1])){
-    return redirect(res,'/auth/start?mode=register&next=%2Fearn&ref='+encodeURIComponent(referral[1]),{'Referrer-Policy':'no-referrer'});
+  const photoRoute=/^\/quest-photo\/(hero|install|friends|telegram|purchase)$/.exec(url.pathname);
+  if(req.method==='GET'&&photoRoute){
+    const photo=await questPhoto(photoRoute[1]);
+    if(photo?.bytes)return send(res,200,photo.bytes,{'Content-Type':'image/jpeg','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});
+    return redirect(res,photo?.fallback||'/studio-art/project?v=2',{'Cache-Control':'public, max-age=60'});
   }
-  if(req.method==='GET'&&['/earn','/earn/','/quests.js'].includes(url.pathname)){
-    const js=url.pathname==='/quests.js';
-    try{return send(res,200,await readPublicFile(join(publicDir,js?'quests.js':'earn.html')),{'Content-Type':js?'text/javascript; charset=utf-8':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self' https://t.me; base-uri 'none'",'Referrer-Policy':'same-origin'});}
+  const referral=/^\/r\/([0-9a-f-]{36})$/i.exec(url.pathname);
+  const lookup=/^\/api\/referrals\/([0-9a-f-]{36})$/i.exec(url.pathname);
+  if(req.method==='GET'&&lookup&&questUUID.test(lookup[1])){
+    try{
+      const response=await fetch(authBase+'/v1/referrals/'+encodeURIComponent(lookup[1]),{redirect:'error',signal:AbortSignal.timeout(15000)});
+      if(response.status===404)return send(res,404,JSON.stringify({error:'not_found'}),studioHeaders);
+      if(!response.ok)throw Error('unavailable');
+      const data=await response.json();if(typeof data.name!=='string'||!data.name.trim()||data.name.length>60)throw Error('invalid');
+      return send(res,200,JSON.stringify({name:data.name}),studioHeaders);
+    }catch{return send(res,503,JSON.stringify({error:'referral_unavailable'}),studioHeaders);}
+  }
+  if(req.method==='GET'&&(referral&&questUUID.test(referral[1])||['/earn','/earn/','/quests.js','/quests-invite.js'].includes(url.pathname))){
+    const js=url.pathname.endsWith('.js');
+    const file=referral?'quest-invite.html':js?url.pathname.slice(1):'earn.html';
+    try{return send(res,200,await readPublicFile(join(publicDir,file)),{'Content-Type':js?'text/javascript; charset=utf-8':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'self' https://t.me; base-uri 'none'",'Referrer-Policy':referral?'no-referrer':'same-origin'});}
     catch{return send(res,503,'Раздел квестов временно недоступен.');}
   }
   if(['/api/quests','/api/quests/install','/api/quests/telegram'].includes(url.pathname)){
@@ -1139,7 +1154,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
       const data=await authSessionCall('/v1/internal/quests',{userId:account.id,sessionId:account.sessionId,action});
       if(action==='telegram')return send(res,303,'',{Location:telegramQuestUrl,'Referrer-Policy':'no-referrer'});
       const exp=Date.now()+600000;
-      return send(res,200,JSON.stringify({...data,installChallenge:exp+'.'+tokenFor(exp)}),studioHeaders);
+      return send(res,200,JSON.stringify({...data,shareUrl:new URL('/r/'+encodeURIComponent(data.code),process.env.RENDER_EXTERNAL_URL||serviceUrls.lobby).href,installChallenge:exp+'.'+tokenFor(exp)}),studioHeaders);
     }catch(error){return send(res,error.status===401?401:error.status===429?429:503,JSON.stringify({error:'quest_unavailable'}),studioHeaders);}
   }
   if (url.pathname === '/' || url.pathname === '/index.html') {

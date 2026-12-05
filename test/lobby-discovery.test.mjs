@@ -93,3 +93,35 @@ test('Lobby search, mobile geometry and tool navigation through actual gateway',
     }finally{await context.close()}
   }
 });
+
+test('Quest wizard asks device and browser, public invite shows name, no browser-mode reward', {timeout:30000}, async t=>{
+ const lobby=await start(t,'nexora/server.js');
+ const browser=await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{});
+ t.after(()=>browser.close());
+ const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'reduce'});
+ const code='c901b274-7210-44bc-8297-948efcf09c13';let claims=0;
+ await context.route('**/*',route=>{
+  const u=new URL(route.request().url());if(u.origin!==lobby)return route.abort();
+  if(u.pathname==='/api/quests')return route.fulfill({json:{code,shareUrl:lobby+'/r/'+code,earned:0,registrations:0,purchases:0,installed:false,telegram:false,installChallenge:'test'}});
+  if(u.pathname==='/api/me')return route.fulfill({json:{usage:{freeRequestsRemaining:3,paidCredits:0}}});
+  if(u.pathname==='/api/quests/install'){claims++;return route.fulfill({status:403,json:{}});}
+  if(u.pathname==='/api/referrals/'+code)return route.fulfill({json:{name:'Тестовый пользователь'}});
+  if(u.pathname.startsWith('/quest-photo/'))return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#ddd"/></svg>'});
+  return route.continue();
+ });
+ const page=await context.newPage();
+ await page.goto(lobby+'/earn');
+ await page.getByRole('button',{name:'Выполнить',exact:true}).click();
+ assert.equal(await page.locator('#stepCount').textContent(),'Вопрос 1 из 5');
+ assert.equal(await page.locator('#next').isDisabled(),true);
+ await page.getByRole('button',{name:'iPhone / iPad'}).click();await page.locator('#next').click();
+ await page.getByRole('button',{name:'Safari',exact:true}).click();await page.locator('#next').click();
+ await page.getByRole('button',{name:'Да, получилось'}).click();await page.locator('#next').click();
+ await page.getByRole('button',{name:'Да, приложение добавлено'}).click();await page.locator('#next').click();
+ await page.getByRole('button',{name:'Да, уже открыл'}).click();await page.locator('#next').click();
+ assert.equal(claims,0);assert.match(await page.locator('#message').textContent(),/открыто в браузере/);
+ assert.equal(await page.locator('.quest-photo').count(),4);
+ await page.goto(lobby+'/r/'+code);await page.getByRole('heading',{name:'Вас пригласил Тестовый пользователь'}).waitFor();
+ assert.equal(await page.locator('#register').getAttribute('href'),'/auth/start?mode=register&next=%2Fearn&ref='+code);
+ await context.close();
+});
