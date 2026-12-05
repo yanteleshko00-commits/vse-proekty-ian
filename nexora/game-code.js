@@ -440,14 +440,14 @@ export function gameTextProviders(){
   url:'https://api.groq.com/openai/v1/chat/completions',
   model:process.env.GAME_GROQ_MODEL||process.env.ARGOSHA_GROQ_MODEL||'openai/gpt-oss-20b'
  });
- if(process.env.OPENROUTER_API_KEY?.trim())providers.push({
-  name:'OpenRouter Code',key:process.env.OPENROUTER_API_KEY.trim(),
-  url:'https://openrouter.ai/api/v1/chat/completions',
-  // Prefer a listed coding-focused free model (Flint) rather than a random
-  // conversational router. Explicit GAME_* overrides remain supported.
-  model:process.env.GAME_OPENROUTER_MODEL||'recursive/flint-v1.0:free'
- });
  if(process.env.OPENROUTER_API_KEY?.trim()){
+  const configured=process.env.GAME_OPENROUTER_MODEL?.trim();
+  // Migrate explicit uses of the retired Flint model as well as the default.
+  const model=configured&&configured!=='recursive/flint-v1.0:free'?configured:'recursive/flint-v1.1:free';
+  providers.push({
+   name:'OpenRouter Code',key:process.env.OPENROUTER_API_KEY.trim(),
+   url:'https://openrouter.ai/api/v1/chat/completions',model
+  });
   // A separately hosted free fast model if the coding-specific pool is exhausted.
   // Paid models are never selected implicitly: override via GAME_* env only.
   const backup=process.env.GAME_OPENROUTER_FALLBACK_MODEL||'nvidia/nemotron-3.5-lightning:free';
@@ -588,9 +588,9 @@ async function generateWithAI(idea,secret,{fetchImpl=fetch,dimension='auto',onPr
     if(status===401||status===403)failures.add('auth');
     else if(gameProviderRetryable(status)||error.name==='TimeoutError')failures.add('temporary');
     else failures.add('invalid');
-    // Gemini returned 503 intermittently in production; retry once within the
-    // existing deadline instead of abandoning the model after one overload.
-    if(n===0&&provider.kind==='gemini'&&status!==429&&gameProviderRetryable(status)&&!availableGameProviders(direct,fetchImpl).some(p=>p.kind==='gemini'&&p.model!==provider.model)&&Date.now()+8000<deadline-(secret.length>=32?40000:0)){
+    // Give an untried coding provider time to respond before retrying an overloaded model.
+    const hasUntriedProvider=availableGameProviders(direct,fetchImpl).some(p=>p!==provider&&!tried.has(p));
+    if(n===0&&provider.kind==='gemini'&&status!==429&&gameProviderRetryable(status)&&!hasUntriedProvider&&Date.now()+8000<directDeadline){
      if(live)await new Promise(resolve=>setTimeout(resolve,1500));
      continue;
     }
@@ -627,6 +627,7 @@ async function generateWithAI(idea,secret,{fetchImpl=fetch,dimension='auto',onPr
  for(let i=0;i<direct.length;i++){
   if(tried.has(direct[i])||!availableGameProviders([direct[i]],fetchImpl).length)continue;
   if(Date.now()+5000>=directDeadline)break;
+  tried.add(direct[i]);
   try{return withDesign(await attempt(direct[i],i===0));}catch{}
  }
  if(secret.length>=32){try{return withDesign(await gateway());}catch{}}
