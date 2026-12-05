@@ -9,5 +9,5 @@ export function injectGenerationBalance(html,{billing=false}={}){
  else if(/<(?:a|button)\b[^>]*\bid="(?:public-login-link|login-link)"/.test(result))result=result.replace(/<(?:a|button)\b[^>]*\bid="(?:public-login-link|login-link)"[^>]*>/,m=>mark+m);
  else if(billing&&/<span class="secure">/.test(result))result=result.replace('<span class="secure">',mark+'<span class="secure">');
  else return result;
- return result.replace('</head>',css+'</head>').replace('</body>','<script src="/nx-balance.js?v=1" defer></script></body>');
+ return result.replace('</head>',css+'</head>').replace('</body>','<script src="/nx-balance.js?v=2" defer></script></body>');
 }

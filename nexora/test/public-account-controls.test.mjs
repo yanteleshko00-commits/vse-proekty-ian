@@ -25,7 +25,7 @@ import vm from 'node:vm';
 test('balance is beside auth controls and never embeds a personal count in shared HTML',()=>{
  const html=injectGenerationBalance(renderAccountControls(original,true));
  assert.match(html,/data-nx-balance="1"[^>]*>[\s\S]*?data-nx-balance-value>—<\/b><\/a><a class="login-button" id="public-login-link"/);
- assert.match(html,/src="\/nx-balance\.js\?v=1"/);
+ assert.match(html,/src="\/nx-balance\.js\?v=2"/);
  assert.equal(injectGenerationBalance(html),html);
  const studio=injectGenerationBalance('<html><head></head><body><header><a class="nx-signin" href="/">Аккаунт</a></header></body></html>');
  assert.match(studio,/data-nx-balance-value>—<\/b><\/a><a class="nx-signin"/);
@@ -45,4 +45,24 @@ test('balance sums only valid server data, distinguishes zero from unavailable a
  data.usage.paidCredits=null;events['nexora:balance-changed']();await tick();assert.equal(value.textContent,'—');
  status=401;events['nexora:balance-changed']();await tick();assert.equal(value.textContent,'—');assert.equal(item.href,'/auth/start?next=%2Fstudio%2Fmath%2F');
  assert.equal(calls,4);
+});
+
+test('generation responses refresh the actual server balance, including refunded failures',async()=>{
+ const script=readFileSync(new URL('../public/nx-balance.js',import.meta.url),'utf8');
+ const value={textContent:''},item={href:'',title:'',setAttribute(){},querySelector:()=>value};
+ const timers=new Map();let seq=0,credits=3,reads=0,requests=0;
+ const ctx=vm.createContext({document:{querySelectorAll:()=>[item],visibilityState:'visible',addEventListener(){}},location:{pathname:'/studio/math/',href:'https://lobby.test/studio/math/',origin:'https://lobby.test'},URL,AbortSignal,addEventListener(){},setInterval(){},setTimeout(fn){const id=++seq;timers.set(id,fn);return id;},clearTimeout:id=>timers.delete(id),fetch:async(url)=>{
+  if(url==='/api/me'){reads++;return {status:200,ok:true,json:async()=>({user:{id:'test'},usage:{freeRequestsRemaining:credits,paidCredits:0}})};}
+  requests++;return {status:200,ok:true};
+ }});
+ vm.runInContext(script,ctx);
+ const tick=()=>new Promise(r=>setImmediate(r));
+ const flush=async()=>{for(const [id,fn] of [...timers]){timers.delete(id);fn();}await tick();};
+ await tick();assert.equal(value.textContent,'3');
+ credits=2;await vm.runInContext("fetch('/studio/math/api/solve',{method:'POST'})",ctx);
+ await flush();assert.equal(value.textContent,'2');
+ credits=3;await vm.runInContext("fetch('/studio/math/api/solve',{method:'POST'})",ctx);
+ await flush();assert.equal(value.textContent,'3');
+ await vm.runInContext("fetch('https://outside.test/api/solve',{method:'POST'})",ctx);await flush();
+ assert.equal(reads,3);assert.equal(requests,3);
 });
