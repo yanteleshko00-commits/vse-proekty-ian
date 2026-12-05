@@ -845,6 +845,28 @@ body #phone .modal-content{width:100%;max-width:480px;max-height:calc(100dvh - 3
  body :is(input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],input[type=tel],input[type=url],input[type=date],input[type=time],textarea,select,[contenteditable=true]){font-size:max(16px,1em)!important;min-width:0;max-width:100%;box-sizing:border-box}
 }
 </style>
+
+<style id="nx-desktop-stability-20261205">
+@media (min-width: 1000px) {
+html,body{max-width:100%;overflow-x:clip}
+body :is(main,.shell,.wrap,.container,.workspace,.layout,.grid,.stage){min-width:0;box-sizing:border-box}
+body :is(.grid,.layout,.workspace)>*{min-width:0}
+body :is(img,video,canvas){max-width:100%}
+body :is(pre,.katex-display){max-width:100%;overflow-x:auto}
+body :is(input,textarea,select){min-width:0;max-width:100%}
+body :is(button,a,input,textarea,select):focus-visible{outline:2px solid var(--blue,#3478f6);outline-offset:3px}
+body :is(.tile,.stage,.workspace){scroll-margin-top:90px}
+}
+@media (min-width:1000px) and (max-height:850px){
+body :is(.hero,.intro){padding-top:24px;padding-bottom:24px}
+}
+@media (min-width:1000px) and (hover:hover) and (pointer:fine){
+body :is(.tile,.tile-top){will-change:auto}
+}
+@media (prefers-reduced-motion:reduce){
+body *,body *::before,body *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+</style>
 </body>
 </html>
 
