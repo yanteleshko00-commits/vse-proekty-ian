@@ -28,3 +28,28 @@ export function checkIntegerQuadratic(problem, answer) {
     verification:expected.map(x=>'при x = '+x+': '+(a*x*x)+' + ('+(b*x)+') + ('+c+') = 0').join('; ')+'.'
   };
 }
+
+
+// Recognize only the cancellable integer form (x² − a²)/(x − a) = b.
+// The denominator's excluded value survives cancellation.
+export function checkCancellableRationalEquation(problem, answer) {
+  if(typeof problem!=='string'||typeof answer!=='string'||/\d\s+\d/u.test(problem))return null;
+  const equation=problem.trim().replace(/^(?:реши(?:те)?(?:\s+(?:дробно-рациональное\s+)?уравнение)?)\s*[:.]?\s*/iu,'')
+    .replace(/[−–]/gu,'-').replace(/²/gu,'^2').replace(/х/giu,'x').replace(/\s+/gu,'');
+  const match=equation.match(/^\(x\^2-(\d{1,6})\)\/\(x([+-]\d{1,3})\)=([+-]?\d{1,6})[.!;]?$/iu);
+  if(!match)return null;
+  const excluded=-Number(match[2]),right=Number(match[3]);
+  if(Number(match[1])!==excluded*excluded)return null;
+  const root=right-excluded;
+  const result=answer.trim().replace(/^ответ\s*:\s*/iu,'').replace(/[−–]/gu,'-').replace(/х/giu,'x');
+  const noRoots=/^(?:действительных )?(?:корней|решений) нет(?:$|[.,;:!\s])/iu.test(result);
+  const number=result.match(/^(?:x\s*=\s*)?([+-]?\d{1,7})[.!]?$/iu);
+  if(!noRoots&&!number)return null;
+  const noSolution=root===excluded;
+  return {
+    valid:noSolution?noRoots:Boolean(number&&Number(number[1])===root),
+    verification:noSolution
+      ? 'Кандидат x = '+root+' обращает знаменатель в ноль и исключается из ОДЗ. Корней нет.'
+      : 'ОДЗ: x ≠ '+excluded+'. При x = '+root+' знаменатель равен '+(root-excluded)+', исходная дробь равна '+right+'.'
+  };
+}

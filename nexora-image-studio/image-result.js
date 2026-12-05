@@ -1,6 +1,6 @@
 const pngSignature=Buffer.from([137,80,78,71,13,10,26,10]);
 const dataUrl=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/;
-const desired={square:1,portrait:3/4,landscape:4/3,vertical:9/16,wide:16/9};
+export const ratioUnits=Object.freeze({square:[1,1],portrait:[3,4],landscape:[4,3],vertical:[9,16],wide:[16,9]});
 
 // Inspect the returned container before accepting a provider result.
 // The browser still decodes the actual preview; this is not a full decoder.
@@ -42,6 +42,7 @@ export function imageResultMetadata(value, ratio) {
     }
   }
   if(!width||!height||width>8192||height>8192||width*height>32_000_000)return null;
-  const expected=desired[ratio];
+  const units=Object.hasOwn(ratioUnits,ratio)?ratioUnits[ratio]:null;
+  const expected=units?units[0]/units[1]:null;
   return {mime,width,height,requestedRatio:ratio,ratioMatched:expected ? Math.abs(width/height/expected-1)<=0.035 : null};
 }

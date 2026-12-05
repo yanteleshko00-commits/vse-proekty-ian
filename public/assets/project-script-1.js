@@ -165,6 +165,19 @@ async function pollProjectStatus(jobId){
   }
   throw new Error(lastError?.message||"Связь с сервером потеряна. Обновите страницу для восстановления.");
 }
+function renderProjectOutline(project){
+  const panel=document.getElementById("project-outline");
+  const list=document.getElementById("project-outline-slides");
+  if(!panel||!list)return;
+  const titles=Array.isArray(project?.slides)
+    ? project.slides.map(slide=>typeof slide?.title==="string"?slide.title.trim():"").filter(Boolean).slice(0,100)
+    : [];
+  if(list.children.length===titles.length&&titles.every((title,index)=>list.children[index].textContent===title))return;
+  list.replaceChildren(...titles.map(title=>{
+    const item=document.createElement("li");item.textContent=title;return item;
+  }));
+  panel.hidden=!titles.length;
+}
 async function suggestProjectTopics(){
   const button=document.getElementById("suggestTopicsButton");
   const topicInput=document.getElementById("topic");
@@ -181,7 +194,7 @@ async function suggestProjectTopics(){
     if(!generated)throw new Error("ИИ не вернул тему проекта.");
     topicInput.placeholder="";
     topicInput.value=generated;topicInput.dispatchEvent(new Event("input",{bubbles:true}));
-    status.textContent="✨ Тема готова. Её можно изменить вручную.";
+    status.textContent=data.method?"Как исследовать: "+data.method:"Тема готова. Её можно изменить вручную.";
     topicInput.focus();
   }catch(error){
     topicInput.placeholder="Например: Снижение расхода электроэнергии";
@@ -193,6 +206,7 @@ async function createProject(){
 if(activeProjectPoll)return;
 try{if(JSON.parse(localStorage.getItem("vseProektyActiveJob")||"null")?.jobId){void resumeBackgroundJob();return;}}catch{}
 stopProgress();
+renderProjectOutline(null);
 const topic=val("topic");
 if(!topic){alert("Введите тему проекта.");document.getElementById("topic").focus();return;}
 
@@ -224,6 +238,7 @@ try{
   while(true){
     await new Promise(resolve=>setTimeout(resolve,2200));
     const state=await pollProjectStatus(started.jobId);
+    if(state.checkpoint?.project)renderProjectOutline(state.checkpoint.project);
     if(state.status==="completed"){data=state.result;break;}
     if(["failed","interrupted"].includes(state.status)){localStorage.removeItem("vseProektyActiveJob");throw new Error(state.error||"Фоновая генерация завершилась ошибкой.");}
     setGenerationProgress(state.progress||3,state.message||"⚙️ Сервер продолжает собирать проект. Можно свернуть сайт — задача останется на сервере.");
@@ -232,6 +247,7 @@ try{
   if(!data.project) throw new Error("ИИ не вернул проект.");
 
   projectData.ai=data.project;
+  renderProjectOutline(data.project);
   projectData.slides=data.project.slideCount||projectData.slides;
   projectData.files=data.files||[];
   projectData.fileErrors=Array.isArray(data.fileErrors)?data.fileErrors:[];
@@ -407,8 +423,9 @@ async function resumeBackgroundJob(){
   box.style.display="block";setGenerationProgress(3,"⚙️ Проверяем фоновую задачу...");
   try{while(true){
     const state=await pollProjectStatus(saved.jobId);
+    if(state.checkpoint?.project)renderProjectOutline(state.checkpoint.project);
     setGenerationProgress(state.progress||3,state.message||"⚙️ Проект создаётся на сервере...");
-    if(state.status==="completed"){const data=state.result;projectData={...saved.project,ai:data.project,slides:data.project?.slideCount||saved.project.slides,files:data.files||[],fileErrors:data.fileErrors||[]};saveProjectState();localStorage.removeItem("vseProektyActiveJob");showRestoredProject();return;}
+    if(state.status==="completed"){const data=state.result;renderProjectOutline(data.project);projectData={...saved.project,ai:data.project,slides:data.project?.slideCount||saved.project.slides,files:data.files||[],fileErrors:data.fileErrors||[]};saveProjectState();localStorage.removeItem("vseProektyActiveJob");showRestoredProject();return;}
     if(["failed","interrupted"].includes(state.status)){localStorage.removeItem("vseProektyActiveJob");throw new Error(state.error||"Не удалось создать проект.");}
     status.textContent="⚙️ Проект создаётся на сервере — можно пока пользоваться телефоном.";await new Promise(resolve=>setTimeout(resolve,2500));
   }}catch(e){if(e.terminal)try{localStorage.removeItem("vseProektyActiveJob");}catch{}status.textContent="⚠️ "+e.message;}finally{activeProjectPoll=null;createButton.disabled=false;}

@@ -336,3 +336,40 @@ test('stopping and resuming chat polls the same job without a second AI request'
  assert.equal(calls.filter(h=>h['X-NEXORA-Job']).length,1);
  assert.equal(read('chat'),null);
 });
+
+test('regenerating keeps the previous answer through errors and replaces it on success',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {runInNewContext}=await import('node:vm');
+ const page=await readFile(new URL('../public/chat.html',import.meta.url),'utf8');
+ const start=page.indexOf('  function chatPayload(');
+ const end=page.indexOf('  function showSignInNotice(');
+ const messages=[
+  {role:'user',content:'Ответь одной строкой. Встреча в среду.'},
+  {role:'assistant',content:'Старый ответ'}
+ ];
+ const current={id:'offline',model:'auto',messages};
+ const savedJob={id:'saved',context:{sessionId:'offline',replaceLast:true}};
+ const requests=[];
+ let fail=true;
+ const {askModel,canResumeChat}=runInNewContext(page.slice(start,end)+'\n({askModel,canResumeChat})',{
+  controller:null,lastError:'',TextEncoder,AbortController,
+  NXBackground:{run:async(_scope,_path,payload,options)=>{
+   requests.push({payload,context:options.context,resume:options.resume});
+   return fail?Response.json({message:'Provider unavailable'},{status:503}):Response.json({answer:'Среда'});
+  }},
+  setPending(){},renderAll(){},save(){},matchMedia:()=>({matches:true})
+ });
+ const previous=messages.at(-1);
+ await askModel(current,null,previous);
+ assert.equal(messages.at(-1),previous);
+ assert.equal(messages.length,2);
+ assert.equal(requests[0].payload.messages.length,1);
+ assert.equal(requests[0].context.replaceLast,true);
+ assert.equal(canResumeChat(current,savedJob),true);
+ fail=false;
+ await askModel(current,savedJob,previous);
+ assert.equal(requests[1].payload,null);
+ assert.equal(requests[1].resume,savedJob);
+ assert.equal(messages.length,2);
+ assert.equal(messages.at(-1).content,'Среда');
+});

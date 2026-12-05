@@ -8,6 +8,7 @@ import {handleAnalytics,injectAnalytics} from './visitor-analytics.js';
 import {serveBrand} from './brand.js';
 import http from 'node:http';
 import {imageResultMetadata} from './image-result.js';
+import {buildImagePrompt,frameGeneratedImage} from './image-framing.js';
 import {requestGeminiImage, requestGeminiImageRelay, firstImageProvider, DEFAULT_IMAGE_MODEL} from './gemini-image.js';
 import crypto from 'node:crypto';
 import { internalAliceTokenValid, imageStudioAliceReady, forwardAliceText } from './alice-text.js';
@@ -369,7 +370,7 @@ async function requestAliceImage({ apiKey, folderId, modelPrompt, ratio, detaile
   }
   return { image: 'data:' + mime + ';base64,' + bytes.toString('base64'), provider: 'Alice AI ART', model: 'Alice AI ART 3.0' };
 }
-async function requestGigaChatImage({ modelPrompt, ratio, detailed, signal }) {
+async function requestGigaChatImage({ modelPrompt, styleInstruction, ratio, detailed, signal }) {
   const token = await getGigaChatAccessToken();
   const orientation = {
     square: 'квадратная композиция 1:1',
@@ -379,7 +380,7 @@ async function requestGigaChatImage({ modelPrompt, ratio, detailed, signal }) {
     wide: 'широкая альбомная композиция 16:9'
   }[ratio];
   const systemPrompt = 'Ты — профессиональный художник и генератор изображений. Создавай оригинальную визуальную работу строго по описанию пользователя. Стиль: ' +
-    modelPrompt.slice(modelPrompt.indexOf('Visual style:') + 14) +
+    styleInstruction +
     '. Компоновка: ' + orientation +
     (detailed ? '. Максимально тщательно проработай мелкие детали, фактуры и освещение.' : '');
   const upstream = await fetch('https://api.giga.chat/v1/chat/completions', {
@@ -493,33 +494,33 @@ async function generateNexoraImage(req, res) {
   const relayToken=String(process.env.NEXORA_IMAGE_RELAY_TOKEN||'').trim();
   const relayReady=relayToken.length>=32;
   const geminiModel=String(process.env.GEMINI_IMAGE_MODEL||DEFAULT_IMAGE_MODEL).trim()||DEFAULT_IMAGE_MODEL;
+  const styleInstruction=imageStyles[style];
+  const modelPrompt=buildImagePrompt({prompt,style:styleInstruction,ratio,detailed,editing:Boolean(imageFile)});
   const providers = [];
   if(relayReady)providers.push({name:'Gemini',run:signal=>requestGeminiImageRelay({
-    token:relayToken,modelPrompt:prompt+'. Visual style: '+imageStyles[style]+(detailed?'. Fine details, carefully rendered textures, balanced composition.':''),
+    token:relayToken,modelPrompt,
     ratio,imageFile,signal,imageMime
   })});
   else if(geminiKey)providers.push({name:'Gemini',run:signal=>requestGeminiImage({
-    apiKey:geminiKey,model:geminiModel,modelPrompt:prompt+'. Visual style: '+imageStyles[style]+(detailed?'. Fine details, carefully rendered textures, balanced composition.':''),
+    apiKey:geminiKey,model:geminiModel,modelPrompt,
     ratio,imageFile,signal,imageMime
   })});
   if (yandexKey && yandexFolderId && !imageFile) providers.push({ name: 'Alice AI ART', run: signal => requestAliceImage({
     apiKey: yandexKey, folderId: yandexFolderId,
-    modelPrompt: prompt + '. Visual style: ' + imageStyles[style] + (detailed ? '. Fine details, carefully rendered textures, balanced composition.' : ''),
+    modelPrompt,
     ratio, detailed, signal
   }) });
   // Keep configured alternatives after Gemini and Alice; never use text-to-image for photo edits.
   if (openAIKey) providers.push({ name: 'OpenAI', run: signal => requestOpenAIImage({
     apiKey: openAIKey,
-    modelPrompt: prompt + '. Visual style: ' + imageStyles[style] +
-      (detailed ? '. Fine details, carefully rendered textures, balanced composition.' : ''),
+    modelPrompt,
     size: imageSizes[ratio],
     detailed,
     imageFile,
     signal
   }) });
   if (hasGigaChat && !imageFile) providers.push({ name: 'GigaChat', run: signal => requestGigaChatImage({
-    modelPrompt: prompt + '. Visual style: ' + imageStyles[style] +
-      (detailed ? '. Fine details, carefully rendered textures, balanced composition.' : ''),
+    modelPrompt, styleInstruction,
     ratio,
     detailed,
     signal
@@ -546,10 +547,11 @@ async function generateNexoraImage(req, res) {
         return {...result, metadata};
       }
     })));
+    const output=imageFile?winner:await frameGeneratedImage(winner.image,winner.metadata);
     console.info('NEXORA image generated:',winner.provider,winner.model);
     return send(res, 200, JSON.stringify({
-      image: winner.image,
-      metadata: winner.metadata,
+      image: output.image,
+      metadata: output.metadata,
       provider: winner.provider,
       model: winner.model,
       providerOrder: providers.map(provider => provider.name)
@@ -570,10 +572,13 @@ async function generateNexoraImage(req, res) {
       item.provider === 'OpenAI' &&
       ['insufficient_quota', 'billing_hard_limit_reached', 'credit_balance_exhausted'].includes(item.code)
     );
-    const message = details.length > 1
-      ? 'Ни один подключённый генератор не завершил создание изображения. ' +
-        details.map(item => item.provider + ': ' + item.message).join(' ')
-      : (details[0]?.message || 'Все подключённые генераторы изображений временно недоступны.');
+    const editAtCapacity = Boolean(imageFile && details.length && details.every(item=>item.status===429));
+    const message = editAtCapacity
+      ? 'Лимит ИИ-редактирования исчерпан. Повторите попытку позже с тем же изображением.'
+      : details.length > 1
+        ? 'Ни один подключённый генератор не завершил создание изображения. ' +
+          details.map(item => item.provider + ': ' + item.message).join(' ')
+        : (details[0]?.message || 'Все подключённые генераторы изображений временно недоступны.');
     console.error('NEXORA image providers failed:', JSON.stringify(details.map(({ provider, status, code, stage, oauthScope, detail, authAttempts }) => ({
       provider, status, code, stage, ...(oauthScope ? { oauthScope } : {}),
       ...(detail ? { detail } : {}), ...(authAttempts ? { authAttempts } : {})

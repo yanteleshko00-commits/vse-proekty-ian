@@ -38,9 +38,9 @@ const withWordCount=normalizeTextRequest({action:'create',topic:'Подробн�
 assert.equal(withWordCount.targetWords,500);
 assert.match(buildTextPrompt(withWordCount),/ориентир 500 слов/);
 assert.equal(normalizeTextRequest({action:'create',topic:'Короткий рассказ о космосе'}).targetWords,null);
-for(const invalid of [49,1201,25.5,'слова'])assert.throws(
+for(const invalid of [19,1201,25.5,'слова'])assert.throws(
   ()=>normalizeTextRequest({action:'create',topic:'Рассказ о космосе',targetWords:invalid}),
-  /от 50 до 1200/);
+  /от 20 до 1200/);
 assert.throws(()=>normalizeTextRequest({action:'rewrite',source:'кратко'}),/источник|исходный текст/i);
 assert.throws(()=>normalizeTextRequest({action:'create',topic:'а'}),/тему/);
 assert.throws(()=>normalizeTextRequest({action:'create',topic:'тема',source:'x'.repeat(17000)}),/длинный/);
@@ -78,7 +78,7 @@ assert.match(html,/\.topic-wizard:not\(\[hidden\]\)/);
 assert.doesNotMatch(js,/wizardStep===index/);
 assert.match(js,/function wizardWordCount\(/);
 assert.match(js,/targetWords=action==="create"/);
-assert.match(html,/id="wizard-word-count" type="number" min="50" max="1200"/);
+assert.match(html,/id="wizard-word-count" type="number" min="20" max="1200"/);
 assert.match(html,/aria-valuemax="6"/);
 assert.doesNotMatch(html,/id="size"/);
 assert.match(html,/wizard-active #generate/);

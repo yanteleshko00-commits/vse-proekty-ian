@@ -19,9 +19,11 @@ test('text bridge uses a bounded fallback when provider output ignores language 
     'Explain why the fact supports your position. '+
     'Finally, acknowledge one limitation and describe a sensible next step. Keep the wording accessible.');
   const alternateRussian='Подготовка аргумента начинается с надёжного источника и проверки приведённых фактов.';
+  const moderateDraft=longEnglish.split(' ').slice(0,39).join(' ')+'.';
   const cases=[
     {targetWords:50, first:alternateRussian,second:longEnglish,expected:longEnglish},
     {targetWords:50, first:'Clear writing connects every claim with reliable evidence.',second:longEnglish,expected:longEnglish},
+    {targetWords:50, first:moderateDraft,second:longEnglish,expected:longEnglish},
     {targetWords:120, first:longEnglish,second:'This shorter answer offers even less detail about the topic.',expected:longEnglish}
   ];
   for(const [index,entry] of cases.entries()){
@@ -38,7 +40,7 @@ test('text bridge uses a bounded fallback when provider output ignores language 
     mock.mock.restore();
     assert.equal(status,200);
     assert.equal(result.text,entry.expected);
-    assert.equal(result.wordCountWithinTarget,index<2);
+    assert.equal(result.wordCountWithinTarget,index<3);
     assert.equal(calls.length,2);
   }
 });

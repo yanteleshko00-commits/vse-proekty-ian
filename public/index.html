@@ -18,7 +18,7 @@
 
 <title>Генератор проектов | Все проекты #Ian</title><script src="/nexora-app-dock.js?v=12"></script>
 
-<link rel="stylesheet" href="/assets/project-core.css?v=2">
+<link rel="stylesheet" href="/assets/project-core.css?v=3">
 
 
 
@@ -473,6 +473,10 @@ body.nx-redesign .nx-project-hero::before,body.nx-redesign .nx-project-hero::aft
 <div class="progress-top"><span>Создание проекта</span><span class="reasoning-indicator" id="thinkingIndicator"><span class="reasoning-orb" aria-hidden="true"><i style="--dot:0"></i><i style="--dot:1"></i><i style="--dot:2"></i><i style="--dot:3"></i><i style="--dot:4"></i><i style="--dot:5"></i><i style="--dot:6"></i><i style="--dot:7"></i><i style="--dot:8"></i><i style="--dot:9"></i></span><span id="thinkingLabel">Размышление</span></span></div>
 <div class="nx-project-motion" id="nx-project-motion" aria-hidden="true"><div class="nx-slide nx-slide-a"><i></i><b></b><i></i></div><div class="nx-slide nx-slide-b"><i></i><i></i><i></i></div><div class="nx-slide nx-slide-c"><b></b><i></i><i></i></div></div><div class="progress"><div class="progress-bar" id="progressBar"></div></div>
 <div class="progress-status" id="status">🔎 Анализируем тему...</div>
+<details id="project-outline" class="progress-outline" hidden>
+  <summary>План презентации</summary>
+  <ol id="project-outline-slides"></ol>
+</details>
 
 <div class="project-result" id="projectResult">
 <div class="ready"><div class="ready-title">✅ Проект готов — 100%</div><div id="readyTopic"></div></div>
@@ -651,7 +655,7 @@ body.nx-redesign .nx-project-hero::before,body.nx-redesign .nx-project-hero::aft
 <button class="menu-btn" data-project-action="action-23">ⓘ Информация</button>
 </div></div>
 
-<script src="/assets/project-script-1.js?v=20261202-discovery"></script>
+<script src="/assets/project-script-1.js?v=20261205-outline"></script>
 
 <script id="theme-and-splash-script" src="/assets/project-script-2.js?v=10"></script>
 
