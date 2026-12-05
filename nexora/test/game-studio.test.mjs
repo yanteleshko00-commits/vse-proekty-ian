@@ -80,7 +80,7 @@ test('Lobby serves Game Studio and handles generation with built-in fallback',as
   assert.equal(js.status,200);
   assert.match(js.headers.get('content-type')||'',/javascript/);
   const tools=await fetch('http://127.0.0.1:'+port+'/api/argosha/tools').then(x=>x.json());
-  assert.ok(tools.tools.some(t=>t.id==='game'&&t.status==='available'));
+  assert.ok(!tools.tools.some(t=>t.id==='game')); assert.ok(tools.tools.some(t=>t.id==='earn'&&t.status==='soon')); const lobby=await fetch(base+'/'); assert.equal(lobby.status,200); const lobbyHtml=await lobby.text(); assert.match(lobbyHtml,/<h3>Начать зарабатывать<\/h3>/); assert.doesNotMatch(lobbyHtml,/<h3>Сделать игру<\/h3>/); const earn=await fetch(base+'/earn'); assert.equal(earn.status,200); assert.match(await earn.text(),/Раздел готовится к запуску/);
   const result=await fetch('http://127.0.0.1:'+port+'/api/game/generate',{
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({idea:'Космическая змейка с фруктами',type:'snake',level:'easy',color:'blue'})
