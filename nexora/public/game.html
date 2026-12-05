@@ -676,7 +676,10 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
 :root:not([data-theme="light"]) body.nx-redesign :is(.free-generations-note,.phone-tile,.support,.step-number,.check-mark,.check-plus,.badge){background:transparent!important;color:var(--nx-ink)!important;border-color:var(--nx-line)!important;box-shadow:none!important}
 :root:not([data-theme="light"]) body.nx-redesign :is(.nx-project-footer,.nx-footer-links,.footer-grid,.footer-col,.footer-links,.footer-bottom){background:transparent!important;color:var(--nx-muted)!important}
 }
-</style></head>
+</style><style id="nx-live-assembly-style">
+.nx-assembly{width:100%;height:clamp(170px,35vw,260px);display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 70%,#2c3750,#191e30 70%)}.nx-assembly svg{display:block;width:100%;height:100%;max-width:520px}.nx-assembly-car,.nx-assembly-world{display:none}.nx-assembly[data-kind="car"] .nx-assembly-car,.nx-assembly[data-kind="world"] .nx-assembly-world{display:inline}.nx-build-part{opacity:0;transform:translateY(-13px);transition:opacity .55s ease,transform .65s cubic-bezier(.2,.8,.2,1)}.nx-build-part.is-built{opacity:1;transform:translateY(0)}.nx-assembly-object{min-height:36px;padding:8px 12px;color:#e3e7fb;font-size:13px;font-weight:650;overflow-wrap:anywhere}.nx-assembly-note{padding:0 12px 12px;font-size:11px;line-height:1.45;color:#adb7d2}.nx-live-tag{font-family:inherit}.nx-live-top #nx-live-count{font:inherit;white-space:normal;text-align:right}.nx-assembly[data-phase="reviewing"] svg,.nx-assembly[data-phase="validating"] svg{filter:drop-shadow(0 0 8px #95a8ff35)}@media(prefers-reduced-motion:reduce){.nx-build-part{transition:none;transform:none}}
+</style>
+</head>
 <body class="nx-redesign">
 <header class="top"><div class="top-inner">
  <a class="brand" href="/"><span class="logo"><img class="nx-brand-img" src="/nexora-mark.svg?v=2" alt="" aria-hidden="true" decoding="async"></span><span><strong>NEXORA</strong><small>GAME STUDIO</small></span></a>
@@ -719,9 +722,34 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
    <div id="ai-placeholder" class="stage">
     <span class="stage-icon">🎮</span>
     <div id="ai-loading" class="ai-build-scene nx-live-build" hidden>
-     <div class="nx-live-top"><span class="nx-live-dot"></span><strong id="nx-live-provider">Подключение к ИИ</strong><span id="nx-live-count">0 символов</span></div>
-     <div class="nx-live-file"><span>⌘</span> game.html <span class="nx-live-tag">LIVE SOURCE</span></div>
-     <pre id="nx-live-source" aria-label="Поступающий исходный код игры">Ожидаю первые строки кода…</pre>
+     <div class="nx-live-top"><span class="nx-live-dot"></span><strong id="nx-live-provider">Подключение к ИИ</strong><span id="nx-live-count">Подготовка</span></div>
+     <div class="nx-live-file"><span>Сборка мира</span><span class="nx-live-tag">СХЕМА</span></div>
+     <div id="nx-live-scene" class="nx-assembly" data-kind="world" data-phase="waiting" aria-hidden="true">
+      <svg viewBox="0 0 360 220" xmlns="http://www.w3.org/2000/svg">
+       <defs>
+        <linearGradient id="nx-build-ground" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#30384b"/><stop offset="1" stop-color="#171e2b"/></linearGradient>
+        <linearGradient id="nx-build-body" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#c1ccff"/><stop offset=".45" stop-color="#8f9ffc"/><stop offset="1" stop-color="#5a63be"/></linearGradient>
+        <pattern id="nx-build-grid" width="18" height="18" patternUnits="userSpaceOnUse"><path d="M18 0H0V18" fill="none" stroke="#93a6d2" stroke-opacity=".14"/></pattern>
+       </defs>
+       <path d="M18 151 180 65 342 151 180 211Z" fill="url(#nx-build-ground)" stroke="#56647e"/>
+       <path d="M18 151 180 65 342 151 180 211Z" fill="url(#nx-build-grid)"/>
+       <g class="nx-build-part nx-build-road"><path d="m52 160 148-80 104 48-148 67Z" fill="#404958" stroke="#8c9ab4"/><path d="m105 177 147-77" stroke="#e2e8f4" stroke-width="2" stroke-dasharray="10 9"/></g>
+       <g class="nx-build-part nx-build-environment" fill="#5a9b91" stroke="#b3d5d0" stroke-width=".8"><path d="m55 125 15-33 15 33-15 8Z"/><path d="m82 108 11-27 12 27-12 6Z"/><path d="m287 116 17-38 17 38-17 8Z"/><path d="m310 145 12-29 12 29-12 6Z"/></g>
+       <g class="nx-assembly-car">
+        <g class="nx-build-part nx-build-chassis"><path d="m102 132 94-48 61 31-96 48Z" fill="#8a94b5" stroke="#c3d0f0"/><path d="M102 132v13l59 30v-12l96-48v13l-96 47Z" fill="#4a5675" stroke="#8895b5"/></g>
+        <g class="nx-build-part nx-build-wheels" fill="#171c26" stroke="#aab9d4" stroke-width="1.5"><ellipse cx="124" cy="147" rx="13" ry="17"/><ellipse cx="218" cy="101" rx="12" ry="15"/><ellipse cx="247" cy="132" rx="13" ry="17"/><ellipse cx="158" cy="174" rx="14" ry="18"/><ellipse cx="124" cy="147" rx="5" ry="7" fill="#667792"/><ellipse cx="218" cy="101" rx="5" ry="6" fill="#667792"/><ellipse cx="247" cy="132" rx="5" ry="7" fill="#667792"/><ellipse cx="158" cy="174" rx="5" ry="7" fill="#667792"/></g>
+        <g class="nx-build-part nx-build-body"><path d="m105 125 33-16 21-24 45-23 27 14 14 24 16 11-96 50-60-30Z" fill="url(#nx-build-body)" stroke="#d7ddff" stroke-width="1.2"/><path d="m143 111 19-23 42-22 20 12-42 23Z" fill="#23334d" stroke="#8ca7dc"/><path d="m182 101 42-23 13 24-42 21Z" fill="#394e73"/><path d="m105 125 60 30v6l-60-30Z" fill="#626fab"/><path d="m165 155 96-44v6l-96 44Z" fill="#4e5e9f"/><path d="m113 128 15 8m25 12 11 6" stroke="#f4f3d9" stroke-width="3" stroke-linecap="round"/></g>
+       </g>
+       <g class="nx-assembly-world">
+        <g class="nx-build-part nx-build-platform"><path d="m101 129 77-41 80 40-78 41Z" fill="#7586bf" stroke="#c1cfff"/><path d="M101 129v15l79 40v-15l78-41v15l-78 41Z" fill="#434f75" stroke="#98a9d8"/></g>
+        <g class="nx-build-part nx-build-objects" fill="#7ba9c8" stroke="#c0ddfa"><path d="m117 119 22-12 22 12v26l-22 12-22-12Z"/><path d="m201 91 19-10 19 10v27l-19 10-19-10Z"/><path d="m180 145 18-9 18 9v15l-18 10-18-10Z"/></g>
+        <g class="nx-build-part nx-build-player"><path d="m178 103 13 7 0 19-13 7-13-7v-19Z" fill="#b3a5ff" stroke="#e1d8ff"/><circle cx="178" cy="97" r="9" fill="#cbd3ff"/></g>
+       </g>
+       <g class="nx-build-part nx-build-controls"><path d="M30 30h25v25H30zM305 30h25v25h-25z" fill="#33435d" stroke="#91a4d5" rx="5"/><path d="M42 35v15m-7-7h14m264 0h9" stroke="#d5ddf9" stroke-width="2" stroke-linecap="round"/></g>
+      </svg>
+     </div>
+     <div id="nx-live-object" class="nx-assembly-object" aria-live="polite">Подготовка схемы мира</div>
+     <div class="nx-assembly-note">Условная визуализация по мере поступления данных. Готовая игра появится после проверки.</div>
      <div class="nx-live-bottom" id="nx-live-phase" role="status">Ожидание ответа модели</div>
     </div>
     <strong id="ai-placeholder-title">Игра появится здесь</strong>
@@ -846,7 +874,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
  </div>
 </div>
 <script src="/game.js"></script>
-<script src="/game-builder.js?v=20261204-3" defer></script>
+<script src="/game-builder.js?v=20261205-assembly1" defer></script>
 <style id="nexora-argosha-widget-style">
 
 /* Shared Argosha launcher across NEXORA sites: one widget, no duplicate AI keys. */
