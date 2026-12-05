@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
+import {createHmac} from 'node:crypto';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createStudioGateway,unifiedNavigation,studioSource,allowedStudioRoute} from '../studio-gateway.js';
+import {createStudioGateway,unifiedNavigation,studioSource,allowedStudioRoute,studioAccountHeaders} from '../studio-gateway.js';
 import {createStudioTicketStore} from '../studio-ticket-store.js';
 
 const services={image:'https://image.test',math:'https://math.test',text:'https://text.test',project:'https://project.test',lobby:'https://lobby.test',publicLobby:'https://public.test'};
@@ -65,4 +66,41 @@ test('cold studio retries GET then renders HTML; exhausted dependency shows reco
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
  try{let r=await fetch(base+'/studio/math/');assert.equal(r.status,200);assert.equal(calls,2);assert.match(await r.text(),/Math Studio/);broken=true;r=await fetch(base+'/studio/math/');assert.equal(r.status,503);assert.equal(calls,5);assert.match(await r.text(),/Студия подключается/);assert.match(r.headers.get('content-type'),/text\/html/);r=await fetch(base+'/studio/math/api/solve',{method:'POST',headers:{'content-type':'application/json'},body:'{}'});assert.equal(calls,6);assert.equal(r.status,502);}
  finally{await new Promise(r=>server.close(r));}
+});
+
+test('shared account bridge uses only verified server identity and studio-specific credentials',async()=>{
+ const env={MATH_BRIDGE_TOKEN:'m'.repeat(40),TEXT_BRIDGE_TOKEN:'t'.repeat(40),NEXORA_STUDIO_AUTH_TOKEN:'i'.repeat(40),NEXORA_CHAT_INTERNAL_TOKEN:'p'.repeat(40)};
+ const user={id:'11111111-1111-4111-8111-111111111111',sessionId:'22222222-2222-4222-8222-222222222222'};
+ for(const k of ['math','text','image']){
+  const h=studioAccountHeaders(k,user,env,()=>1000);
+  const [name,token]=h.Cookie.split('='),[v,sig]=token.split('.');
+  const data=JSON.parse(Buffer.from(v,'base64url').toString());
+  assert.equal(name,k==='image'?'nexora_image_session':'nx_'+k+'_session');
+  assert.equal(data.userId,user.id);assert.equal(data.sessionId,user.sessionId);
+  assert.equal(data.exp??data.expiresAt,301000);
+  const key=k==='math'?env.MATH_BRIDGE_TOKEN:k==='text'?env.TEXT_BRIDGE_TOKEN:env.NEXORA_STUDIO_AUTH_TOKEN;
+  assert.equal(sig,createHmac('sha256',key).update((k==='image'?'image-studio-session-v1:':k+':session:')+v).digest('base64url'));
+ }
+ assert.equal(studioAccountHeaders('math',user,{}),null);
+ assert.equal(studioAccountHeaders('project',null,env),null);
+ const calls=[];let account=null,revoked=false;
+ const handler=createStudioGateway(services,{env,requireAccount:true,readAccount:()=>account,verifyAccount:async()=>{if(revoked)throw Object.assign(Error('revoked'),{status:401});},fetcher:async(url,options)=>{
+  calls.push({url,options});
+  return url.endsWith('/')?new Response('<html><a class="nx-signin" href="/auth/start">Войти</a></html>',{headers:{'content-type':'text/html'}}):new Response('{"ok":true}',{headers:{'content-type':'application/json'}});
+ }});
+ const server=createServer(async(req,res)=>{const base='http://127.0.0.1:'+server.address().port;await handler(req,res,new URL(req.url,base),base);});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
+ try{
+  const post=()=>fetch(base+'/studio/project/api/chat',{method:'POST',headers:{'content-type':'application/json','x-nexora-user-id':'forged','x-nexora-session-id':'forged','x-nexora-chat-token':'forged',cookie:'nexora_session=private; projects_guest=abc'},body:'{}'});
+  assert.equal((await post()).status,401);assert.equal(calls.length,0);
+  account=user;revoked=true;assert.equal((await post()).status,401);assert.equal(calls.length,0);
+  revoked=false;assert.equal((await post()).status,200);
+  assert.equal(calls[0].options.headers['x-nexora-user-id'],user.id);
+  assert.equal(calls[0].options.headers['x-nexora-session-id'],user.sessionId);
+  assert.equal(calls[0].options.headers['x-nexora-chat-token'],env.NEXORA_CHAT_INTERNAL_TOKEN);
+  assert.equal(calls[0].options.headers.Cookie,undefined);
+  const page=await fetch(base+'/studio/math/');assert.match(await page.text(),/href="\/"[^>]*>Аккаунт/);
+  assert.equal(calls[1].options.headers['x-nexora-gateway-view'],'1');
+  account=null;const guest=await fetch(base+'/studio/math/');assert.match(await guest.text(),/auth\/start\?next=%2Fstudio%2Fmath%2F/);
+ }finally{await new Promise(r=>server.close(r));}
 });
