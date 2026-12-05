@@ -106,7 +106,7 @@ test('Shared iframe is only allowed from known NEXORA origins, with clear histor
 test('Argosha embed and local fallback respond over HTTP without provider secrets',async()=>{
  const port=21000+process.pid%18000;
  const child=spawn(process.execPath,[join(here,'server.js')],{
-  env:{...process.env,PORT:String(port),OPENROUTER_API_KEY:'',GROQ_API_KEY:''},stdio:'ignore'
+  env:{...process.env,NEXORA_REQUIRE_ACCOUNT:'0',PORT:String(port),OPENROUTER_API_KEY:'',GROQ_API_KEY:''},stdio:'ignore'
  });
  try{
   let ready=false;
