@@ -91,3 +91,30 @@ test('Lobby search, mobile geometry and tool navigation through actual gateway',
     }finally{await context.close()}
   }
 });
+
+
+/* Temporary one-shot live QA. Never merge into main. */
+if(process.env.GITHUB_HEAD_REF==='qa/live-generators-20261205'){
+test('Real Game Studio asynchronous generation using the browser protocol', {timeout:480000},async()=>{
+ const {randomUUID}=await import('node:crypto');
+ const base='https://nexora-lobby.onrender.com',id=randomUUID(),wait=ms=>new Promise(r=>setTimeout(r,ms));
+ const sanitize=x=>String(x||'').replace(/(?:sk-[A-Za-z0-9_-]+|Bearer\s+\S+|https?:\/\/\S+)/gi,'[redacted]').slice(0,160);
+ async function send(body,extra={}){
+  const res=await fetch(base+'/api/game/code',{method:'POST',headers:{'Content-Type':'application/json','Origin':base,...extra},body:JSON.stringify(body),signal:AbortSignal.timeout(25000),redirect:'error'});
+  return {status:res.status,d:await res.json().catch(()=>null)};
+ }
+ let r=await send({idea:'Простая двумерная игра: игрок двигает квадрат стрелками, собирает звёзды и получает очки.',dimension:'2d',requestId:id},{'X-NEXORA-Async':'1'});
+ console.log('LIVE_QA_GAME_START '+JSON.stringify({status:r.status,pending:r.d?.pending===true,idMatches:r.d?.jobId===id}));
+ const until=Date.now()+410000;
+ let phase='';
+ while(r.status===202&&Date.now()<until){
+  await wait(6000);
+  try{r=await send({jobId:id});}catch{continue;}
+  const next=r.d?.progress?.phase;
+  if(next&&next!==phase){phase=next;console.log('LIVE_QA_GAME_PHASE '+sanitize(phase));}
+ }
+ const valid=r.status===200&&r.d?.ok===true&&r.d?.source==='ai'&&typeof r.d?.html==='string'&&r.d.html.length>500;
+ console.log('LIVE_QA '+JSON.stringify({name:'game',pass:valid,status:r.status,provider:sanitize(r.d?.provider),review:sanitize(r.d?.review?.status),error:valid?undefined:sanitize(r.d?.message||r.d?.error||'pending or invalid result')}));
+ assert.ok(valid,'Game generation did not return valid AI source');
+});
+}
