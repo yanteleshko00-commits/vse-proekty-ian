@@ -437,7 +437,7 @@ body.nx-redesign .nx-project-hero::before,body.nx-redesign .nx-project-hero::aft
 <button data-project-action="action-4">Создать проект</button>
 </nav>
 <button id="themeToggle" class="theme-toggle" type="button" aria-label="Включить тёмную тему" title="Переключить тему"><span id="themeIcon">🌙</span><span class="theme-label">Тема</span></button>
-<a class="auth-entry" href="https://ecosystem-auth-service.onrender.com/workspace" aria-label="Личный раздел поддержки, необязательный вход">Мои материалы ↗</a>
+<a class="auth-entry nx-signin" href="https://nexora-lobby.onrender.com/?login=1" aria-label="Войти в NEXORA">Войти</a>
 </div></header>
 
 <nav class="nx-local-nav" aria-label="Разделы сервиса"><strong>Все проекты #Ian</strong><div class="nx-local-links"><a href="#generator">Создать</a><a href="#how">Как это работает</a><a href="#tariffs">Тарифы</a></div></nav>
@@ -894,6 +894,11 @@ body.nx-redesign :is(.workspace,.layout,.ai-workspace)>*{min-width:0}
 @media(prefers-reduced-motion:reduce){body.nx-redesign .nx-local-nav a{transition:none!important}}
 
 body.nx-redesign .nx-project-hero{min-height:0!important}body.nx-redesign .generator .form{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important}body.nx-redesign .project-result{border-radius:20px!important;background:var(--nx-a-panel)!important}body.nx-redesign .tariffs .tariff{border-radius:22px!important;background:var(--nx-a-panel)!important;border:1px solid var(--nx-a-line)!important;box-shadow:none!important}
+</style>
+<style id="nx-header-signin-v1">
+body.nx-redesign header .nx-signin{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;box-sizing:border-box;min-height:44px!important;min-width:64px;width:auto!important;padding:0 15px!important;font:700 13px/1.2 system-ui,-apple-system,sans-serif!important;border-radius:12px!important;border:1px solid var(--nx-a-line,var(--nx-line,#d6d6dc))!important;background:var(--nx-a-panel,var(--nx-surface,#f5f5f7))!important;color:var(--nx-a-ink,var(--nx-ink,#17171a))!important;text-decoration:none!important;white-space:nowrap}
+body.nx-redesign header .nx-signin:focus-visible{outline:2px solid #9279ec;outline-offset:3px}
+@media(max-width:600px){body.nx-redesign header .nx-signin{padding:0 10px!important;min-width:60px;font-size:12px!important}body.nx-redesign header .top-right .availability{display:none!important}body.nx-redesign header .head-title{min-width:0}body.nx-redesign header .head-title strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 </style>
 </body>
 </html>

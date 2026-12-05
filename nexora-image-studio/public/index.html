@@ -888,7 +888,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
  <div class="wrap top-inner">
   <a class="brand" href="/" aria-label="NEXORA Image Studio"><span class="brand-symbol" aria-hidden="true"><img class="nx-brand-img" src="/nexora-mark.svg?v=2" alt="" aria-hidden="true" decoding="async"></span><span class="brand-copy"><strong class="brand-wordmark">NEXORA</strong><small>IMAGE STUDIO</small></span></a>
   <div class="top-actions">
-   <a class="glass-button" href="https://nexora-lobby-yan12312.msk1.amvera.tech/"><span>‹</span><span class="back-label">В NEXORA Lobby</span></a>
+   <a class="glass-button nx-signin" href="https://nexora-lobby.onrender.com/?login=1" aria-label="Войти в NEXORA">Войти</a>
    <button class="glass-button icon-button" id="theme-toggle" type="button" aria-label="Сменить тему">☼</button>
   </div>
  </div>
@@ -1392,6 +1392,11 @@ body.nx-redesign :is(.workspace,.layout,.ai-workspace)>*{min-width:0}
 @media(prefers-reduced-motion:reduce){body.nx-redesign .nx-local-nav a{transition:none!important}}
 
 body.nx-redesign .intro{min-height:0!important;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)!important;gap:32px!important}body.nx-redesign .hero-visual{min-height:230px;max-height:320px}body.nx-redesign .layout{gap:24px!important}body.nx-redesign .layout>.card{border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}body.nx-redesign .preview-card .stage{background:var(--nx-a-panel)!important;border:1px solid var(--nx-a-line)!important;border-radius:22px!important}body.nx-redesign .card.history{background:transparent!important;border:0!important;box-shadow:none!important} @media(max-width:760px){body.nx-redesign .intro{grid-template-columns:minmax(0,1fr)!important}body.nx-redesign .hero-visual{display:none!important}}
+</style>
+<style id="nx-header-signin-v1">
+body.nx-redesign header .nx-signin{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;box-sizing:border-box;min-height:44px!important;min-width:64px;width:auto!important;padding:0 15px!important;font:700 13px/1.2 system-ui,-apple-system,sans-serif!important;border-radius:12px!important;border:1px solid var(--nx-a-line,var(--nx-line,#d6d6dc))!important;background:var(--nx-a-panel,var(--nx-surface,#f5f5f7))!important;color:var(--nx-a-ink,var(--nx-ink,#17171a))!important;text-decoration:none!important;white-space:nowrap}
+body.nx-redesign header .nx-signin:focus-visible{outline:2px solid #9279ec;outline-offset:3px}
+@media(max-width:600px){body.nx-redesign header .nx-signin{padding:0 10px!important;min-width:60px;font-size:12px!important}body.nx-redesign header .top-right .availability{display:none!important}body.nx-redesign header .head-title{min-width:0}body.nx-redesign header .head-title strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 </style>
 </body>
 </html>

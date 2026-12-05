@@ -680,7 +680,7 @@ body.nx-redesign .nx-footer-links{display:flex;flex-wrap:wrap;gap:8px 20px;align
 <body class="nx-redesign">
 <header class="top"><div class="top-inner">
  <a class="brand" href="/"><span class="logo"><img class="nx-brand-img" src="/nexora-mark.svg?v=2" alt="" aria-hidden="true" decoding="async"></span><span><strong>NEXORA</strong><small>GAME STUDIO</small></span></a>
- <a class="back" href="/">‹ &nbsp; В лобби</a>
+ <a class="back nx-signin" href="/?login=1" aria-label="Войти в NEXORA">Войти</a>
 </div></header>
 <main class="shell">
 <nav class="nx-local-nav" aria-label="Разделы сервиса"><strong>Game Studio</strong><div class="nx-local-links"><a href="#ai-workspace">Создать игру</a><a href="#my-games-heading">Мои игры</a><a href="#nx-ready-heading">Готовые игры</a></div></nav>
@@ -1066,6 +1066,11 @@ body.nx-redesign :is(.workspace,.layout,.ai-workspace)>*{min-width:0}
 @media(prefers-reduced-motion:reduce){body.nx-redesign .nx-local-nav a{transition:none!important}}
 
 body.nx-redesign main.shell>.hero{min-height:0!important}body.nx-redesign .ai-workspace>.card{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;min-width:0}body.nx-redesign .ai-preview-card .stage{background:var(--nx-a-panel)!important;border:1px solid var(--nx-a-line)!important;border-radius:20px!important}body.nx-redesign .ai-toolbar{flex-wrap:wrap;gap:8px}body.nx-redesign .ai-source{max-width:100%;overflow:auto}body.nx-redesign .ai-game-frame{max-width:100%}@media(min-width:1000px){body.nx-redesign:not(.standalone) .ai-workspace{grid-template-columns:minmax(290px,.78fr) minmax(0,1.22fr)!important;gap:24px;align-items:start}}@media(max-width:760px){body.nx-redesign .ai-workspace{grid-template-columns:minmax(0,1fr)!important}}
+</style>
+<style id="nx-header-signin-v1">
+body.nx-redesign header .nx-signin{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;box-sizing:border-box;min-height:44px!important;min-width:64px;width:auto!important;padding:0 15px!important;font:700 13px/1.2 system-ui,-apple-system,sans-serif!important;border-radius:12px!important;border:1px solid var(--nx-a-line,var(--nx-line,#d6d6dc))!important;background:var(--nx-a-panel,var(--nx-surface,#f5f5f7))!important;color:var(--nx-a-ink,var(--nx-ink,#17171a))!important;text-decoration:none!important;white-space:nowrap}
+body.nx-redesign header .nx-signin:focus-visible{outline:2px solid #9279ec;outline-offset:3px}
+@media(max-width:600px){body.nx-redesign header .nx-signin{padding:0 10px!important;min-width:60px;font-size:12px!important}body.nx-redesign header .top-right .availability{display:none!important}body.nx-redesign header .head-title{min-width:0}body.nx-redesign header .head-title strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 </style>
 </body>
 </html>
