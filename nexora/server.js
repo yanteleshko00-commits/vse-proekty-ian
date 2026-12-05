@@ -48,7 +48,7 @@ const production = process.env.NODE_ENV === 'production';
 // Persistent, bounded browser session; the account service remains authoritative.
 const sessionSeconds=7*86400;
 const questUUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const telegramQuestUrl='https://t.me/+vYupqH4SPZk4OWUy';
+const telegramQuestUrl='https://t.me/nexoratop';
 const imageStudioUrl = serviceUrls.image;
 
 function appUrl(req) {
