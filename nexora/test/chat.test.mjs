@@ -351,7 +351,7 @@ test('regenerating keeps the previous answer through errors and replaces it on s
  ];
  const current={id:'offline',model:'auto',messages};
  const savedJob={id:'saved',context:{sessionId:'offline',replaceLast:true}};
- const requests=[];
+ const requests=[],rendered=[];
  let fail=true;
  const {askModel,canResumeChat}=runInNewContext(page.slice(start,end)+'\n({askModel,canResumeChat})',{
   controller:null,lastError:'',TextEncoder,AbortController,
@@ -359,11 +359,12 @@ test('regenerating keeps the previous answer through errors and replaces it on s
    requests.push({payload,context:options.context,resume:options.resume});
    return fail?Response.json({message:'Provider unavailable'},{status:503}):Response.json({answer:'Среда'});
   }},
-  setPending(){},renderAll(){},save(){},matchMedia:()=>({matches:true})
+  getCurrent:()=>current,setPending(){},renderAll(answer){rendered.push(answer);},save(){},matchMedia:()=>({matches:true})
  });
  const previous=messages.at(-1);
  await askModel(current,null,previous);
  assert.equal(messages.at(-1),previous);
+ assert.equal(rendered.at(-1),null);
  assert.equal(messages.length,2);
  assert.equal(requests[0].payload.messages.length,1);
  assert.equal(requests[0].context.replaceLast,true);
@@ -374,4 +375,5 @@ test('regenerating keeps the previous answer through errors and replaces it on s
  assert.equal(requests[1].resume,savedJob);
  assert.equal(messages.length,2);
  assert.equal(messages.at(-1).content,'Среда');
+ assert.equal(rendered.at(-1),messages.at(-1));
 });
