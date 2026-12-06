@@ -182,15 +182,19 @@ export async function developerRoute(req,res,url,base,send,forgetLobbyUser){
  try{
  if(method==='GET'){const r=await call('GET');json(r.status,await r.json());return true;}
  const input=JSON.parse(await body(req));let data;
- if(!['message','note','credits','unlimited','project'].includes(input.kind)){json(400,{error:'Недопустимое действие'});return true;}
- if(input.kind==='credits'){
+ if(!['message','note','credits','debit','announcement','unlimited','project'].includes(input.kind)){json(400,{error:'Недопустимое действие'});return true;}
+ if(['credits','debit'].includes(input.kind)){
  const credits=input.credits;
  const valid=typeof credits==='string'?/^[1-9]\d{0,99}$/.test(credits):Number.isSafeInteger(credits)&&credits>0;
  if(!valid){json(400,{error:'Введите целое положительное число (до 100 цифр).'});return true;}
  if(input.requestId!==undefined&&(typeof input.requestId!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.requestId))){
    json(400,{error:'Неверный номер начисления'});return true;
  }
- data={kind:'credits',title:'Бонус от поддержки',credits,requestId:input.requestId};
+ if(input.kind==='debit'&&(!input.requestId||typeof input.body!=='string'||!input.body.trim()||input.body.trim().length>300)){json(400,{error:'Укажите причину корректировки и идентификатор операции'});return true;}
+ data={kind:input.kind,title:input.kind==='debit'?'Корректировка бонусов':'Бонус от поддержки',credits,requestId:input.requestId,...(input.kind==='debit'?{body:input.body.trim()}:{})};
+ }else if(input.kind==='announcement'){
+ const value=typeof input.body==='string'?input.body.trim():'';if(!value||value.length>200){json(400,{error:'Введите текст объявления до 200 символов'});return true;}
+ data={kind:'announcement',title:'Объявление NEXORA',body:value};
  }else if(input.kind==='unlimited'){
  if(typeof input.enabled!=='boolean'){json(400,{error:'Укажите состояние безлимита'});return true;}
  data={kind:'unlimited',title:'Безлимит генераций',enabled:input.enabled};
