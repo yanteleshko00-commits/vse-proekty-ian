@@ -1,6 +1,6 @@
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
-let challenge='',signed=false,busy=false,installEvent=null,step=0,device='',browser='',answers={};
+let challenge='',signed=false,busy=false,telegramPending=false,telegramCompleted=false,installEvent=null,step=0,device='',browser='',answers={};
 const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const tell=s=>{$('message').textContent=s};
 function state(data){
@@ -12,16 +12,16 @@ function state(data){
  $('copy').disabled=false;
  challenge=data.installChallenge||'';
  $('install').disabled=!!data.installed;$('install').textContent=data.installed?'Выполнено ✓':standalone()?'Получить награду':'Выполнить';
- $('telegram').disabled=!!data.telegram;$('telegram').textContent=data.telegram?'Выполнено ✓':'Перейти в канал ↗';
+ telegramCompleted=!!data.telegram;$('telegram').textContent=data.telegram?'Выполнено ✓ · Открыть канал ↗':'Перейти в канал ↗';
 }
 async function request(path,options){
  const r=await fetch(path,{credentials:'same-origin',cache:'no-store',...options,signal:AbortSignal.timeout(20000)});
- if(r.status===401){signed=false;$('guest').hidden=false;for(const id of ['copy','install','telegram'])$(id).disabled=true;throw Error('Войдите в NEXORA ID.');}
+ if(r.status===401){signed=false;$('guest').hidden=false;for(const id of ['copy','install'])$(id).disabled=true;throw Error('Войдите в NEXORA ID.');}
  if(!r.ok)throw Error('Сервис наград временно недоступен. Попробуйте ещё раз.');
  return r.json();
 }
 async function refresh(){
- if(busy||document.hidden)return;busy=true;
+ if(busy||telegramPending||document.hidden)return;busy=true;
  try{
   const data=await request('/api/quests');state(data);
   const me=await request('/api/me');const n=Number(me.usage?.freeRequestsRemaining)+Number(me.usage?.paidCredits);
@@ -65,6 +65,15 @@ $('next').onclick=()=>{if($('next').disabled)return;if(step<4){step++;renderStep
 $('close').onclick=()=>$('guide').close();
 $('install').onclick=()=>{if(!signed)return;if(standalone()){void claimInstall();return;}step=0;device='';browser='';answers={};renderStep();$('guide').showModal();};
 $('copy').onclick=async()=>{if(!signed)return;try{await navigator.clipboard.writeText($('ref').value);tell('Ссылка скопирована.')}catch{$('ref').select();tell('Скопируйте выделенную ссылку.')}};
+$('telegram').addEventListener('click',async()=>{
+ if(telegramPending||telegramCompleted)return;
+ telegramPending=true;
+ try{
+  const data=await request('/api/quests/telegram',{method:'POST',headers:{Accept:'application/json'},keepalive:true});
+  state(data);telegramPending=false;await refresh();tell(data.awarded?'Начислены +2 генерации!':'Награда уже получена.');
+ }catch(e){tell(e.message+' Канал можно открыть независимо от начисления. Для повторной попытки нажмите ссылку ещё раз.');}
+ finally{telegramPending=false;}
+});
 window.addEventListener('focus',refresh);window.addEventListener('pageshow',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 refresh();
 })();

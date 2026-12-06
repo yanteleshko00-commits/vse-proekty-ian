@@ -1158,7 +1158,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     }
     try{
       const data=await authSessionCall('/v1/internal/quests',{userId:account.id,sessionId:account.sessionId,action});
-      if(action==='telegram')return send(res,303,'',{Location:telegramQuestUrl,'Referrer-Policy':'no-referrer'});
+      if(action==='telegram'&&!String(req.headers.accept||'').includes('application/json'))return send(res,303,'',{Location:telegramQuestUrl,'Referrer-Policy':'no-referrer'});
       const exp=Date.now()+600000;
       return send(res,200,JSON.stringify({...data,shareUrl:new URL('/r/'+encodeURIComponent(data.code),process.env.RENDER_EXTERNAL_URL||serviceUrls.lobby).href,installChallenge:exp+'.'+tokenFor(exp)}),studioHeaders);
     }catch(error){return send(res,error.status===401?401:error.status===429?429:503,JSON.stringify({error:'quest_unavailable'}),studioHeaders);}
