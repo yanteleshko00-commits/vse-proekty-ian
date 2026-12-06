@@ -22,7 +22,7 @@ test('dock only in standalone, seven links, center lobby, viewport fit', {timeou
  assert.equal(new Set(staticPositions).size,6,'all six links remain separate with reduced motion');
  assert.equal(await orbit.locator('a').first().evaluate(el=>el.getAnimations().length),0,'reduce motion disables the orbit animation');
  await page.emulateMedia({reducedMotion:'no-preference'});
- const state=await orbit.locator('a').first().evaluate(el=>{const supported=CSS.supports('offset-path','ellipse(34% 35% at 50% 50%)');const animation=el.getAnimations().find(a=>a.animationName==='nx-solar-revolution');if(!animation)return {supported,distance:0};animation.pause();animation.currentTime=0;const start=el.getBoundingClientRect();animation.currentTime=9000;const next=el.getBoundingClientRect();return {supported,distance:Math.hypot(next.x-start.x,next.y-start.y)};});
+ const state=await orbit.locator('a').first().evaluate(el=>{const supported=CSS.supports('offset-path','ellipse(34% 35% at 50% 50%)');const animation=el.getAnimations().find(a=>['nx-solar-revolution','nx-orbit-reliable'].includes(a.animationName));if(!animation)return {supported,distance:0};animation.pause();animation.currentTime=0;const start=el.getBoundingClientRect();animation.currentTime=9000;const next=el.getBoundingClientRect();return {supported,distance:Math.hypot(next.x-start.x,next.y-start.y)};});
  if(state.supported)assert.ok(state.distance>10,'orbit moves when motion is enabled');
  await page.emulateMedia({reducedMotion:'reduce'});
  }
