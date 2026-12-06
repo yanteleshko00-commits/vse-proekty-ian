@@ -181,7 +181,7 @@ export async function developerRoute(req,res,url,base,send,forgetLobbyUser){
  const key=String(process.env.NEXORA_CHAT_INTERNAL_TOKEN||'');if(key.length<32){json(503,{error:'Генератор не подключён'});return true;}
  const origin=runtimeUrls.project;if(!['https://vse-proekty-ian.onrender.com','https://vse-proekty-ian-1.onrender.com'].includes(origin)){json(503,{error:'Адрес генератора не поддерживается'});return true;}
  const owner=crypto.randomBytes(32).toString('hex');
- const started=await fetch(origin+'/api/generate-project/start',{method:'POST',headers:{'Content-Type':'application/json','x-nexora-chat-token':key,'x-nexora-guest-id':owner},body:JSON.stringify({topic,slidesCount:slides}),signal:AbortSignal.timeout(25000),redirect:'error'});
+ const started=await fetch(origin+'/api/generate-project/start',{method:'POST',headers:{'Content-Type':'application/json','x-nexora-chat-token':key,'x-nexora-guest-id':owner,'x-nexora-support-project':'1'},body:JSON.stringify({topic,slidesCount:slides}),signal:AbortSignal.timeout(25000),redirect:'error'});
  const result=await started.json();if(!started.ok||!/^[-a-f0-9]{36}$/i.test(result.jobId||'')){json(started.ok?502:started.status,{error:'Генератор не запустил проект: '+String(result.error||started.status).slice(0,180)});return true;}
  const encoded=Buffer.from(JSON.stringify({id:result.jobId,owner:'guest:'+owner,exp:Date.now()+86400000})).toString('base64url');
  const cap=encoded+'.'+crypto.createHmac('sha256',key).update('support-delivery-v1:'+encoded).digest('base64url');

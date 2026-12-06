@@ -28,6 +28,7 @@ function queuePersistGenerationJob(job) {
   const snapshot = {
     id: job.id, ownerId: job.ownerId, status: job.status, stage: job.stage, progress: job.progress,
     message: job.message, createdAt: job.createdAt, updatedAt: job.updatedAt,
+    bundlePaid:job.bundlePaid,bundleMissing:job.bundleMissing,bundlePreviews:job.bundlePreviews,
     checkpoint: job.checkpoint || null, artifacts: job.artifacts || [],
     result: jobResultSnapshot(job.result, job.artifacts || []), error: job.error
   };
@@ -38,8 +39,10 @@ function queuePersistGenerationJob(job) {
     const temporary = target + '.' + crypto.randomUUID() + '.tmp';
     await fs.promises.writeFile(temporary, JSON.stringify(snapshot), {encoding:'utf8',mode:0o600});
     await fs.promises.rename(temporary, target);
+    return true;
   }).catch(error => {
     console.warn('[generation-job-store] Не удалось сохранить задачу:', cleanText(error?.message || error, 220));
+    return false;
   });
   generationJobWrites.set(job.id, next);
   void next.finally(()=>{if(generationJobWrites.get(job.id)===next)generationJobWrites.delete(job.id);});

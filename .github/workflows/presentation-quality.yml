@@ -46,6 +46,8 @@ jobs:
       - run: npx playwright install-deps chromium
       - run: npm run build
       - run: node --check scripts/playwright-runtime.mjs && node --check server.js && node --check alice-provider.js && node --check productDesigner.js && node --check presentation-design.js
+      - run: node --check project-bundle.js && node --check project-security.js && node --check nexora/server.js && node --check nexora/telegram-studios.js && node --check public/assets/project-script-1.js
+      - run: node --test test/project-bundle.test.mjs test/generation-job-store.test.mjs nexora/test/studio-gateway.test.mjs
       - run: node --test test/presentation-*.test.mjs
         env:
           NODE_ENV: test
