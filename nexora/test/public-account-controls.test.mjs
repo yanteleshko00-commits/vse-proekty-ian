@@ -82,3 +82,40 @@ test('paid lobby cards expose checkout to guests and signed-in customers only wh
  assert.doesNotMatch(renderAccountControls(original,true,false),/class="plan-action nx-plan-buy"/);
  assert.equal(renderAccountControls(original,false,true),original);
 });
+
+test('Lobby OAuth callback completes separate browser flows and preserves QR login lifetime',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {default:crypto}=await import('node:crypto');
+ const {default:vm}=await import('node:vm');
+ const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
+ const source=server.slice(server.indexOf('function appUrl(req)'),server.indexOf('const ARGOSHA_TOOLS'));
+ const exchanges=[];
+ const context={crypto,Buffer,URL,URLSearchParams,AbortSignal,console:{warn(){},error(){}},process:{env:{APP_URL:'https://lobby.test',RENDER:'true'}},production:true,clientId:'nexora',clientSecret:'c'.repeat(40),sessionSecret:'s'.repeat(40),sessionSeconds:604800,lobbyBilling:false,questUUID:/^never$/,authBase:'https://auth.test',fetch:async(url,options)=>{
+  exchanges.push({url,params:options.body});
+  return {ok:true,json:async()=>({user:{id:'user-1',name:'Test',email:'test@example.test'},sessionId:'session-1'})};
+ }};
+ vm.createContext(context);
+ vm.runInContext(source+';globalThis.testFlow={startLogin,finishLogin,readSession};',context);
+ function response(){return {writeHead(status,headers){this.status=status;this.headers=headers;},end(){}};}
+ function stateOf(res){return new URL(res.headers.Location).searchParams.get('state');}
+ function cookieOf(res){return res.headers['Set-Cookie'][0].split(';')[0];}
+ const a=response(),b=response();
+ await context.testFlow.startLogin({url:'/auth/start?next=%2Fchat',headers:{}},a);
+ await context.testFlow.startLogin({url:'/auth/start?next=%2Fstudio%2Fmath%2F',headers:{cookie:cookieOf(a)}},b);
+ assert.match(a.headers['Set-Cookie'][0],/Max-Age=900/);
+ assert.notEqual(stateOf(a),stateOf(b));
+ assert.notEqual(cookieOf(a).split('=')[0],cookieOf(b).split('=')[0]);
+ const browser={headers:{cookie:cookieOf(a)+'; '+cookieOf(b)}};
+ const aCallback=response(),bCallback=response();
+ await context.testFlow.finishLogin(browser,aCallback,new URL('https://lobby.test/auth/callback?code=one&state='+stateOf(a)));
+ await context.testFlow.finishLogin(browser,bCallback,new URL('https://lobby.test/auth/callback?code=two&state='+stateOf(b)));
+ assert.equal(aCallback.headers.Location,'/chat');
+ assert.equal(bCallback.headers.Location,'/studio/math/');
+ assert.equal(exchanges.length,2);
+ for(const [index,flow] of [a,b].entries())assert.equal(crypto.createHash('sha256').update(exchanges[index].params.get('code_verifier')).digest('base64url'),new URL(flow.headers.Location).searchParams.get('code_challenge'));
+ assert.equal(context.testFlow.readSession({headers:{cookie:cookieOf(aCallback)}}).id,'user-1');
+ const rejected=response();
+ await context.testFlow.finishLogin({headers:{cookie:cookieOf(b)}},rejected,new URL('https://lobby.test/auth/callback?code=one&state='+stateOf(a)));
+ assert.equal(rejected.headers.Location,'/?login=failed');
+ assert.equal(exchanges.length,2);
+});
