@@ -78,9 +78,9 @@ test('provider failure after project foundation still produces a booklet and a t
  assert.equal(result.project.slides.at(-2).title,topic);
  assert.equal(result.project.slides.at(-2).isProductSlide,true);
  assert.equal(result.project.slides.at(-1).role,'conclusion');
- assert.ok(file('Презентация_проекта.html').toString('utf8').includes('data:image/png;base64,'));
  assert.ok(result.project.slides.some(slide=>slide.title==='Сравнение расходов'));
  const file=name=>Buffer.from(result.files.find(f=>f.name===name).base64,'base64');
+ assert.ok(file('Презентация_проекта.html').toString('utf8').includes('data:image/png;base64,'));
  const png=file('Итоговый_продукт.png');
  assert.equal(png.readUInt32BE(16),1754);
  assert.equal(png.readUInt32BE(20),1240);
