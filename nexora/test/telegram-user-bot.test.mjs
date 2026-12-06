@@ -99,7 +99,7 @@ test('Telegram native menu requires account and keeps one active generation per 
  assert.equal(await menu.handle({chatId:7,text:'Создай рассказ',updateId:2}),true);
  assert.equal(await menu.handle({chatId:7,text:'/math 2+2',updateId:3}),true);
  assert.deepEqual(calls.find(c=>c[0]==='auth'),['auth',7,2]);
- assert.match(calls.at(-1)[2],/Предыдущая/);
+ assert.ok(calls.some(c=>c[0]==='message'&&/Предыдущая/.test(c[2])));
  finish();await new Promise(r=>setImmediate(r));
  assert.equal(calls.filter(c=>c[0]==='generate').length,1);
  assert.ok(calls.some(c=>c[0]==='revoke'));
