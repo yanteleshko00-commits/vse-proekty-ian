@@ -168,3 +168,9 @@ test('guest heartbeats deduplicate views, distinguish sites and expire online ac
  const d=visitorSnapshot();assert.equal(d.totals.online,2);assert.equal(d.totals.guests,1);assert.equal(d.totals.registered,1);assert.equal(d.totals.views24h,2);assert.equal(visitorSnapshot(Date.now()+91000).totals.online,0);
  let status;await handleAnalytics({method:'POST',headers:{}},{writeHead(s){status=s;},end(){}},'/internal/visitors/ingest',{collector:true});assert.equal(status,403);
 });
+
+test('payment buyer data requires an administrator session',async()=>{
+ let output;const req={method:'GET',headers:{}};
+ const handled=await developerRoute(req,{},new URL('https://example.com/developer/api/payments'),'https://example.com',(_,status)=>{output=status});
+ assert.equal(handled,true);assert.equal(output,401);
+});
