@@ -2,7 +2,7 @@ import {createBilling,mountBilling,verifyBillingReadiness} from './nexora/yookas
 import {mountLobbyBillingRelay,lobbyBillingOnly} from './nexora/lobby-billing.js';
 import {badAnswer} from './nexora/deepseek-quality.js';
 import {enrichProjectInParallel} from './project-enrichment.js';
-const PROJECT_PIPELINE_VERSION = 'parallel-enrichment-v1';
+const PROJECT_PIPELINE_VERSION = 'grounded-presentation-v2';
 import {deepSeekProvider,museProvider} from './nexora/deepseek.js';
 import {createHttpGuard} from './nexora/http-guard.js';
 import {serviceConfig,publicHtml,boundedInt} from './nexora/runtime-config.js';
@@ -31,6 +31,7 @@ import {parseGameVerdict} from './nexora/game-review.js';
 import { validateChatRequest, validInternalToken, chatModelProviders, chatPrompt, safeChatFailure, CHAT_POLICY, chatRequestStudio, chatStudioReply, enforceChatReply } from './nexora/chat-core.js';
 import { contentSlideCount, appendProductSlide, imageFrameRatio, imageSearchQueries, imageCandidateScore, isTrustedWikimediaImageUrl } from './presentation-design.js';
 import { presentationQueryKey } from './presentation-query.js';
+import { buildMeaningPlan, meaningPlanIssues, assertProductSlide, createPresentationHtml, renderPresentationHtmlPdf } from './presentation-pipeline.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -234,12 +235,12 @@ async function generateDefenseMaterial(topic,projectContent,plan,product) {
   // Leave time for the 45-second relay attempt and for provider fallback.
   const raw=await aiJson(DEFENSE_INSTRUCTIONS,{
     topic,projectContent,
-    slides:plan.slides.map((s,i)=>({number:i+1,title:s.title,summary:s.body||s.subtitle,bullets:s.bullets})),
+    slides:plan.slides.map((s,i)=>({number:i+1,title:s.title,summary:s.body||s.quote||s.subtitle,bullets:s.bullets,steps:s.steps,cards:s.cards,role:s.role,isProductSlide:Boolean(s.isProductSlide)})),
     finalProduct:{format:product.format,title:product.title,sections:product.sections,takeaway:product.takeaway}
-  },90000);
+  },90000,'defense');
   const speech=cleanText(raw.speech,9000);
   const questions=(Array.isArray(raw.questions)?raw.questions:[]).map(x=>({question:normalizeText(x?.question||'',220),answer:normalizeText(x?.answer||'',420)})).filter(x=>x.question&&x.answer).slice(0,10);
-  if(speech.length<500||questions.length<3)throw new Error('Не удалось подготовить полноценную речь для защиты и ответы на вопросы комиссии.');
+  if(speech.length<500||questions.length<5)throw new Error('Не удалось подготовить полноценную речь для защиты и ответы на вопросы комиссии.');
   return {speech,questions};
 }
 
@@ -256,6 +257,7 @@ function normalizePlan(raw, topic, requestedCount, theme, diagramsOnly=false) {
   }
   const slides = inputSlides.map((s, i) => ({
     type: normalizeSlideType(s.type, i),
+    role: cleanText(s.role || '', 32),
     title: normalizeText(s.title || '', 90),
     subtitle: normalizeText(s.subtitle || '', 140),
     body: normalizeText(s.body || '', 300),
@@ -521,7 +523,7 @@ function scoreAIJsonCandidate(parsed, payload) {
 async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task = 'text') {
   const input = 'Return a valid json object matching the requested schema.\nPayload: ' + JSON.stringify(payload);
   const configured = configuredAIProviders();
-  const preferredName = configured.find(p => task === 'presentation' && p.type === 'gemini')?.name || configured.find(p => p.name === 'DeepSeek')?.name || configured.find(p => p.type.startsWith('alice'))?.name || configured[0]?.name;
+  const preferredName = configured.find(p => task === 'presentation' && p.type === 'gemini')?.name || configured.find(p => task === 'defense' && p.type === 'openai')?.name || configured.find(p => p.name === 'DeepSeek')?.name || configured.find(p => p.type.startsWith('alice'))?.name || configured[0]?.name;
   const providers = configuredAIProviders().filter(providerAvailable).map(provider => ({ ...provider, taskPriority: provider.name === preferredName ? 0 : 1 }));
   if (!providers.length) {
     throw new Error('Нет доступных ИИ-провайдеров: проверь ключи в Render. OpenAI может быть временно пропущен после ошибки исчерпанной квоты.');
@@ -552,7 +554,7 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
       }
       if (instructions === DEFENSE_INSTRUCTIONS &&
           (cleanText(parsed.speech, 9000).length < 500 ||
-          (Array.isArray(parsed.questions) ? parsed.questions.filter(x => validText(x?.question) && validText(x?.answer)).length : 0) < 3)) {
+          (Array.isArray(parsed.questions) ? parsed.questions.filter(x => validText(x?.question) && validText(x?.answer)).length : 0) < 5)) {
         throw new Error('Неполная речь для защиты.');
       }
       if (task === 'topic' && (typeof parsed.topic !== 'string' || parsed.topic.trim().length < 8 || parsed.topic.length > 240)) throw new Error('ИИ не вернул корректную тему проекта.');
@@ -640,8 +642,8 @@ const PLANNER_INSTRUCTIONS = `
 СОДЕРЖАНИЕ:
 - Пиши по-русски на школьном уровне, объясняй сложное простыми словами без искажения фактов.
 - Верни ровно requestedSlides слайдов. Не пропускай, не объединяй и не добавляй слайды.
-- Логика: обложка → контекст/исследовательский вопрос → конкретные объяснения и факты → реальные примеры → практическое применение → ещё один содержательный аспект темы на последнем слайде.
-- Не делай отдельных слайдов «Источники», «Итоги», «Выводы». Источники укажи в поле sources. Последний слайд раскрывает тему, а не является пустым заключением.
+- Логика: обложка → контекст/исследовательский вопрос → конкретные объяснения и факты → реальные примеры → практическое применение → конкретный вывод, отвечающий на вопрос и цель проекта.
+- Не делай пустых слайдов «Источники», «Итоги», «Выводы». Источники укажи в поле sources. Последний содержательный слайд формулирует конкретный вывод из проекта, без благодарностей и выдуманных результатов. Если передан meaningPlan, строго соблюдай его порядок: у каждого слайда верни role из соответствующей записи и опирайся на evidence. Не повторяй текст механически.
 - Каждый слайд сообщает новую информацию: факт, причину, механизм, сравнение, пример, метод, наблюдение или ограничение. Не повторяй предыдущий слайд другими словами.
 - Запрещены шаблонные заголовки без конкретики: «Основные элементы», «Главная идея», «Развитие темы», «Пример из практики», «Актуальность темы», «Практические аспекты».
 - Не выдумывай проценты, статистику, цитаты, исследования, организации, URL и результаты экспериментов. Не утверждай, что ученик проводил опрос или эксперимент, если данных нет.
@@ -661,7 +663,7 @@ const PLANNER_INSTRUCTIONS = `
 - Для каждого type заполняй нужные поля реальным содержанием. Не создавай фиктивные статистические карточки и декоративные диаграммы без данных.
 - Заголовок каждого слайда формулируй как конкретную мысль или вывод, а не просто название раздела. Используй заметную типографическую иерархию, короткие подписи, достаточные поля и высокий контраст.
 ПЕРЕД ОТВЕТОМ ПРОВЕРЬ точное число слайдов, уникальность заголовков, содержательность каждого слайда, разные imageQuery, визуальное разнообразие, соответствие фото тезисам, отсутствие шаблонов, вымышленных чисел и фиктивных источников.
-Верни поля: title, summary, designDirection, colorMood, practicalPart, defense, sources [{title,url}], slides [{type,title,subtitle,body,bullets,cards,leftTitle,rightTitle,leftItems,rightItems,steps,quote,statistic,statisticLabel,table,imageQuery,notes}].
+Верни поля: title, summary, designDirection, colorMood, practicalPart, defense, sources [{title,url}], slides [{role,type,title,subtitle,body,bullets,cards,leftTitle,rightTitle,leftItems,rightItems,steps,quote,statistic,statisticLabel,table,imageQuery,notes}].
 `;
 
 function validatePresentationPlan(raw, requestedCount) {
@@ -824,7 +826,7 @@ function repairInvalidSlideLayouts(raw) {
 }
 async function generateValidatedPresentation(topic, requestedCount, payload, instructions = PLANNER_INSTRUCTIONS) {
   let raw = repairInvalidSlideLayouts(await aiJson(instructions, payload, REQUEST_TIMEOUT_MS, 'presentation'));
-  let issues = validatePresentationPlan(raw, requestedCount);
+  let issues = [...validatePresentationPlan(raw, requestedCount), ...meaningPlanIssues(raw, payload.meaningPlan)];
   if (issues.length) {
     console.warn('[presentation-quality] План не прошёл проверку; запрашиваю исправление:', issues.join('; '));
     const repairInstructions = instructions + `
@@ -838,7 +840,7 @@ ${issues.map((issue, i) => `${i + 1}. ${issue}`).join('\n')}
       previousDraft: raw, validationErrors: issues,
       outputRules: `Верни ровно ${requestedCount} неповторяющихся слайдов и все требуемые поля. Исправь каждую ошибку из validationErrors.`
     }, REQUEST_TIMEOUT_MS, 'presentation'));
-    issues = validatePresentationPlan(raw, requestedCount);
+    issues = [...validatePresentationPlan(raw, requestedCount), ...meaningPlanIssues(raw, payload.meaningPlan)];
   }
   if (issues.length) {
     const error = new Error('ИИ не смог подготовить презентацию, прошедшую проверку качества: ' + issues.slice(0, 5).join('; ') + '. Попробуй ещё раз или укажи более конкретную тему.');
@@ -1681,6 +1683,7 @@ function toFile(name, mime, buffer) {
   return { name, mime, base64: buffer.toString('base64') };
 }
 async function buildFiles(plan, onFileReady = async () => {}) {
+  if (plan.product) assertProductSlide(plan);
   const specs = [
     { name: 'Итоговый_продукт.pdf', mime: 'application/pdf', create: createProductPdfBuffer },
     { name: 'Итоговый_продукт.png', mime: 'image/png', create: async p => p.product.imageBytes },
@@ -1692,8 +1695,16 @@ async function buildFiles(plan, onFileReady = async () => {}) {
     {
       name: 'Презентация_проекта.pdf',
       mime: 'application/pdf',
-      create: createPresentationPdfBuffer
+      create: async p => {
+        try { return await renderPresentationHtmlPdf(p); }
+        catch (error) {
+          console.warn('[presentation-html] Chromium validation failed; PDFKit fallback:', cleanText(error?.message || error, 220));
+          p.presentationWarning = [p.presentationWarning, 'PDF собран резервным способом после ошибки HTML-рендера.'].filter(Boolean).join(' ');
+          return createPresentationPdfBuffer(p);
+        }
+      }
     },
+    { name: 'Презентация_проекта.html', mime: 'text/html', create: async p => Buffer.from(createPresentationHtml(p), 'utf8') },
     {
       name: 'Индивидуальный_проект.docx',
       mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -1814,8 +1825,10 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
 
   // Stage 3: the presentation planner receives the completed product, not a promise to create one later.
   onProgress(38, 'presentation', '📊 Составляем план презентации с учётом готового продукта...');
+  const meaningPlan = buildMeaningPlan(topic, projectContent, contentCount);
+  await onCheckpoint({ stage: 'meaning-plan', title: topic, projectContent, product: productCheckpoint, meaningPlan });
   const payload = {
-    topic, requestedSlides: contentCount, projectContent,
+    topic, requestedSlides: contentCount, projectContent, meaningPlan,
     finalProduct: {
       format: product.format, title: product.title, subtitle: product.subtitle,
       audience: product.audience, sections: product.sections,
@@ -1829,7 +1842,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
       school: cleanText(body.school, 100)
     },
     extraRequirements: cleanText(body.extraRequirements || body.requirements, 1200),
-    requiredStructure: ['обложка и введение', 'исследовательский вопрос или проблема', 'факты и объяснения', 'практическая часть', 'содержательное раскрытие темы на последнем слайде'],
+    requiredStructure: ['обложка', 'проблема и актуальность', 'цель и задачи', 'факты и объяснения', 'практическая часть', 'конкретный вывод'],
     outputRules: 'Верни ровно requestedSlides слайдов, каждый с конкретным содержанием и собственным imageQuery. Свяжи практическую часть с finalProduct. Не добавляй фиктивную статистику, результаты, шаблоны или вымышленные ссылки.'
   };
   let plan;
@@ -1852,6 +1865,11 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   plan.projectContent = projectContent;
   plan.product = product;
   appendProductSlide(plan, product, plan.slides.length+1);
+  // Place the authentic product directly before the conclusion.
+  const productSlide = plan.slides.pop();
+  plan.slides.at(-1).role = 'conclusion';
+  plan.slides.splice(plan.slides.length-1,0,productSlide);
+  assertProductSlide(plan);
   await onCheckpoint({ stage: 'presentation-plan', project: publicProject(plan) });
 
   // Stage 4–5: the final slide order and product are fixed. Defense generation
@@ -2103,6 +2121,10 @@ app.post('/api/edit-project', metered(async (req, res) => {
   plan.product = await generateFinalProduct(editTopic, plan.projectContent || { conclusion: plan.summary }, project.product?.format || 'памятка');
   plan.product.imageBytes = await renderProductImageFallback(plan.product, plan.theme);
   appendProductSlide(plan, plan.product, count);
+  const editedProductSlide=plan.slides.pop();
+  plan.slides.at(-1).role='conclusion';
+  plan.slides.splice(plan.slides.length-1,0,editedProductSlide);
+  assertProductSlide(plan);
   try {
     const defenseMaterial = await generateDefenseMaterial(editTopic, plan.projectContent || { conclusion: plan.summary }, plan, plan.product);
     plan.defense = defenseMaterial.speech;
