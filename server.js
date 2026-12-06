@@ -2058,9 +2058,10 @@ async function startProjectBundle(req,res,edit=false){
     if(!completeBundle(result))throw Error('Не удалось собрать полный комплект файлов. Генерации не списаны.');
     job.result=result;
     job.bundlePreviews=work.support?[]:await makeBundlePreviews(result);
+    job.bundleSettling=!work.support;
     job.status='completed';job.stage='completed';job.progress=100;job.message='✅ Все материалы готовы!';job.updatedAt=Date.now();
     await queuePersistGenerationJob(job);
-    if(!work.support){try{await unlockBundle(job,work);}catch(error){console.warn('[project-unlock]',id,error?.message);}}
+    if(!work.support){try{await unlockBundle(job,work);}catch(error){console.warn('[project-unlock]',id,error?.message);}finally{job.bundleSettling=false;}}
     await endProjectWork(work,'success');
    }).catch(async error=>{
     job.status='failed';job.stage='failed';job.error=cleanText(error?.message||'Не удалось создать проект.',1000);job.message='❌ Генерация завершилась с ошибкой';job.updatedAt=Date.now();
@@ -2096,6 +2097,7 @@ async function ownedBundle(req,res){
  return {job,account};
 }
 function bundleStatus(job){
+ if(job.bundleSettling)return {jobId:job.id,status:'running',progress:99,stage:'unlocking',message:'Проверяем баланс NEXORA…'};
  return {jobId:job.id,status:job.status,progress:job.progress,stage:job.stage,message:job.message,result:job.status==='completed'?bundleDelivery(job):undefined,error:job.error};
 }
 app.get('/api/generation-jobs/:id',asyncRoute(async(req,res)=>{const {job}=await ownedBundle(req,res);res.json(bundleStatus(job));}));

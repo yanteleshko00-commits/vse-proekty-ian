@@ -289,6 +289,7 @@ try{
   document.getElementById("resultSlides").textContent=projectData.slides+" слайдов";
   result.style.display="block";renderBundleAccess();btn.disabled=false;btn.textContent="🔄 СОЗДАТЬ ЕЩЁ РАЗ";
   result.scrollIntoView({behavior:"smooth",block:"nearest"});
+  if(projectData.bundleLocked&&projectData.bundleMissing==null)void unlockCurrentBundle();
 }catch(error){
   if(error.terminal)try{localStorage.removeItem("vseProektyActiveJob");}catch{}
   stopProgress();
@@ -464,7 +465,7 @@ async function resumeBackgroundJob(){
     const state=await pollProjectStatus(saved.jobId);
     if(state.checkpoint?.project)renderProjectOutline(state.checkpoint.project);
     setGenerationProgress(state.progress||3,state.message||"⚙️ Проект создаётся на сервере...");
-    if(state.status==="completed"){const data=state.result;renderProjectOutline(data.locked?null:data.project);projectData={...saved.project};applyBundleResult(data,saved.jobId);localStorage.removeItem("vseProektyActiveJob");showRestoredProject();return;}
+    if(state.status==="completed"){const data=state.result;renderProjectOutline(data.locked?null:data.project);projectData={...saved.project};applyBundleResult(data,saved.jobId);localStorage.removeItem("vseProektyActiveJob");showRestoredProject();if(projectData.bundleLocked&&projectData.bundleMissing==null)void unlockCurrentBundle();return;}
     if(["failed","interrupted"].includes(state.status)){localStorage.removeItem("vseProektyActiveJob");throw new Error(state.error||"Не удалось создать проект.");}
     status.textContent="⚙️ Проект создаётся на сервере — можно пока пользоваться телефоном.";await new Promise(resolve=>setTimeout(resolve,2500));
   }}catch(e){if(e.terminal)try{localStorage.removeItem("vseProektyActiveJob");}catch{}status.textContent="⚠️ "+e.message;}finally{activeProjectPoll=null;createButton.disabled=false;}
