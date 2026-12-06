@@ -28,3 +28,22 @@ test('existing external webhook is not overwritten',async()=>{
  const calls=[];const bot=createTelegramUserBot({env:{TELEGRAM_BOT_TOKEN:'12345:'+ 'x'.repeat(35)},fetcher:async(url)=>{const method=url.split('/').pop();calls.push(method);return {ok:true,json:async()=>({ok:true,result:method==='getMe'?{is_bot:true,username:'TestNexoraBot'}:{url:'https://existing.example/webhook'}})}}});
  assert.equal((await bot.setup()).reason,'existing_webhook_conflict');assert.deepEqual(calls,['getMe','getWebhookInfo']);
 });
+
+test('QR menu opens Telegram keyboard web app and scanned login requests confirmation',async()=>{
+ const calls=[];let clock=1700000000000,secret='',webhook='';
+ const bot=createTelegramUserBot({env:{TELEGRAM_BOT_TOKEN:'12345:'+ 'x'.repeat(35)},now:()=>clock,confirmLogin:async()=>({code:'123456'}),fetcher:async(url,opts)=>{
+  const method=url.split('/').pop(),body=JSON.parse(opts.body);calls.push({method,body});
+  if(method==='setWebhook'){webhook=body.url;secret=body.secret_token;}
+  return {ok:true,json:async()=>({ok:true,result:method==='getMe'?{is_bot:true,username:'TestNexoraBot'}:method==='getWebhookInfo'?{url:webhook}:method==='getChatMember'?{status:'member'}:true})};
+ }});
+ await bot.setup();
+ const message={chat:{id:42,type:'private'},from:{id:42,is_bot:false}};
+ async function request(update){let status;await bot.handle({method:'POST',headers:{'x-telegram-bot-api-secret-token':secret}},{},new URL(webhook),{readJson:async()=>update,send:(_res,s)=>{status=s}});assert.equal(status,200);clock+=1000;}
+ await request({update_id:1,message:{...message,text:'/qr'}});
+ assert.equal(calls.at(-1).body.reply_markup.keyboard[0][0].web_app.url,'https://nexora-lobby.onrender.com/telegram-qr');
+ const challenge='a'.repeat(32);
+ await request({update_id:2,message:{...message,web_app_data:{data:'nxlogin_'+challenge}}});
+ assert.equal(calls.at(-1).body.reply_markup.inline_keyboard[1][0].callback_data,'nxcheck_'+challenge);
+ await request({update_id:3,callback_query:{id:'confirm',from:message.from,message,data:'nxcheck_'+challenge}});
+ assert.match(calls.at(-1).body.text,/123456/);
+});
