@@ -138,3 +138,21 @@ test('Alice presentation image fallback uses private relay and validates actual 
  assert.equal((await sharp(generated.bytes).metadata()).width,800);
  await assert.rejects(generatePresentationAliceImage('test',{token},async()=>Response.json({error:'blocked',noFallback:true},{status:400})),e=>e.noFallback===true);
 });
+
+
+test('project polling works when AbortSignal.timeout is unavailable',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {runInNewContext}=await import('node:vm');
+ const source=readFileSync(new URL('../public/assets/project-script-1.js',import.meta.url),'utf8');
+ const helper=source.slice(source.indexOf('async function projectFetchJson('),source.indexOf('let projectData=null;'));
+ const poll=source.slice(source.indexOf('async function pollProjectStatus('),source.indexOf('function renderProjectOutline('));
+ let requests=0;
+ const ctx={AbortController,AbortSignal:{},setTimeout,clearTimeout,encodeURIComponent,fetch:async(url,options)=>{
+  requests++;assert.equal(url,'/api/generation-jobs/test-job');assert.ok(options.signal instanceof AbortSignal);return {ok:true,status:200,json:async()=>({status:'completed'})};
+ }};
+ runInNewContext(helper+'\n'+poll,ctx);
+ assert.equal((await ctx.pollProjectStatus('test-job')).status,'completed');
+ assert.equal(requests,1);
+ ctx.fetch=async(url,options)=>new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(new Error('aborted')),{once:true}));
+ await assert.rejects(ctx.projectFetchJson('/test',{},10),e=>e.name==='TimeoutError');
+});
