@@ -24,7 +24,11 @@ export function mountLobbyBillingRelay(app,{billing,projectAuthCall,takeRate,env
    if(live?.user?.id!==userId)throw error(401,'Войдите в NEXORA ID.');
    if(!billing.canPurchase(userId))throw error(403,'Покупка пока доступна только владельцу.');
    if(action==='status')return res.json(await billing.status(userId,id));
-   await billing.preflight();
+   if(action==='create'&&packageId==='winter'){
+    const access=await projectAuthCall('/v1/internal/winter/access',{userId,sessionId});
+    if(access?.unlocked)return res.json({alreadyUnlocked:true});
+   }
+   await billing.preflight(action==='create'?packageId:undefined);
    if(action==='preflight')return res.json({ok:true,test:billing.mode==='test'});
    return res.json(await billing.create(userId,packageId,orderId));
   }catch(e){const f=safeError(e);return res.status(f.status).json({error:f.error});}

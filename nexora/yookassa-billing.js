@@ -2,7 +2,9 @@ import crypto from 'node:crypto';
 export const plans=Object.freeze({mini:Object.freeze({amount:'99.00',credits:5}),pro:Object.freeze({amount:'299.00',credits:20}),max:Object.freeze({amount:'499.00',credits:50})});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
-const planFor=id=>typeof id==='string'&&Object.hasOwn(plans,id)?plans[id]:null;
+const winterPlan=Object.freeze({amount:'149.00',credits:0});
+const winterDeadline=Date.parse('2026-12-15T00:00:00+03:00');
+const planFor=id=>id==='winter'?winterPlan:typeof id==='string'&&Object.hasOwn(plans,id)?plans[id]:null;
 const safeEqual=(a,b)=>typeof a==='string'&&typeof b==='string'&&Buffer.byteLength(a)===Buffer.byteLength(b)&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));
 export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
  const mode=env.YOOKASSA_MODE||'disabled',shop=env.YOOKASSA_SHOP_ID||'',key=env.YOOKASSA_SECRET_KEY||'',secret=env.PAYMENT_WEBHOOK_SECRET||'';
@@ -19,8 +21,15 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
   const d=await r.json().catch(()=>null);
   if(r.status!==400||d?.error!=='invalid_payment_event')throw Object.assign(fail(503,'Учёт генераций не подтверждён. Оплата недоступна.'),{diagnostic:'http_'+r.status});
  }
- async function preflight(){
-  ready();if(mode!=='live')return;
+ async function verifyWinterGrant(){
+  ready();if(mode!=='live')throw fail(503,'Реальная оплата зимнего доступа пока недоступна.');
+  let r;try{r=await fetchImpl(authOrigin+'/v1/internal/winter/grant',{method:'POST',headers:{'Content-Type':'application/json','x-payment-webhook-secret':secret},body:'{}',redirect:'error',signal:AbortSignal.timeout(12000)});}catch{throw fail(503,'Учёт зимнего доступа недоступен.');}
+  const d=await r.json().catch(()=>null);
+  if(r.status!==400||d?.error!=='invalid_winter_payment')throw fail(503,'Учёт зимнего доступа не подтверждён.');
+ }
+ async function preflight(packageId){
+  ready();if(packageId==='winter'){await verifyWinterGrant();await verifyProvider();return;}
+  if(mode!=='live')return;
   await verifyProvider();await verifyGrant();
  }
  function sign(userId,packageId,orderId){return crypto.createHmac('sha256',secret).update(JSON.stringify([shop,mode,userId,packageId,orderId])).digest('hex');}
@@ -41,8 +50,9 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
  async function create(userId,packageId,orderId){
   ready();const plan=planFor(packageId);
   if(!plan||!uuid.test(userId||'')||!uuid.test(orderId||''))throw fail(400,'Некорректный тариф или номер заказа.');
+  if(packageId==='winter'&&(mode!=='live'||Date.now()>=winterDeadline))throw fail(409,'Ранняя покупка зимнего доступа недоступна.');
   const metadata={source:'nexora-project-billing-v1',userId,packageId,orderId,signature:sign(userId,packageId,orderId)};
-  const p=await provider('',{method:'POST',headers:{'Idempotence-Key':metadata.signature},body:JSON.stringify({amount:{value:plan.amount,currency:'RUB'},capture:true,confirmation:{type:'redirect',return_url:origin+'/billing.html?returned=1'},description:'NEXORA: '+plan.credits+' генераций',metadata})});
+  const p=await provider('',{method:'POST',headers:{'Idempotence-Key':metadata.signature},body:JSON.stringify({amount:{value:plan.amount,currency:'RUB'},capture:true,confirmation:{type:'redirect',return_url:origin+(packageId==='winter'?'/?winter_return=1#nx-secret-protocol':'/billing.html?returned=1')},description:packageId==='winter'?'NEXORA: ранний доступ к зимнему событию':'NEXORA: '+plan.credits+' генераций',metadata})});
   if(!verified(p))throw fail(502,'Платёж не прошёл проверку.');
   const url=p.confirmation?.confirmation_url;
   if(p.status==='pending'){
@@ -54,12 +64,13 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
  async function settle(p,info){
   if(p.status!=='succeeded'||p.paid!==true||!info)return false;
   if(mode==='test')return false; // Never issue usable credits for test money.
-  let r;try{r=await fetchImpl(authOrigin+'/v1/internal/payments/grant',{method:'POST',headers:{'Content-Type':'application/json','x-payment-webhook-secret':secret},body:JSON.stringify({eventId:'yookassa:'+shop+':'+p.id,userId:info.userId,packageId:info.packageId,amountRub:Number(info.plan.amount)}),redirect:'error',signal:AbortSignal.timeout(12000)});}catch{throw fail(503,'Начисление временно недоступно.');}
+  const winter=info.packageId==='winter';const payload={eventId:'yookassa:'+shop+':'+p.id,userId:info.userId,amountRub:Number(info.plan.amount)};if(!winter)payload.packageId=info.packageId;
+  let r;try{r=await fetchImpl(authOrigin+(winter?'/v1/internal/winter/grant':'/v1/internal/payments/grant'),{method:'POST',headers:{'Content-Type':'application/json','x-payment-webhook-secret':secret},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(12000)});}catch{throw fail(503,'Начисление временно недоступно.');}
   if(!r.ok)throw fail(503,'Начисление временно недоступно.');
   const data=await r.json().catch(()=>null);if(data?.ok!==true)throw fail(503,'Начисление не подтверждено.');
   return true;
  }
- async function status(userId,id){const p=await read(id),info=verified(p);if(!info||info.userId!==userId||p.id!==id)throw fail(404,'Платёж не найден.');const credited=await settle(p,info);return {id:p.id,status:p.status,credited,test:p.test,credits:info.plan.credits};}
+ async function status(userId,id){const p=await read(id),info=verified(p);if(!info||info.userId!==userId||p.id!==id)throw fail(404,'Платёж не найден.');const credited=await settle(p,info);return {id:p.id,status:p.status,credited,test:p.test,credits:info.plan.credits,packageId:info.packageId};}
  async function webhook(body){ready();if(body?.type!=='notification'||body.event!=='payment.succeeded')return;const p=await read(body.object?.id);if(p.id!==body.object.id)throw fail(502,'Не совпадает номер платежа.');const info=verified(p);if(!info)return;if(p.status!=='succeeded'||p.paid!==true)throw fail(503,'Платёж пока не подтверждён.');await settle(p,info);}
  return {enabled,mode,origin,canPurchase,preflight,verifyProvider,verifyGrant,create,status,webhook};
 }
@@ -73,6 +84,7 @@ export function mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly=
   const {user}=await liveProjectAccount(req);
   if(!takeRate('billing:create:'+user.id,5,60000))throw fail(429,'Слишком много попыток.');
   if(!billing.canPurchase(user.id))throw fail(403,'Покупка пока доступна только владельцу.');
+  if(req.body?.packageId==='winter')throw fail(403,'Откройте зимний доступ в NEXORA Lobby.');
   await billing.preflight();
   res.json(await billing.create(user.id,req.body?.packageId,req.body?.orderId));
  }));
