@@ -67,7 +67,9 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
    await progress('📌 Номер задания: '+requestId+'\nЕсли бот перезапустится, отправьте /status '+requestId);
    const result=await projectResult(account,requestId,progress);
    const files=Array.isArray(result.files)?result.files:[];
-   return {text:kind==='presentation'?'Презентация готова.':'Материалы проекта готовы.',files:kind==='presentation'?files.filter(f=>/\.(pptx|pdf)$/i.test(f.name)):files};
+   const selected=kind==='presentation'?files.filter(f=>/^Презентация.*\.(pptx|pdf)$/i.test(f.name)):files;
+   if(!selected.length)throw fail(502);
+   return {text:kind==='presentation'?'Презентация готова.':'Материалы проекта готовы.',files:selected};
   }
   throw fail(400);
  }
@@ -83,7 +85,7 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
 
 export function createTelegramStudioMenu({resolveAccount,revokeAccount,generate,status,sendText,sendFile,now=Date.now}){
  const pending=new Map(),active=new Set();
- const loginRows=[[{text:'🔐 Войти / зарегистрироваться',url:'https://nexora-lobby.onrender.com/auth/start'}]];
+ const loginRows=[[{text:'🔐 Войти / зарегистрироваться',url:'https://nexora-lobby.onrender.com/auth/start'}],[{text:'🔗 Привязать Telegram к существующему аккаунту',url:'https://nexora-lobby.onrender.com/telegram-link'}]];
  const menuRows=[[{text:'💬 Чат',callback_data:'gen_chat'},{text:'📝 Текст',callback_data:'gen_text'}],[{text:'🎨 Изображение',callback_data:'gen_image'},{text:'🧮 Математика',callback_data:'gen_math'}],[{text:'📚 Проект',callback_data:'gen_project'},{text:'📊 Презентация',callback_data:'gen_presentation'}],[{text:'💳 Мой баланс',callback_data:'gen_balance'},{text:'🔗 Связать аккаунт',callback_data:'gen_link'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
  const say=(chat,text,rows)=>sendText(chat,text,rows);
  const show=chat=>say(chat,'✨ Выберите генератор. Результат придёт сюда, а генерации списываются с общего аккаунта NEXORA. Игры: /game.',menuRows);
@@ -100,10 +102,10 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,generate,
   if(failed)await say(chat,'⚠️ Не удалось отправить '+failed+' файл(а). Для проектов можно повторно запросить /status с номером задания.');
   if(!delivered)throw fail(502);
  }
- async function run(chat,kind,prompt){
+ async function run(chat,kind,prompt,updateId){
   let account;
   try{
-   account=await resolveAccount(chat);
+   account=await resolveAccount(chat,updateId);
    if(!account?.user?.id||!account.sessionId)throw fail(401);
    if(kind==='balance'){
     const u=account.usage||{};
@@ -123,13 +125,13 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,generate,
    active.delete(chat);
   }
  }
- async function handle({chatId,text,callback}){
+ async function handle({chatId,text,callback,updateId}){
   const chat=chatId,t=typeof text==='string'?text.trim():'';
   const cmd=t.match(/^\/([a-z]+)(?:@[A-Za-z0-9_]+)?(?:\s+([\s\S]*))?$/i);
   let kind=callback?.startsWith('gen_')?callback.slice(4):cmd?.[1]?.toLowerCase();
   let prompt=cmd?.[2]?.trim()||'';
   if(callback==='studio'||kind==='studio'){pending.delete(chat);await show(chat);return true;}
-  if(kind==='link'){await say(chat,'🔗 Войдите на сайте через этот же Telegram. Аккаунт и баланс будут общими. Старые аккаунты с почтой пока не объединяются автоматически.',loginRows);return true;}
+  if(kind==='link'){await say(chat,'🔗 Откройте страницу привязки и войдите в свой существующий аккаунт. Подтвердите владение Telegram одноразовым кодом. Баланс и покупки сохранятся.',loginRows);return true;}
   if(kind==='cancel'||kind==='start'||kind==='menu'||callback==='menu'){pending.delete(chat);if(kind==='cancel'){await show(chat);return true;}return false;}
   if(!kind&&!callback&&t&&!t.startsWith('/')){
    const p=pending.get(chat);
@@ -144,7 +146,7 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,generate,
   }
   if(Object.hasOwn(labels,kind)&&(prompt.length<2||prompt.length>limits[kind])){await say(chat,'Введите описание от 2 до '+limits[kind]+' символов.');return true;}
   if(active.size>=4){await say(chat,'Все генераторы заняты. Повторите немного позже.');return true;}
-  pending.delete(chat);active.add(chat);void run(chat,kind,prompt);return true;
+  pending.delete(chat);active.add(chat);void run(chat,kind,prompt,updateId);return true;
  }
  return {handle};
 }
