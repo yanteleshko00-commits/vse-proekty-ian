@@ -52,7 +52,7 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
   if(!plan||!uuid.test(userId||'')||!uuid.test(orderId||''))throw fail(400,'Некорректный тариф или номер заказа.');
   if(packageId==='winter'&&(mode!=='live'))throw fail(409,'Ранняя покупка зимнего доступа недоступна.');
   const metadata={source:'nexora-project-billing-v1',userId,packageId,orderId,signature:sign(userId,packageId,orderId)};
-  const p=await provider('',{method:'POST',headers:{'Idempotence-Key':metadata.signature},body:JSON.stringify({amount:{value:plan.amount,currency:'RUB'},capture:true,confirmation:{type:'redirect',return_url:origin+(packageId==='winter'?'/?winter_return=1#nx-secret-protocol':'/billing.html?returned=1')},description:packageId==='winter'?'NEXALVI: ранний доступ к зимнему событию':'NEXALVI: '+plan.credits+' генераций',metadata})});
+  const p=await provider('',{method:'POST',headers:{'Idempotence-Key':metadata.signature},body:JSON.stringify({amount:{value:plan.amount,currency:'RUB'},capture:true,confirmation:{type:'redirect',return_url:origin+(packageId==='winter'?'/?winter_return=1#nx-secret-protocol':'/billing.html?returned=1')},description:packageId==='winter'?'NEXORA: ранний доступ к зимнему событию':'NEXORA: '+plan.credits+' генераций',metadata})});
   if(!verified(p))throw fail(502,'Платёж не прошёл проверку.');
   const url=p.confirmation?.confirmation_url;
   if(p.status==='pending'){
@@ -78,13 +78,13 @@ export function mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly=
  const guard=fn=>async(req,res)=>{res.set('Cache-Control','no-store');try{await fn(req,res);}catch(e){res.status(Number.isInteger(e.status)&&e.status>=400&&e.status<=599?e.status:503).json({error:e.status?e.message:'Оплата временно недоступна.'});}};
  app.get('/api/billing/config',guard(async(_req,res)=>res.json({enabled:billing.enabled&&!lobbyOnly,test:billing.mode==='test',plans})));
  app.post('/api/billing/create',guard(async(req,res)=>{
-  if(lobbyOnly)throw fail(403,'Откройте оплату в NEXALVI Lobby.');
+  if(lobbyOnly)throw fail(403,'Откройте оплату в NEXORA Lobby.');
   if(!billing.enabled)throw fail(503,'Оплата пока не подключена.');
   if(req.get('origin')!==billing.origin||!req.is('application/json'))throw fail(403,'Запрос отклонён.');
   const {user}=await liveProjectAccount(req);
   if(!takeRate('billing:create:'+user.id,5,60000))throw fail(429,'Слишком много попыток.');
   if(!billing.canPurchase(user.id))throw fail(403,'Покупка пока доступна только владельцу.');
-  if(req.body?.packageId==='winter')throw fail(403,'Откройте зимний доступ в NEXALVI Lobby.');
+  if(req.body?.packageId==='winter')throw fail(403,'Откройте зимний доступ в NEXORA Lobby.');
   await billing.preflight();
   res.json(await billing.create(user.id,req.body?.packageId,req.body?.orderId));
  }));

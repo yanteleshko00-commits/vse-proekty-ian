@@ -7,7 +7,7 @@ function renderPurchaseLinks(html) {
  return String(html)
   .replace(/(<article class="plan-card(?: featured)?"><h3>(Mini|Pro|Max)<\/h3>[^]*?)<span class="plan-action">Скоро доступно<\/span>/g,
     (_,card,name)=>card+'<a class="plan-action nx-plan-buy" href="/billing.html?plan='+links[name]+'" aria-label="Купить тариф '+name+'">Купить</a>')
-  .replace('Стоимость пакетов указана в рублях. Покупка пока недоступна — платёжная система ещё не подключена.','Выберите пакет и перейдите к безопасной оплате через ЮKассу. Генерации поступят на общий баланс NEXALVI ID.')
+  .replace('Стоимость пакетов указана в рублях. Покупка пока недоступна — платёжная система ещё не подключена.','Выберите пакет и перейдите к безопасной оплате через ЮKассу. Генерации поступят на общий баланс NEXORA ID.')
   .replace('Стоимость: Mini — 99 ₽, Pro — 299 ₽, Max — 499 ₽. Покупка пока не подключена.','Стоимость: Mini — 99 ₽, Pro — 299 ₽, Max — 499 ₽. <a href="/billing.html">Купить генерации</a>.')
   .replace('</head>','<style id="nx-plan-buy-style">body.nx-redesign main.shell .plans-section a.nx-plan-buy{display:flex!important;align-items:center;justify-content:center;min-height:44px;background:var(--nx-accent,#6045d2)!important;color:var(--nx-bg,#fff)!important;text-decoration:none!important;font-weight:750!important;cursor:pointer;pointer-events:auto;touch-action:manipulation}body.nx-redesign main.shell .plans-section a.nx-plan-buy:focus-visible{outline:2px solid currentColor;outline-offset:3px}body.nx-redesign main.shell .plans-section a.nx-plan-buy:hover{text-decoration:underline!important}</style></head>');
 }

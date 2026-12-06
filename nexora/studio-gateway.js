@@ -63,7 +63,7 @@ function upstreamCookie(k,value){
 }
 function answer(res,status,error){
  res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...(status===503?{'Retry-After':'5'}:{})});
- res.end(JSON.stringify({error,message:'Не удалось открыть сервис NEXALVI. Повторите попытку.'}));
+ res.end(JSON.stringify({error,message:'Не удалось открыть сервис NEXORA. Повторите попытку.'}));
 }
 async function readLimited(body,limit){
  const chunks=[];let total=0;
@@ -75,7 +75,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function waitingPage(res,k){
  const names={image:'Изображения',math:'Математика',text:'Текст',project:'Проекты'};
  res.writeHead(503,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Retry-After':'5','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"});
- res.end('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="8"><title>NEXALVI · Подключение студии</title><style>:root{color-scheme:light dark}body{font:16px system-ui,-apple-system,sans-serif;margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:#f8f7fc;color:#211b37}main{max-width:420px;text-align:center}svg{width:88px;height:88px;border-radius:22px;filter:drop-shadow(0 10px 24px #7656cf44)}a{display:inline-block;padding:12px 10px;color:inherit}p{line-height:1.55;opacity:.72}h1{font-size:clamp(25px,6vw,32px);letter-spacing:-.04em;margin:24px 0 8px}.progress{height:4px;width:144px;margin:24px auto;overflow:hidden;border-radius:8px;background:#a890cf55}.progress:after{content:"";display:block;width:45%;height:100%;border-radius:8px;background:#9471f0;animation:travel 1.5s ease-in-out infinite alternate}@keyframes travel{to{transform:translateX(122%)}}@media(prefers-color-scheme:dark){body{background:#171523;color:#f6f1ff}}@media(prefers-reduced-motion:reduce){.progress:after{animation:none;width:100%}}</style></head><body><main><svg viewBox="0 0 128 128" role="img" aria-label="NEXALVI"><rect width="128" height="128" rx="28" fill="#17132d"/><path d="M39 88V40M89 40V88" fill="none" stroke="#7656cf" stroke-width="17" stroke-linecap="round"/><path d="M39 40L89 88" fill="none" stroke="#c4a7ff" stroke-width="17" stroke-linecap="round"/></svg><h1>Открываем '+names[k]+'</h1><div class="progress" role="status" aria-label="Подключение"></div><p>Студия запускается. Страница обновится автоматически через 8 секунд. Генерация ещё не началась.</p><a href="'+prefix(k)+'/">Повторить сейчас</a><a href="/">В лобби</a></main></body></html>');
+ res.end('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="8"><title>NEXORA · Подключение студии</title><style>:root{color-scheme:light dark}body{font:16px system-ui,-apple-system,sans-serif;margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;box-sizing:border-box;background:#f8f7fc;color:#211b37}main{max-width:420px;text-align:center}svg{width:88px;height:88px;border-radius:22px;filter:drop-shadow(0 10px 24px #7656cf44)}a{display:inline-block;padding:12px 10px;color:inherit}p{line-height:1.55;opacity:.72}h1{font-size:clamp(25px,6vw,32px);letter-spacing:-.04em;margin:24px 0 8px}.progress{height:4px;width:144px;margin:24px auto;overflow:hidden;border-radius:8px;background:#a890cf55}.progress:after{content:"";display:block;width:45%;height:100%;border-radius:8px;background:#9471f0;animation:travel 1.5s ease-in-out infinite alternate}@keyframes travel{to{transform:translateX(122%)}}@media(prefers-color-scheme:dark){body{background:#171523;color:#f6f1ff}}@media(prefers-reduced-motion:reduce){.progress:after{animation:none;width:100%}}</style></head><body><main><svg viewBox="0 0 128 128" role="img" aria-label="NEXORA"><rect width="128" height="128" rx="28" fill="#17132d"/><path d="M39 88V40M89 40V88" fill="none" stroke="#7656cf" stroke-width="17" stroke-linecap="round"/><path d="M39 40L89 88" fill="none" stroke="#c4a7ff" stroke-width="17" stroke-linecap="round"/></svg><h1>Открываем '+names[k]+'</h1><div class="progress" role="status" aria-label="Подключение"></div><p>Студия запускается. Страница обновится автоматически через 8 секунд. Генерация ещё не началась.</p><a href="'+prefix(k)+'/">Повторить сейчас</a><a href="/">В лобби</a></main></body></html>');
 }
 // Mint only short-lived, studio-specific server-to-server credentials. Never
 // forward the browser's lobby cookie or trust client-supplied identity headers.
@@ -95,7 +95,7 @@ export function studioAccountHeaders(k,account,env=process.env,clock=Date.now){
 }
 function accountPage(html,k,account){
  const target='/auth/start?next='+encodeURIComponent(prefix(k)+'/');
- return String(html).replace(/(<a\b[^>]*\bclass=["'][^"']*\bnx-signin\b[^"']*["'][^>]*\bhref=)(["'])[^"']*\2([^>]*>)[\s\S]*?<\/a>/g,(_m,a,q,b)=>a+q+(account?.sessionId?'/':target)+q+(account?.sessionId?b.replace(/Войти в (?:NEXORA|NEXALVI)/,'Аккаунт NEXALVI'):b)+(account?.sessionId?'Аккаунт':'Войти')+'</a>');
+ return String(html).replace(/(<a\b[^>]*\bclass=["'][^"']*\bnx-signin\b[^"']*["'][^>]*\bhref=)(["'])[^"']*\2([^>]*>)[\s\S]*?<\/a>/g,(_m,a,q,b)=>a+q+(account?.sessionId?'/':target)+q+(account?.sessionId?b.replace(/Войти в (?:NEXORA|NEXORA)/,'Аккаунт NEXORA'):b)+(account?.sessionId?'Аккаунт':'Войти')+'</a>');
 }
 export function createStudioGateway(services,{fetcher=fetch,wait=sleep,readAccount=null,verifyAccount=null,requireAccount=false,env=process.env}={}){
  return async function gateway(req,res,url,base){
@@ -112,7 +112,7 @@ export function createStudioGateway(services,{fetcher=fetch,wait=sleep,readAccou
   const account=readAccount?.(req)||null;
   const needsIdentity=(req.method==='POST'&&writes[k].includes(path))||(k==='project'&&(path==='/api/me'||projectJob.test(path)));
   if(requireAccount&&needsIdentity){
-   if(!account?.sessionId){res.writeHead(401,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify({error:'not_signed_in',message:'Войдите в NEXALVI ID перед генерацией.',login:'/auth/start?next='+encodeURIComponent(prefix(k)+'/')}));return true;}
+   if(!account?.sessionId){res.writeHead(401,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify({error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.',login:'/auth/start?next='+encodeURIComponent(prefix(k)+'/')}));return true;}
    try{await verifyAccount?.(account);}catch(e){answer(res,e.status===401?401:503,'session_unavailable');return true;}
    if(!studioAccountHeaders(k,account,env)){answer(res,503,'studio_auth_unavailable');return true;}
   }

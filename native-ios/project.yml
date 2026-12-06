@@ -17,7 +17,7 @@ targets:
         PRODUCT_NAME: NEXORA
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: NEXALVI
+        INFOPLIST_KEY_CFBundleDisplayName: NEXORA
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: "1,2"
         MARKETING_VERSION: "0.1.0"

@@ -8,14 +8,14 @@ test('Telegram interactive bot configures protected webhook and responds only to
   if(method==='setWebhook'){webhook=body.url;secret=body.secret_token;}
   return {ok:true,json:async()=>({ok:true,result:method==='getMe'?{is_bot:true,username:'TestNexoraBot'}:method==='getWebhookInfo'?{url:webhook,pending_update_count:0}:true})};
  }});
- const setup=await bot.setup();assert.equal(setup.ready,true);assert.equal(setup.branding.name,true);assert.equal(calls.find(c=>c.method==='setMyName').body.name,'NEXALVI');assert.equal(setup.menuReady,true);assert.equal(secret.length,64);
+ const setup=await bot.setup();assert.equal(setup.ready,true);assert.equal(setup.branding.name,true);assert.equal(calls.find(c=>c.method==='setMyName').body.name,'NEXORA');assert.equal(setup.menuReady,true);assert.equal(secret.length,64);
  const msg=(id,text,chatType='private')=>({update_id:id,message:{text,chat:{type:chatType,id:42},from:{id:42,is_bot:false}}});
  async function request(update,header=secret){let status;const handled=await bot.handle({method:'POST',headers:{'x-telegram-bot-api-secret-token':header}},{},new URL(webhook),{readJson:async()=>update,send:(_res,s)=>{status=s}});assert.equal(handled,true);return status;}
  const startCount=calls.length;
  assert.equal(await request(msg(1,'/start'),'wrong'),403);
  assert.equal(await request(msg(1,'/start','group')),200);assert.equal(calls.length,startCount);
  assert.equal(await request(msg(1,'/start')),200);
- assert.equal(calls.at(-1).method,'sendMessage');assert.equal(calls.at(-1).body.chat_id,42);assert.match(calls.at(-1).body.text,/NEXALVI/);
+ assert.equal(calls.at(-1).method,'sendMessage');assert.equal(calls.at(-1).body.chat_id,42);assert.match(calls.at(-1).body.text,/NEXORA/);
  assert.equal(await request(msg(1,'/start')),200);assert.equal(calls.length,startCount+1);
  clock+=1000;
  assert.equal(await request({update_id:2,callback_query:{id:'query1',from:{id:42},message:{chat:{id:42,type:'private'}},data:'bonus'}}),200);

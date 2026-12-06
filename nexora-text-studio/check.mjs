@@ -127,7 +127,7 @@ try{
   assert.equal(healthBody.bridgeConfigured,true);
   const page=await fetch('http://127.0.0.1:'+port+'/');
   assert.equal(page.status,200);
-  assert.match(await page.text(),/NEXALVI Text Studio/);
+  assert.match(await page.text(),/NEXORA Text Studio/);
   assert.match(page.headers.get('content-security-policy')||'',/frame-ancestors 'none'/);
   assert.ok(page.headers.get('content-security-policy').includes('frame-src http://127.0.0.1:'+upstreamPort));
   const invalid=await fetch('http://127.0.0.1:'+port+'/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'create',topic:'к'})});
