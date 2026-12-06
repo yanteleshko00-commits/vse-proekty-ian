@@ -336,7 +336,13 @@ async function argoshaReply(req, res) {
   if(!clean.length||clean[clean.length-1].role!=='user')
     return send(res,400,JSON.stringify({error:'Напиши сообщение Аргоше.'}),{'Content-Type':'application/json; charset=utf-8'});
   const lastUser=clean[clean.length-1].content;
-  const fallback=localArgoshaReply(lastUser,context,ARGOSHA_TOOLS);
+  const festive=body.winter===true;
+  const local=localArgoshaReply(lastUser,context,ARGOSHA_TOOLS);
+  const greet=/^(?:привет(?:ик)?|здравствуй(?:те)?|добрый (?:день|вечер)|доброе утро|с наступающим(?: новым годом)?|с новым годом|счастливого нового года|hi|hello|merry christmas)[!.,\s🎄❄️🎅]*$/iu.test(lastUser.trim());
+  const fallback={...local,reply:festive?'🎄 '+local.reply+' С наступающим Новым годом!':local.reply};
+  const json={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'};
+  if(greet)return send(res,200,JSON.stringify({reply:festive?'🎅 Привет! С наступающим Новым годом! Пусть всё задуманное сбудется! Я Аргоша, чем помочь? ❄️':'Привет! Я Аргоша, помощник NEXORA. Чем помочь?',action:null,provider:'Аргоша',limited:false}),json);
+  if(requireAccount&&!readSession(req)?.sessionId)return send(res,200,JSON.stringify({...fallback,reply:fallback.reply+'\n\nДля полноценного ответа нейросети войди в NEXORA ID в лобби.',provider:'Подсказки NEXORA',limited:true}),json);
   const providers=[];
   const deepseek=deepSeekProvider(process.env,process.env.ARGOSHA_DEEPSEEK_MODEL);
   if(deepseek)providers.push(deepseek);
@@ -354,7 +360,8 @@ async function argoshaReply(req, res) {
   });
   if(process.env.OPENAI_API_KEY?.trim())providers.push({name:'OpenAI',url:'https://api.openai.com/v1/chat/completions',key:process.env.OPENAI_API_KEY.trim(),model:process.env.ARGOSHA_OPENAI_MODEL?.trim()||'gpt-4.1-mini'});
   if(!providers.length)return send(res,200,JSON.stringify({...fallback,provider:'Подсказки NEXORA',limited:true}),{'Content-Type':'application/json; charset=utf-8'});
-  const system=argoshaSystemPrompt(context,ARGOSHA_TOOLS);
+  const system=argoshaSystemPrompt(context,ARGOSHA_TOOLS)+(festive?'\nСейчас включён новогодний ивент. Говори тепло, дружелюбно, иногда поздравляй с наступающим Новым годом и используй зимние эмодзи. Сначала отвечай по существу; не повторяй одно поздравление каждый раз.':'');
+  providers.sort((a,b)=>(a.name==='OpenAI'?-1:0)-(b.name==='OpenAI'?-1:0));
   let generated=false;
   return accountGeneration(req,res,async()=>{
   const deadline=Date.now()+24000;
@@ -370,13 +377,13 @@ async function argoshaReply(req, res) {
           ...(provider.name.startsWith('OpenRouter')?{reasoning:{effort:'minimal'}}:{}),
           messages:[{role:'system',content:system},...clean]
         }),
-        redirect:'error',signal:AbortSignal.timeout(Math.min(7000,remaining))
+        redirect:'error',signal:AbortSignal.timeout(Math.min(10000,remaining))
       });
       const data=await response.json().catch(()=>({}));
       if(provider.name==='DeepSeek')recordDeepSeek('argosha',data,response.status);
       if(!response.ok)throw Error('HTTP '+response.status);
       const parsed=parseArgoshaAnswer(data);
-      if(provider.name==='DeepSeek'&&badAnswer(parsed.reply))throw Error('invalid_ai_reply');
+      if(badAnswer(parsed.reply,data.choices?.[0]?.finish_reason))throw Error('invalid_ai_reply');
       let action=safeArgoshaAction(parsed.action,ARGOSHA_TOOLS,context);
       // A model may omit action even when asking to open a known tool.
       if(!action){
@@ -392,7 +399,7 @@ async function argoshaReply(req, res) {
   }
   // Do not charge a generation when every provider failed and only local hints were shown.
   return send(res,200,JSON.stringify({...fallback,provider:'Подсказки NEXORA',limited:true}),{'Content-Type':'application/json; charset=utf-8'});
-  },'argosha',()=>generated);
+  },'argosha',()=>generated,(status)=>send(res,200,JSON.stringify({...fallback,reply:fallback.reply+'\n\n'+(status===402?'Лимит ИИ-запросов исчерпан.':status===429?'Слишком много запросов.':'Сейчас не удалось подтвердить аккаунт.'),limited:true,provider:'Подсказки NEXORA'}),json));
 }
 
 /* Shared mathematics provider: reuse Lobby's OpenRouter/Groq credentials without copying secrets. */
@@ -774,11 +781,11 @@ async function nexoraChatReply(req, res) {
   }finally{chatInFlight.delete(key);}
 }
 
-async function accountGeneration(req,res,handler,product,hasResult=()=>true){
+async function accountGeneration(req,res,handler,product,hasResult=()=>true,onDenied=null){
  const a=readSession(req);if(!a?.sessionId)return requireAccount?accountRequired(res):handler(req,res);
  let reservation;
  try{reservation=await reserveArgoshaUsage(a.id,crypto.randomUUID(),a.sessionId,product);if(!reservation)throw Error('missing reservation');}
- catch(error){const status=[401,402,429].includes(error.status)?error.status:503;return send(res,status,JSON.stringify({error:status===402?'no_credits':'account_unavailable',message:status===402?'Лимит исчерпан. Откройте подписку NEXORA ID.':status===429?'Достигнут лимит аккаунта. Повторите позже.':'Не удалось подтвердить аккаунт.'}),{'Content-Type':'application/json; charset=utf-8'});}
+ catch(error){const status=[401,402,429].includes(error.status)?error.status:503;if(onDenied)return onDenied(status);return send(res,status,JSON.stringify({error:status===402?'no_credits':'account_unavailable',message:status===402?'Лимит исчерпан. Откройте подписку NEXORA ID.':status===429?'Достигнут лимит аккаунта. Повторите позже.':'Не удалось подтвердить аккаунт.'}),{'Content-Type':'application/json; charset=utf-8'});}
  let outcome='failure';
  try{await handler(req,res);if(res.statusCode>=200&&res.statusCode<300&&hasResult())outcome='success';}
  finally{for(let i=0;i<3;i++)try{await finalizeArgoshaUsage(reservation,outcome);break;}catch(error){if(i===2)console.warn('Usage finalization failed',error.name);}}
@@ -1086,7 +1093,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   if (url.pathname === '/api/argosha/tools' && req.method === 'GET') {
     return send(res, 200, JSON.stringify({ tools: ARGOSHA_TOOLS.map(({ id, name, status, description }) => ({ id, name, status, description })) }), { 'Content-Type': 'application/json; charset=utf-8' });
   }
-  if (url.pathname === '/api/argosha' && req.method === 'POST') return requireAccount&&!readSession(req)?.sessionId?accountRequired(res):argoshaReply(req, res);
+  if (url.pathname === '/api/argosha' && req.method === 'POST') return argoshaReply(req, res);
   if (url.pathname === '/api/me' && req.method === 'GET') {
     const user = readSession(req);
     if (!user) return send(res, 401, JSON.stringify({ error: 'not_signed_in' }), { 'Content-Type': 'application/json; charset=utf-8' });

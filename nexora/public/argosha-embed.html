@@ -95,6 +95,7 @@ function addMessage(msg,role,action,limited){
  return el;
 }
 function greeting(){
+ if(document.documentElement.classList.contains('nxw-winter-active'))return '🎅 С наступающим Новым годом! Я Аргоша. Пусть зима будет волшебной! Чем помочь? ❄️';
  const name=info[0];
  if(context==="lobby")return "Привет! Я Аргоша — помощник NEXORA. Помогу выбрать инструмент или разобраться с задачей.";
  return "Привет! Я Аргоша. Сейчас ты в "+name+". Могу объяснить настройки, помочь с идеей или подсказать следующий шаг.";
@@ -126,7 +127,7 @@ async function submit(value){
  try{
   const response=await fetch("/api/argosha",{
    method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",
-   body:JSON.stringify({context,messages:history}),signal:controller.signal
+   body:JSON.stringify({context,messages:history,winter:document.documentElement.classList.contains('nxw-winter-active')}),signal:controller.signal
   });
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.message||data.error||"Не удалось получить ответ Аргоши.");
@@ -158,5 +159,5 @@ drawHistory();quick();
  body :is(input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],input[type=tel],input[type=url],input[type=date],input[type=time],textarea,select,[contenteditable=true]){font-size:max(16px,1em)!important;min-width:0;max-width:100%;box-sizing:border-box}
 }
 </style>
-<script>window.addEventListener('message',e=>{if(e.source!==parent||!/^https:\/\/(?:nexora-[a-z-]+|vse-proekty-ian(?:-1)?|ecosystem-auth-service)\.onrender\.com$/.test(e.origin)||e.data?.type!=='nx-winter-skin')return;document.documentElement.classList.toggle('nxw-winter-active',e.data.active===true);});</script></body>
+<script>window.addEventListener('message',e=>{if(e.source!==parent||!/^https:\/\/(?:nexora-[a-z-]+|vse-proekty-ian(?:-1)?|ecosystem-auth-service)\.onrender\.com$/.test(e.origin)||e.data?.type!=='nx-winter-skin')return;const active=e.data.active===true,was=document.documentElement.classList.contains('nxw-winter-active');document.documentElement.classList.toggle('nxw-winter-active',active);if(active&&!was){if(!history.length)drawHistory();else addMessage('🎄 С наступающим Новым годом! Зимний режим включён.','assistant');}});</script></body>
 </html>
