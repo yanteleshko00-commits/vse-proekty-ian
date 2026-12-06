@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 export const plans=Object.freeze({mini:Object.freeze({amount:'99.00',credits:5}),pro:Object.freeze({amount:'299.00',credits:20}),max:Object.freeze({amount:'499.00',credits:50})});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
-const winterPlan=Object.freeze({amount:'149.00',credits:0});
+const winterPlan=Object.freeze({amount:'150.00',credits:0});
 const winterDeadline=Date.parse('2026-12-15T00:00:00+03:00');
 const planFor=id=>id==='winter'?winterPlan:typeof id==='string'&&Object.hasOwn(plans,id)?plans[id]:null;
 const safeEqual=(a,b)=>typeof a==='string'&&typeof b==='string'&&Buffer.byteLength(a)===Buffer.byteLength(b)&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));
@@ -50,7 +50,7 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
  async function create(userId,packageId,orderId){
   ready();const plan=planFor(packageId);
   if(!plan||!uuid.test(userId||'')||!uuid.test(orderId||''))throw fail(400,'Некорректный тариф или номер заказа.');
-  if(packageId==='winter'&&(mode!=='live'||Date.now()>=winterDeadline))throw fail(409,'Ранняя покупка зимнего доступа недоступна.');
+  if(packageId==='winter'&&(mode!=='live'))throw fail(409,'Ранняя покупка зимнего доступа недоступна.');
   const metadata={source:'nexora-project-billing-v1',userId,packageId,orderId,signature:sign(userId,packageId,orderId)};
   const p=await provider('',{method:'POST',headers:{'Idempotence-Key':metadata.signature},body:JSON.stringify({amount:{value:plan.amount,currency:'RUB'},capture:true,confirmation:{type:'redirect',return_url:origin+(packageId==='winter'?'/?winter_return=1#nx-secret-protocol':'/billing.html?returned=1')},description:packageId==='winter'?'NEXORA: ранний доступ к зимнему событию':'NEXORA: '+plan.credits+' генераций',metadata})});
   if(!verified(p))throw fail(502,'Платёж не прошёл проверку.');
