@@ -168,3 +168,17 @@ test('guest heartbeats deduplicate views, distinguish sites and expire online ac
  const d=visitorSnapshot();assert.equal(d.totals.online,2);assert.equal(d.totals.guests,1);assert.equal(d.totals.registered,1);assert.equal(d.totals.views24h,2);assert.equal(visitorSnapshot(Date.now()+91000).totals.online,0);
  let status;await handleAnalytics({method:'POST',headers:{}},{writeHead(s){status=s;},end(){}},'/internal/visitors/ingest',{collector:true});assert.equal(status,403);
 });
+
+test('detailed visitor activity is voluntary, bounded and pseudonymous',async()=>{
+ const {handleAnalytics,visitorSnapshot}=await import('../visitor-analytics.js');
+ const {Script}=await import('node:vm');
+ const visitor='a3d59d70-ae4c-45b4-9abc-333333333333',page='a3d59d70-ae4c-45b4-9abc-444444444444';
+ async function ping(details,section,action,activeSeconds){const req=Readable.from([Buffer.from(JSON.stringify({visitor,page,details,section,action,activeSeconds}))]);req.method='POST';req.headers={'content-type':'application/json',host:'localhost',origin:'http://localhost'};let status;await handleAnalytics(req,{writeHead(s){status=s;},end(){}},'/api/visitors/ping',{site:'nexora-lobby',collector:true});assert.equal(status,204);}
+ await ping(false,'chat','submit',0);assert.equal(visitorSnapshot().sessions.length,0);
+ await ping(true,'chat','submit',0);
+ const session=visitorSnapshot().sessions.find(x=>x.site==='NEXORA Lobby');assert.ok(session);assert.notEqual(session.id,visitor);assert.equal(session.section,'Чат');assert.equal(session.action,'Отправил форму');
+ await ping(true,'private-message-content','secret-input',99999);
+ const next=visitorSnapshot().sessions.find(x=>x.id===session.id);assert.equal(next.section,'Главная страница');assert.equal(next.action,'Открыл раздел');assert.ok(next.activeSeconds<=1);
+ await ping(false,'chat','submit',0);assert.equal(visitorSnapshot().sessions.some(x=>x.id===session.id),false);
+ let script;await handleAnalytics({method:'GET'},{writeHead(){},end(s){script=s;}},'/nexora-visitors.js');assert.doesNotThrow(()=>new Script(script));
+});
