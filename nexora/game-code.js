@@ -12,7 +12,7 @@ import {arcadeGameHTML} from './game-arcade.js';
 import {miniGameHTML} from './game-mini.js';
 import {blockSandboxHTML} from './game-block-world.js';
 
-// Never execute AI output in NEXALVI's own document. The frontend sandbox has
+// Never execute AI output in NEXORA's own document. The frontend sandbox has
 // scripts enabled, but no same-origin, network, forms, or parent navigation.
 const recent=new Map();
 const previews=new Map();
@@ -96,7 +96,7 @@ html[data-nx-game-embedded]:has(meta[name="nexora-controls"]:not([content~="nati
  const levelCount=${LEVEL_COUNT};
  ${CAMPAIGN_PROBE}
  // Opaque-origin games cannot access browser storage. Supply isolated,
- // document-local storage rather than granting access to NEXALVI cookies/data.
+ // document-local storage rather than granting access to NEXORA cookies/data.
  for(const name of ['localStorage','sessionStorage']){try{void window[name].length;}catch{try{const data=new Map();Object.defineProperty(window,name,{configurable:true,value:{get length(){return data.size},key(i){return [...data.keys()][i]??null},getItem(k){return data.get(String(k))??null},setItem(k,v){data.set(String(k),String(v))},removeItem(k){data.delete(String(k))},clear(){data.clear()}}});}catch{}}}
 
  function report(message){
@@ -300,7 +300,7 @@ export function gameCodePrompt(idea,{dimension='auto'}={}){
   'Ты опытный разработчик HTML5-игр. Твоя задача — самостоятельно проанализировать ЛЮБОЕ название игры или свободное описание пользователя и НАПИСАТЬ РАБОТАЮЩУЮ ИГРУ, соответствующую именно его идее.',
   'Сначала определяй из запроса жанр, главную механику, цель, действия игрока, препятствия, правила победы или поражения, управление, оформление. Это внутренняя работа: не выводи анализ вместо кода.',
   'Если указано только известное название, создай самостоятельную небольшую оригинальную браузерную игру с узнаваемой базовой механикой; не копируй чужие изображения, тексты или логотипы. Если указана необычная механика — реализуй её, а не подменяй одной из стандартных игр.',
-  'Не привязывайся к готовым категориям NEXALVI. Допустимы любые подходящие для браузера жанры: головоломки, платформеры, исследования, гонки, ритм, карточные игры, защита башен, симуляторы, приключения, логические и собственные идеи.',
+  'Не привязывайся к готовым категориям NEXORA. Допустимы любые подходящие для браузера жанры: головоломки, платформеры, исследования, гонки, ритм, карточные игры, защита башен, симуляторы, приключения, логические и собственные идеи.',
   'Напиши оригинальный исходный код с нуля. Не воспроизводи существующие игры, чужие исходники или длинные заимствованные фрагменты.',
   GAME_AUTHORING_REQUIREMENTS,
   'Верни ТОЛЬКО ПОЛНЫЙ HTML-документ от <!doctype html> до </html>, БЕЗ markdown, без пояснений и без фрагментов. Весь код HTML/CSS/JavaScript находится в одном файле; НЕ используй внешние библиотеки, CDN, URL, картинки, API, fetch, iframe, модули и внешние файлы.',
@@ -314,14 +314,14 @@ export function gameCodePrompt(idea,{dimension='auto'}={}){
   CAMPAIGN_REQUIREMENTS,
   racingGameGuidance(idea),
   'Для камеры в студии слушай document.addEventListener("nexora-game-look",e=>{const {dx,dy}=e.detail; ...}) и ограничивай pitch. Очищай состояние ввода при blur и pointercancel.',
-   'После нажатия Играть сцена должна оставаться видимой. Для WebGL используй корректную перспективу, near/far, обновление камеры, gl.viewport при resize, очистку кадров, depth test и проверки компиляции и линковки шейдеров. Объявляй uniform в каждом шейдере, который его читает. Передавай значения из vertex shader во fragment shader через согласованные varying или in/out. Не показывай лишь счётчик на пустом холсте. Используй клавиатурный мост и свайпы NEXALVI.',
+   'После нажатия Играть сцена должна оставаться видимой. Для WebGL используй корректную перспективу, near/far, обновление камеры, gl.viewport при resize, очистку кадров, depth test и проверки компиляции и линковки шейдеров. Объявляй uniform в каждом шейдере, который его читает. Передавай значения из vertex shader во fragment shader через согласованные varying или in/out. Не показывай лишь счётчик на пустом холсте. Используй клавиатурный мост и свайпы NEXORA.',
   'Код исполняется в iframe с непрозрачным origin: не используй localStorage, sessionStorage, parent/top, requestPointerLock, requestFullscreen, внешние ресурсы или сетевые запросы. Обрабатывай отсутствие WebGL и ошибки компиляции шейдеров. Инициализируй DOM после его создания.',
   'После «Играть» сразу покажи управляемый объект и первую достижимую цель. Не запускай опасности, отсчёт или наказание до старта. Покажи результат раунда и дай сыграть снова.',
   'Требование к ответу: сразу начни с <!doctype html><html, закончи </html>. Не используй markdown, комментарии перед кодом, разъяснения, вопросы или отступления. Код обязан выполняться как единый обычный script без импортов.',
   'ЗАПРОС ПОЛЬЗОВАТЕЛЯ: '+idea
  ].filter(Boolean).join('\n');
 }
-// NEXALVI Chat's internal gateway accepts at most 2400 characters per message.
+// NEXORA Chat's internal gateway accepts at most 2400 characters per message.
 // Direct code-capable providers receive the full prompt; this shorter fallback
 // keeps the entire user's idea without changing chat limits for everyone else.
 export function compactGatewayGamePrompt(idea,dimension='auto'){
@@ -418,7 +418,7 @@ function authoredGameHTML(response){
  return html;
 }
 export function gameTextProviders(){
- // Reuse NEXALVI's existing server-only providers; never send their keys to the browser.
+ // Reuse NEXORA's existing server-only providers; never send their keys to the browser.
  const providers=[];
  const deepseekKey=process.env.GAME_DEEPSEEK_API_KEY?.trim()||process.env.DEEPSEEK_API_KEY?.trim();
  const deepseek=deepSeekProvider({...process.env,DEEPSEEK_API_KEY:deepseekKey},process.env.GAME_DEEPSEEK_MODEL?.trim());
@@ -502,7 +502,7 @@ async function requestDirectGameProvider(provider,prompt,timeout,fetchImpl,dimen
   signal:AbortSignal.timeout(timeout)
  }):await fetchImpl(provider.url,{
   method:'POST',redirect:'error',
-  headers:{'Content-Type':'application/json','Authorization':'Bearer '+provider.key,'X-Title':'NEXALVI Game Studio'},
+  headers:{'Content-Type':'application/json','Authorization':'Bearer '+provider.key,'X-Title':'NEXORA Game Studio'},
   body:JSON.stringify({
    model:provider.model,temperature:0.2,max_tokens:provider.kind==='deepseek'?32768:12288,
    ...(stream?{stream:true,...(provider.kind==='deepseek'&&!provider.aethel?{stream_options:{include_usage:true}}:{})}:{}),
@@ -547,11 +547,11 @@ async function generateWithAI(idea,secret,{fetchImpl=fetch,dimension='auto',onPr
  const designers=['deepseek','gemini'].map(kind=>direct.find(p=>p.kind===kind)).filter(Boolean);
  if(!designers.length&&direct.length)designers.push(direct[0]);
  const designs=[];
- onProgress?.({provider:designers.map(p=>p.name).join(' + ')||'NEXALVI AI',phase:'designing',source:'',attempt:'design'});
+ onProgress?.({provider:designers.map(p=>p.name).join(' + ')||'NEXORA AI',phase:'designing',source:'',attempt:'design'});
  const planned=await Promise.allSettled(designers.map(async p=>{try{return await requestGameDesign(p,{idea,dimension,fetchImpl,onUsage:(data,status)=>{if(p.kind==='deepseek')recordDeepSeek('games',data,status);}});}catch(error){console.warn('[game-design] Provider unavailable:',p.name,error.httpStatus||error.name);coolGameProvider(p,error,fetchImpl);throw error;}}));
  for(const value of planned)if(value.status==='fulfilled')designs.push(value.value);
  if(!designs.length&&secret.length>=32){try{const r=await gatewayGameRequest({apiUrl:API_URL,secret,fetchImpl,prompt:gameDesignPrompt(idea,dimension),timeout:35000});const design=parseGameDesign(r.answer);if(design)designs.push({provider:r.provider,design});}catch{}}
- onProgress?.({provider:designs.map(p=>p.provider).join(' + ')||'NEXALVI AI',phase:designs.length?'designed':'design_fallback',source:designs.map(p=>p.provider+'\n'+JSON.stringify(p.design,null,2)).join('\n\n'),attempt:'design-result'});
+ onProgress?.({provider:designs.map(p=>p.provider).join(' + ')||'NEXORA AI',phase:designs.length?'designed':'design_fallback',source:designs.map(p=>p.provider+'\n'+JSON.stringify(p.design,null,2)).join('\n\n'),attempt:'design-result'});
  const withDesign=result=>({...result,designs,design:designForProvider(designs,result.provider)?.design||null});
  const failures=new Set();for(const result of planned)if(result.status==='rejected'){const status=result.reason?.httpStatus;if(status===401||status===403)failures.add('auth');else if(gameProviderRetryable(status)||result.reason?.name==='TimeoutError')failures.add('temporary');}
  let attemptNumber=0,visibleAttempt=0;

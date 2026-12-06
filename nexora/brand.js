@@ -1,12 +1,12 @@
 import {readFileSync} from 'node:fs';
 const appDockScript=readFileSync(new URL('./app-dock.js',import.meta.url));
 import {deflateSync} from 'node:zlib';
-// NEXALVI: single ribbon mark, flat indigo and lavender, no external assets.
-export const brandSVG='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="NEXALVI"><rect width="128" height="128" rx="28" fill="#17132d"/><path d="M39 88V40M89 40V88" fill="none" stroke="#7656cf" stroke-width="17" stroke-linecap="round"/><path d="M39 40L89 88" fill="none" stroke="#c4a7ff" stroke-width="17" stroke-linecap="round"/></svg>';
+// NEXORA: single ribbon mark, flat indigo and lavender, no external assets.
+export const brandSVG='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="NEXORA"><rect width="128" height="128" rx="28" fill="#17132d"/><path d="M39 88V40M89 40V88" fill="none" stroke="#7656cf" stroke-width="17" stroke-linecap="round"/><path d="M39 40L89 88" fill="none" stroke="#c4a7ff" stroke-width="17" stroke-linecap="round"/></svg>';
 const adminShield=[[64,18],[103,33],[103,72],[92,93],[64,110],[36,93],[25,72],[25,33],[64,18]];
 const adminLetter=[[44,81],[44,46],[84,81],[84,46]];
 const adminPalette={bg:[7,48,35],shield:[50,179,124],letter:[167,255,205]};
-export const adminBrandSVG='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="NEXALVI Admin"><rect width="128" height="128" rx="28" fill="#073023"/><path d="M64 18L103 33V72L92 93L64 110L36 93L25 72V33Z" fill="none" stroke="#32b37c" stroke-width="5" stroke-linejoin="round"/><path d="M44 81V46L84 81V46" fill="none" stroke="#a7ffcd" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+export const adminBrandSVG='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="NEXORA Admin"><rect width="128" height="128" rx="28" fill="#073023"/><path d="M64 18L103 33V72L92 93L64 110L36 93L25 72V33Z" fill="none" stroke="#32b37c" stroke-width="5" stroke-linejoin="round"/><path d="M44 81V46L84 81V46" fill="none" stroke="#a7ffcd" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const cache=new Map();
 function crc(buf){let c=0xffffffff;for(const v of buf){c^=v;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return(c^0xffffffff)>>>0;}
 function chunk(name,data){const type=Buffer.from(name),header=Buffer.alloc(4),tail=Buffer.alloc(4);header.writeUInt32BE(data.length);tail.writeUInt32BE(crc(Buffer.concat([type,data])));return Buffer.concat([header,type,data,tail]);}
@@ -36,7 +36,7 @@ export function brandPNG(size,admin=false,appearance='dark'){
  const png=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),chunk('IDAT',deflateSync(data)),chunk('IEND',Buffer.alloc(0))]);
  cache.set(cacheKey,png);return png;
 }
-export function serveBrand(req,res,pathname,name='NEXALVI'){
+export function serveBrand(req,res,pathname,name='NEXORA'){
  if(!['GET','HEAD'].includes(req.method))return false;
  let body,type;
  if(pathname==='/nexora-app-dock.js'){body=appDockScript;type='text/javascript; charset=utf-8';}
@@ -56,7 +56,7 @@ export function serveBrand(req,res,pathname,name='NEXALVI'){
  }
  else if(pathname==='/nexora.webmanifest'||pathname==='/manifest.json'||pathname==='/nexora-admin.webmanifest'){
   const admin=pathname==='/nexora-admin.webmanifest';
-  body=JSON.stringify({id:admin?'/developer':'/',name:admin?'NEXALVI Developer Console':name,short_name:admin?'NEXALVI Admin':name.split(' ').slice(0,2).join(' '),start_url:admin?'/developer':'/',scope:'/',display:'standalone',background_color:admin?'#073023':'#17132d',theme_color:admin?'#073023':'#17132d',icons:[{src:admin?'/admin-icon-192.png?v=4':'/icon-192.png?v=2',sizes:'192x192',type:'image/png',purpose:'any'},{src:admin?'/admin-icon-512.png?v=4':'/icon-512.png?v=2',sizes:'512x512',type:'image/png',purpose:'any'}]});type='application/manifest+json';
+  body=JSON.stringify({id:admin?'/developer':'/',name:admin?'NEXORA Developer Console':name,short_name:admin?'NEXORA Admin':name.split(' ').slice(0,2).join(' '),start_url:admin?'/developer':'/',scope:'/',display:'standalone',background_color:admin?'#073023':'#17132d',theme_color:admin?'#073023':'#17132d',icons:[{src:admin?'/admin-icon-192.png?v=4':'/icon-192.png?v=2',sizes:'192x192',type:'image/png',purpose:'any'},{src:admin?'/admin-icon-512.png?v=4':'/icon-512.png?v=2',sizes:'512x512',type:'image/png',purpose:'any'}]});type='application/manifest+json';
  }else return false;
  res.writeHead(200,{'Content-Type':type,'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});
  res.end(req.method==='HEAD'?undefined:body);return true;

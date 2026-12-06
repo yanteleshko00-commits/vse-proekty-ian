@@ -1,15 +1,15 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 const SITE='https://nexora-lobby.onrender.com',CHANNEL='https://t.me/nexoratop',PATH='/telegram-user-webhook';
-const commands=[{command:'start',description:'Главное меню'},{command:'studio',description:'Открыть студии'},{command:'prices',description:'Тарифы и генерации'},{command:'bonus',description:'Получить бонусы'},{command:'news',description:'Новости NEXALVI'},{command:'help',description:'Помощь'},{command:'qr',description:'Сканировать QR для входа'}];
+const commands=[{command:'start',description:'Главное меню'},{command:'studio',description:'Открыть студии'},{command:'prices',description:'Тарифы и генерации'},{command:'bonus',description:'Получить бонусы'},{command:'news',description:'Новости NEXORA'},{command:'help',description:'Помощь'},{command:'qr',description:'Сканировать QR для входа'}];
 const link=(text,path)=>({text,url:SITE+path}),button=(text,callback_data)=>({text,callback_data});
 const back=[button('🏠 Главное меню','menu')];
 const screens={
- menu:{text:'👋 Добро пожаловать в NEXALVI!\n\nСоздавайте проекты, презентации, изображения и тексты, решайте задачи и общайтесь с ИИ. Выберите раздел:',rows:[[link('🚀 Открыть NEXALVI','/')],[button('✨ Студии','studio'),button('💳 Тарифы','prices')],[button('🎁 Бонусы','bonus'),button('❓ Помощь','help')],[button('📢 Новости','news')],[button('📷 Сканировать QR','qr')]]},
- studio:{text:'✨ Студии NEXALVI\n\nВыберите инструмент. Генерации доступны на сайте после входа в аккаунт.',rows:[[link('📊 Проекты и презентации','/studio/project/')],[link('🎨 Изображения','/studio/image/'),link('📝 Тексты','/studio/text/')],[link('🧮 Математика','/studio/math/'),link('💬 Чат с ИИ','/chat')],back]},
- prices:{text:'💳 Тарифы NEXALVI\n\nАктуальные цены, пакеты генераций и доступный баланс можно посмотреть в личном кабинете на сайте. Оплата проводится только через официальный сайт.',rows:[[link('Посмотреть тарифы','/billing.html')],back]},
+ menu:{text:'👋 Добро пожаловать в NEXORA!\n\nСоздавайте проекты, презентации, изображения и тексты, решайте задачи и общайтесь с ИИ. Выберите раздел:',rows:[[link('🚀 Открыть NEXORA','/')],[button('✨ Студии','studio'),button('💳 Тарифы','prices')],[button('🎁 Бонусы','bonus'),button('❓ Помощь','help')],[button('📢 Новости','news')],[button('📷 Сканировать QR','qr')]]},
+ studio:{text:'✨ Студии NEXORA\n\nВыберите инструмент. Генерации доступны на сайте после входа в аккаунт.',rows:[[link('📊 Проекты и презентации','/studio/project/')],[link('🎨 Изображения','/studio/image/'),link('📝 Тексты','/studio/text/')],[link('🧮 Математика','/studio/math/'),link('💬 Чат с ИИ','/chat')],back]},
+ prices:{text:'💳 Тарифы NEXORA\n\nАктуальные цены, пакеты генераций и доступный баланс можно посмотреть в личном кабинете на сайте. Оплата проводится только через официальный сайт.',rows:[[link('Посмотреть тарифы','/billing.html')],back]},
  bonus:{text:'🎁 Бонусные генерации\n\nВыполняйте доступные квесты, приглашайте друзей и получайте бонусы. Условия и статус заданий доступны на сайте.',rows:[[link('Открыть задания','/earn')],back]},
- news:{text:'📢 Новости NEXALVI\n\nОбновления, анонсы и новые функции — в нашем официальном канале.',rows:[[{text:'Перейти в канал',url:CHANNEL}],back]},
- help:{text:'❓ Помощь\n\nДля начала откройте NEXALVI и войдите в аккаунт. Выберите студию, опишите задачу и запустите генерацию. Баланс и тарифы доступны на сайте.\n\nЯ бот-навигатор: не принимаю пароли, платежи или файлы и не запускаю генерации в Telegram. Для общения с ИИ откройте NEXALVI Chat.',rows:[[link('💬 Открыть чат с ИИ','/chat')],[link('🌐 На сайт','/')],back]}
+ news:{text:'📢 Новости NEXORA\n\nОбновления, анонсы и новые функции — в нашем официальном канале.',rows:[[{text:'Перейти в канал',url:CHANNEL}],back]},
+ help:{text:'❓ Помощь\n\nДля начала откройте NEXORA и войдите в аккаунт. Выберите студию, опишите задачу и запустите генерацию. Баланс и тарифы доступны на сайте.\n\nЯ бот-навигатор: не принимаю пароли, платежи или файлы и не запускаю генерации в Telegram. Для общения с ИИ откройте NEXORA Chat.',rows:[[link('💬 Открыть чат с ИИ','/chat')],[link('🌐 На сайт','/')],back]}
 };
 function route(text){
  const t=String(text||'').trim().toLowerCase().slice(0,200);
@@ -54,28 +54,28 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   const challenge=cmd?cmd[1]:scanned?scanned[1]:check;
   if(typeof confirmLogin!=='function'){await loginScreen(m.chat.id,'Вход через Telegram временно недоступен.');return true;}
   const rows=[[{text:'📢 Подписаться на канал',url:CHANNEL}],[button('✅ Проверить подписку','nxcheck_'+challenge)]];
-  if(cmd||scanned){await loginScreen(m.chat.id,'🔐 Вход в NEXALVI\n\nЕсли вы сами начали вход на сайте, подпишитесь на официальный канал NEXALVI, затем нажмите «Проверить подписку». Не передавайте код входа другим людям.',rows);return true;}
+  if(cmd||scanned){await loginScreen(m.chat.id,'🔐 Вход в NEXORA\n\nЕсли вы сами начали вход на сайте, подпишитесь на официальный канал NEXORA, затем нажмите «Проверить подписку». Не передавайте код входа другим людям.',rows);return true;}
   let member;
   try{member=await api('getChatMember',{chat_id:'@nexoratop',user_id:from.id});}catch{await loginScreen(m.chat.id,'Не удалось проверить подписку. Попробуйте ещё раз позже.',rows);return true;}
-  if(!['creator','administrator','member'].includes(member?.status)&&!(member?.status==='restricted'&&member.is_member===true)){await loginScreen(m.chat.id,'Сначала подпишитесь на канал NEXALVI, затем повторите проверку.',rows);return true;}
+  if(!['creator','administrator','member'].includes(member?.status)&&!(member?.status==='restricted'&&member.is_member===true)){await loginScreen(m.chat.id,'Сначала подпишитесь на канал NEXORA, затем повторите проверку.',rows);return true;}
   try{
    const proof=await confirmLogin({challenge,telegramId:from.id,name:[from.first_name,from.last_name].filter(x=>typeof x==='string').join(' ').slice(0,60)});
    if(!/^(?:\d{6}|\d{8})$/.test(proof?.code||''))throw Error('invalid proof');
    await loginScreen(m.chat.id,'✅ Подписка подтверждена!\n\nВаш одноразовый код входа: '+proof.code+'\n\nВернитесь в браузер, где начали вход, и введите этот код. Никому его не сообщайте. Код действует до истечения 10 минут с начала входа.');
-  }catch{await loginScreen(m.chat.id,'Ссылка входа устарела или сервис временно недоступен. Начните вход заново на сайте NEXALVI.');}
+  }catch{await loginScreen(m.chat.id,'Ссылка входа устарела или сервис временно недоступен. Начните вход заново на сайте NEXORA.');}
   return true;
  }
  async function updateBrand(bot){
-  const name=await api('setMyName',{name:'NEXALVI'}).then(()=>true,()=>false);
+  const name=await api('setMyName',{name:'NEXORA'}).then(()=>true,()=>false);
   let channel=false;
   try{
    const chat=await api('getChat',{chat_id:'@nexoratop'});
    if(chat?.type!=='channel'||chat?.username?.toLowerCase()!=='nexoratop')return {name,channel};
    const member=await api('getChatMember',{chat_id:chat.id,user_id:bot.id});
    if(member?.status!=='creator'&&!(member?.status==='administrator'&&member?.can_change_info===true))return {name,channel};
-   const brand=s=>String(s||'').replace(/nexora|нексора|нексорой/gi,'NEXALVI');
+   const brand=s=>String(s||'').replace(/nexalvi|нексалви|нексорой|nexora|нексора/gi,'NEXORA');
    const title=brand(chat.title);
-   const nextTitle=/NEXALVI/i.test(title)?title:'NEXALVI';
+   const nextTitle=/NEXORA/i.test(title)?title:'NEXORA';
    const description=brand(chat.description);
    if(chat.title!==nextTitle)await api('setChatTitle',{chat_id:chat.id,title:nextTitle});
    if(description!==String(chat.description||''))await api('setChatDescription',{chat_id:chat.id,description:description.slice(0,255)});
@@ -93,8 +93,8 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   await api('setWebhook',{url:SITE+PATH,secret_token:secret,max_connections:5,allowed_updates:['message','callback_query'],drop_pending_updates:false});
   const settings=await Promise.allSettled([
    api('setMyCommands',{commands,scope:{type:'all_private_chats'}}),
-   api('setMyDescription',{description:'NEXALVI — студии ИИ для проектов, презентаций, изображений, текстов и математики. Откройте меню, узнайте о тарифах и бонусах, перейдите к генерации на сайте.'}),
-   api('setMyShortDescription',{short_description:'Ваш помощник по NEXALVI: студии, тарифы, бонусы и новости.'}),
+   api('setMyDescription',{description:'NEXORA — студии ИИ для проектов, презентаций, изображений, текстов и математики. Откройте меню, узнайте о тарифах и бонусах, перейдите к генерации на сайте.'}),
+   api('setMyShortDescription',{short_description:'Ваш помощник по NEXORA: студии, тарифы, бонусы и новости.'}),
    api('setChatMenuButton',{menu_button:{type:'commands'}})
   ]);
   const branding=await updateBrand(bot);
@@ -124,7 +124,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   try{
    if(cb?.id)await api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});
    if(await handleLogin(m,from,cb))return reply(200);
-   if(cb?.data==='qr'||(!cb&&route(m.text)==='qr')){await api('sendMessage',{chat_id:m.chat.id,text:'📷 Откройте сканер и наведите камеру на QR-код входа NEXALVI. Подтверждайте только свой вход.',reply_markup:{keyboard:[[{text:'📷 Сканировать QR',web_app:{url:SITE+'/telegram-qr'}}]],resize_keyboard:true,one_time_keyboard:true}});return reply(200);}
+   if(cb?.data==='qr'||(!cb&&route(m.text)==='qr')){await api('sendMessage',{chat_id:m.chat.id,text:'📷 Откройте сканер и наведите камеру на QR-код входа NEXORA. Подтверждайте только свой вход.',reply_markup:{keyboard:[[{text:'📷 Сканировать QR',web_app:{url:SITE+'/telegram-qr'}}]],resize_keyboard:true,one_time_keyboard:true}});return reply(200);}
    const name=cb?(Object.hasOwn(screens,cb.data)?cb.data:'help'):route(m.text);
    const screen=screens[name];
    await api('sendMessage',{chat_id:m.chat.id,text:screen.text,reply_markup:{inline_keyboard:screen.rows},link_preview_options:{is_disabled:true}});

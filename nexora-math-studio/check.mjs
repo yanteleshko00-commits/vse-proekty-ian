@@ -33,7 +33,7 @@ assert.match(html, /Двухэтажная дробь/);
 assert.match(html, /Дробь 5\/8/);
 assert.match(html, /function mathText\(/);
 assert.match(html, /stacked-fraction/);
-assert.match(html, /NEXALVI Math Studio unified pastel loading and empty states/);
+assert.match(html, /NEXORA Math Studio unified pastel loading and empty states/);
 assert.match(html, /\.preview:not\(\.has-result\) \.stage/);
 assert.match(html, /\.stage \.loader h3\{color:#29213f/);
 assert.match(html, /\.formula-part span\.stacked-fraction/);
@@ -156,7 +156,7 @@ try {
   assert.equal(health.bridgeConfigured, false);
   const homepage = await fetch('http://127.0.0.1:' + port + '/');
   assert.equal(homepage.status, 200);
-  assert.match(await homepage.text(), /NEXALVI Math Studio/);
+  assert.match(await homepage.text(), /NEXORA Math Studio/);
   const unavailable = await fetch('http://127.0.0.1:' + port + '/api/solve', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ problem: '2x + 3 = 7' })
