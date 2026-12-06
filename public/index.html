@@ -467,6 +467,7 @@ body.nx-redesign .nx-project-hero::before,body.nx-redesign .nx-project-hero::aft
 <div class="field full"><label for="requirements">Дополнительные требования</label><textarea id="requirements" placeholder="Например: добавить практическую часть, таблицу, расчёты..."></textarea></div>
 </div>
 
+<p style="font-size:14px;margin:12px 0">Полный комплект из 7 файлов + ZIP — <strong>9 генераций</strong>. Если баланс меньше, будет доступен размытый предпросмотр без списания.</p>
 <button class="create-btn" id="createButton" data-project-action="action-6">Продолжить к вопросам →</button>
 
 <div class="progress-box" id="progressBox">
@@ -486,12 +487,17 @@ body.nx-redesign .nx-project-hero::before,body.nx-redesign .nx-project-hero::aft
 <div class="meta"><b>Школа</b><span id="resultSchool">—</span></div>
 <div class="meta"><b>Количество слайдов</b><span id="resultSlides">—</span></div>
 </div>
-<p style="margin-top:15px;color:#68756e;font-size:14px">Файлы созданы прямо в браузере. Их можно открыть или скачать.</p>
+<p style="margin-top:15px;font-size:14px">Файлы создаются на сервере. Полный комплект открывается за 9 генераций.</p>
+<div id="bundleUnlockPanel" hidden style="padding:18px;border:1px solid currentColor;border-radius:16px;margin:16px 0">
+<h3>🔒 Комплект готов</h3><p id="bundleUnlockMessage" role="status">Для открытия всех файлов необходимо 9 генераций.</p>
+<button type="button" class="create-btn" id="bundleUnlockButton">Открыть за 9 генераций</button>
+<p><a href="https://nexora-lobby.onrender.com/billing.html" target="_blank" rel="noopener">Пополнить баланс</a></p>
+</div>
 <div class="edit-project" style="margin:20px 0;padding:16px;border:1px solid #dce8df;border-radius:14px">
   <h3>✏️ Редактировать проект</h3>
   <p>Напиши, что нужно изменить. Например: «Добавь больше информации в практическую часть».</p>
   <textarea id="editInstruction" rows="4" placeholder="Что изменить в проекте?" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #ccd8cf;border-radius:10px"></textarea>
-  <button type="button" id="editProjectButton" class="create-btn" data-project-action="action-7">Применить изменения</button>
+  <button type="button" id="editProjectButton" class="create-btn" data-project-action="action-7">Пересоздать комплект за 9 генераций</button>
   <p id="editStatus" role="status"></p>
 </div>
 

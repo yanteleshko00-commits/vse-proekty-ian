@@ -24,7 +24,7 @@ const maxBody={image:14*1024*1024,math:10500000,text:10500000,project:4*1024*102
 
 export function allowedStudioRoute(k,path,method){
  if(!kinds.includes(k))return false;
- if(method==='POST')return writes[k].includes(path)||path==='/api/visitors/ping';
+ if(method==='POST')return writes[k].includes(path)||path==='/api/visitors/ping'||(k==='project'&&projectJob.test(path));
  if(method!=='GET'&&method!=='HEAD')return false;
  return path==='/'||path==='/index.html'||path==='/health'||path==='/nexora-visitors.js'||path==='/nexora-winter.js'||(k==='project'&&(projectReads.includes(path)||projectJob.test(path)||asset.test(path)));
 }

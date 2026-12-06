@@ -82,8 +82,8 @@ function restoreProjectState(){
     const raw=sessionStorage.getItem("vseProektyProject");
     if(!raw)return;
     projectData=JSON.parse(raw);
-    restoreFilesFromIDB().then(files=>{
-      if(files){projectData.files=files;showRestoredProject();}
+    if(!projectData.bundleLocked)restoreFilesFromIDB().then(files=>{
+      if(files&&!projectData.bundleLocked){projectData.files=files;showRestoredProject();}
     });
     showRestoredProject();
   }catch(e){console.warn("Не удалось восстановить проект",e);}
@@ -138,6 +138,7 @@ function showRestoredProject(){
   document.getElementById("resultSchool").textContent=projectData.school||"Не указана";
   document.getElementById("resultSlides").textContent=projectData.slides+" слайдов";
   result.style.display="block";
+  renderBundleAccess();
 }
 
 function setThinkingState(label="Размышление",done=false){
@@ -277,12 +278,8 @@ try{
   localStorage.removeItem("vseProektyActiveJob");
   if(!data.project) throw new Error("ИИ не вернул проект.");
 
-  projectData.ai=data.project;
-  renderProjectOutline(data.project);
-  projectData.slides=data.project.slideCount||projectData.slides;
-  projectData.files=data.files||[];
-  projectData.fileErrors=Array.isArray(data.fileErrors)?data.fileErrors:[];
-  saveProjectState();
+  applyBundleResult(data,started.jobId);
+  renderProjectOutline(data.locked?null:data.project);
   stopProgress();
   bar.style.transition="width .7s ease";bar.style.width="100%";setThinkingState("Готово",true);status.textContent=projectCompletionStatus(projectData,data.notice);
   document.getElementById("readyTopic").textContent="«"+projectData.topic+"»";
@@ -290,7 +287,7 @@ try{
   document.getElementById("resultClass").textContent=projectData.className||"Не указан";
   document.getElementById("resultSchool").textContent=projectData.school||"Не указана";
   document.getElementById("resultSlides").textContent=projectData.slides+" слайдов";
-  result.style.display="block";btn.disabled=false;btn.textContent="🔄 СОЗДАТЬ ЕЩЁ РАЗ";
+  result.style.display="block";renderBundleAccess();btn.disabled=false;btn.textContent="🔄 СОЗДАТЬ ЕЩЁ РАЗ";
   result.scrollIntoView({behavior:"smooth",block:"nearest"});
 }catch(error){
   if(error.terminal)try{localStorage.removeItem("vseProektyActiveJob");}catch{}
@@ -301,70 +298,80 @@ try{
 }finally{activeProjectPoll=null;}
 }
 
-async function editProject() {
-  const instruction = document.getElementById("editInstruction").value.trim();
-  const status = document.getElementById("editStatus");
-  const button = document.getElementById("editProjectButton");
-
-  if (!instruction) {
-    status.textContent = "Напиши, что нужно изменить.";
-    return;
-  }
-
-  if (!projectData?.ai) {
-    status.textContent = "Сначала создай проект.";
-    return;
-  }
-
-  button.disabled = true;
-  status.textContent = "⏳ Вношу изменения и пересоздаю файлы...";
-
-  try {
-    const response = await fetch("/api/edit-project", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        project: projectData.ai,
-        instruction: instruction
-      })
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-      throw new Error(data.error || "Не удалось изменить проект.");
-    }
-    if (!data.project) {
-      throw new Error("Сервер не вернул обновлённый проект.");
-    }
-    if (!data.files) {
-      throw new Error("Сервер не вернул обновлённые файлы.");
-    }
-
-    projectData.ai = data.project;
-    projectData.slides = data.project.slideCount || projectData.slides;
-    projectData.files = data.files;
-    projectData.fileErrors = Array.isArray(data.fileErrors) ? data.fileErrors : [];
-
-    await saveFilesToIDB(data.files);
-    saveProjectState();
-
-    document.getElementById("editInstruction").value = "";
-    status.textContent = projectData.fileErrors.length
-      ? "⚠️ Проект обновлён, но не подготовлены: " + projectData.fileErrors.map(x => x.name).join(", ")
-      : "✅ Проект обновлён! Новые файлы готовы к скачиванию.";
-
-    document.getElementById("readyTopic").textContent = "«" + projectData.topic + "»";
-    document.getElementById("resultSlides").textContent =
-      (data.project.presentation?.length || projectData.slides) + " слайдов";
-
-  } catch (error) {
-    status.textContent = "❌ " + (error.message || "Ошибка редактирования.");
-  } finally {
-    button.disabled = false;
-  }
+function applyBundleResult(data,id){
+ projectData=projectData||{};
+ projectData.ai=data.project;
+ projectData.topic=projectData.topic||data.project?.title||'Проект';
+ projectData.slides=data.project?.slideCount||projectData.slides;
+ projectData.bundleJobId=id;
+ projectData.bundleLocked=data.locked===true;
+ projectData.bundleMissing=data.missing;
+ projectData.bundlePreviews=data.previews||[];
+ projectData.files=projectData.bundleLocked?[]:(data.files||[]);
+ projectData.fileErrors=data.fileErrors||[];
+ try{if(projectData.bundleLocked)localStorage.setItem("vseProektyLockedJob",id);else if(localStorage.getItem("vseProektyLockedJob")===id)localStorage.removeItem("vseProektyLockedJob");}catch{}
+ saveProjectState();
 }
-
+function renderBundleAccess(){
+ const locked=projectData?.bundleLocked===true;
+ const panel=document.getElementById("bundleUnlockPanel");
+ if(panel)panel.hidden=!locked;
+ const message=document.getElementById("bundleUnlockMessage");
+ if(message&&locked)message.textContent="Полный комплект стоит 9 генераций. "+(Number.isInteger(projectData.bundleMissing)&&projectData.bundleMissing>0?"Не хватает: "+projectData.bundleMissing+". ":"")+"После пополнения откройте этот комплект. Повторно создавать проект не нужно.";
+ const edit=document.querySelector(".edit-project");if(edit)edit.hidden=locked;
+ const rows=document.querySelectorAll("#projectResult .files .file");
+ rows.forEach(row=>{
+  const button=row.querySelector("button");
+  const name=row.querySelector("b")?.textContent||"";
+  const preview=projectData?.bundlePreviews?.find(f=>name.includes(f.name));
+  let img=row.querySelector(".bundle-preview");
+  if(locked&&preview){if(!img){img=document.createElement("img");img.className="bundle-preview";img.alt="Размытый эскиз файла";img.style.cssText="width:76px;height:58px;object-fit:contain;flex-shrink:0;border-radius:8px";row.prepend(img);}img.src="data:image/png;base64,"+preview.base64;}else if(img)img.remove();
+  if(button){button.disabled=locked;button.textContent=locked?"🔒 Закрыто":"Скачать";}
+ });
+ const all=document.querySelector("#projectResult .files .download");if(all)all.disabled=locked;
+ if(locked)renderProjectOutline(null);
+}
+let bundleChecking=false;
+async function unlockCurrentBundle(){
+ if(bundleChecking||!projectData?.bundleLocked||!projectData.bundleJobId)return;
+ bundleChecking=true;
+ const id=projectData.bundleJobId,button=document.getElementById("bundleUnlockButton"),message=document.getElementById("bundleUnlockMessage");
+ if(button)button.disabled=true;
+ try{
+  const {response,data}=await projectFetchJson("/api/generation-jobs/"+encodeURIComponent(id),{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"},45000);
+  if(!response.ok||!data?.result)throw new Error(data?.error||"Не удалось проверить баланс.");
+  if(projectData?.bundleJobId!==id)return;
+  applyBundleResult(data.result,id);showRestoredProject();
+ }catch(e){if(message)message.textContent=e.message;}finally{bundleChecking=false;if(button)button.disabled=false;}
+}
+async function restoreLockedBundle(){
+ if(activeProjectPoll||bundleChecking)return;
+ let id;try{id=new URLSearchParams(location.search).get("job")||localStorage.getItem("vseProektyLockedJob");}catch{}
+ if(!id||!/^[-a-f0-9]{36}$/i.test(id))return;
+ try{const state=await pollProjectStatus(id);if(state.status!=="completed"||!state.result)return;
+  if(projectData?.bundleJobId!==id)projectData={};
+  applyBundleResult(state.result,id);showRestoredProject();
+  if(state.result.locked)await unlockCurrentBundle();
+ }catch(e){if(e.terminal&&e.message.includes("найден"))try{localStorage.removeItem("vseProektyLockedJob");}catch{}}
+}
+async function editProject(){
+ const instruction=document.getElementById("editInstruction").value.trim(),status=document.getElementById("editStatus"),button=document.getElementById("editProjectButton");
+ if(activeProjectPoll||!instruction||!projectData?.bundleJobId||projectData.bundleLocked){status.textContent="Откройте исходный комплект и введите изменения.";return;}
+ if(!confirm("Пересоздание полного комплекта стоит 9 генераций. Продолжить?"))return;
+ button.disabled=true;const requestId=crypto.randomUUID();activeProjectPoll=requestId;
+ try{
+  const {response,data}=await projectFetchJson("/api/edit-project",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sourceJobId:projectData.bundleJobId,instruction,requestId})},45000);
+  if(!response.ok||!data.jobId)throw new Error(data.error||"Не удалось запустить изменение.");
+  try{localStorage.setItem("vseProektyActiveJob",JSON.stringify({jobId:data.jobId,project:{topic:projectData.topic},startedAt:Date.now()}));}catch{}
+  while(true){
+   await new Promise(resolve=>setTimeout(resolve,2500));
+   const state=await pollProjectStatus(data.jobId);
+   if(state.status==="completed"){applyBundleResult(state.result,data.jobId);localStorage.removeItem("vseProektyActiveJob");showRestoredProject();status.textContent="Комплект обновлён.";break;}
+   if(["failed","interrupted"].includes(state.status)){localStorage.removeItem("vseProektyActiveJob");throw new Error(state.error||"Не удалось изменить проект.");}
+   status.textContent=state.message||"Пересоздаём комплект...";
+  }
+ }catch(e){status.textContent="Ошибка: "+e.message;}finally{activeProjectPoll=null;button.disabled=false;}
+}
 
 function base64ToBlob(base64,mime){
   const binary=atob(base64);const bytes=new Uint8Array(binary.length);
@@ -424,6 +431,7 @@ async function downloadFile(name){
       return;
     }
 
+    if(projectData.bundleLocked){document.getElementById('bundleUnlockPanel')?.scrollIntoView({behavior:'smooth'});return;}
     if(!projectData.files){
       const files = await restoreFilesFromIDB();
       if(files) projectData.files = files;
@@ -456,17 +464,21 @@ async function resumeBackgroundJob(){
     const state=await pollProjectStatus(saved.jobId);
     if(state.checkpoint?.project)renderProjectOutline(state.checkpoint.project);
     setGenerationProgress(state.progress||3,state.message||"⚙️ Проект создаётся на сервере...");
-    if(state.status==="completed"){const data=state.result;renderProjectOutline(data.project);projectData={...saved.project,ai:data.project,slides:data.project?.slideCount||saved.project.slides,files:data.files||[],fileErrors:data.fileErrors||[]};saveProjectState();localStorage.removeItem("vseProektyActiveJob");showRestoredProject();return;}
+    if(state.status==="completed"){const data=state.result;renderProjectOutline(data.locked?null:data.project);projectData={...saved.project};applyBundleResult(data,saved.jobId);localStorage.removeItem("vseProektyActiveJob");showRestoredProject();return;}
     if(["failed","interrupted"].includes(state.status)){localStorage.removeItem("vseProektyActiveJob");throw new Error(state.error||"Не удалось создать проект.");}
     status.textContent="⚙️ Проект создаётся на сервере — можно пока пользоваться телефоном.";await new Promise(resolve=>setTimeout(resolve,2500));
   }}catch(e){if(e.terminal)try{localStorage.removeItem("vseProektyActiveJob");}catch{}status.textContent="⚠️ "+e.message;}finally{activeProjectPoll=null;createButton.disabled=false;}
 }
 
-window.addEventListener("pageshow",()=>{restoreProjectState();resumeBackgroundJob();});
+window.addEventListener("pageshow",()=>{restoreProjectState();resumeBackgroundJob();void restoreLockedBundle();});
+window.addEventListener("focus",()=>{void restoreLockedBundle();});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)void restoreLockedBundle();});
 window.addEventListener("popstate",()=>{restoreProjectState();resumeBackgroundJob();});
 window.addEventListener("online",()=>{resumeBackgroundJob();});
 
 document.addEventListener("DOMContentLoaded",()=>{
+ document.getElementById("bundleUnlockButton")?.addEventListener("click",unlockCurrentBundle);
+ void restoreLockedBundle();
  document.querySelectorAll("input,textarea,select").forEach(el=>{
   el.disabled=false;el.readOnly=false;el.style.color="#17231d";el.style.webkitTextFillColor="#17231d";
  });

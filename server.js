@@ -1,3 +1,4 @@
+import {PROJECT_BUNDLE_COST,completeBundle,makeBundlePreviews,bundleDelivery} from './project-bundle.js';
 import {createBilling,mountBilling,verifyBillingReadiness} from './nexora/yookassa-billing.js';
 import {mountLobbyBillingRelay,lobbyBillingOnly} from './nexora/lobby-billing.js';
 import {badAnswer} from './nexora/deepseek-quality.js';
@@ -76,7 +77,7 @@ function isOpenAIQuotaError(error) {
 }
 
 const projectServiceKey = process.env.PROJECTS_SECURITY_SERVICE_KEY || process.env.PROJECTS_SERVICE_API_KEY || process.env.AUTH_SERVICE_API_KEY || '';
-const {projectCookieOptions,readRequestCookie,createProjectSession,readProjectSession,takeRate,projectAuthCall,liveProjectAccount,projectWorkAccount,beginProjectWork,endProjectWork,metered}=createProjectSecurity({
+const {projectCookieOptions,readRequestCookie,createProjectSession,readProjectSession,takeRate,projectAuthCall,liveProjectAccount,projectWorkAccount,projectBundleAccount,beginProjectWork,endProjectWork,metered}=createProjectSecurity({
   authPublicUrl:AUTH_PUBLIC_URL,oauthClientId:OAUTH_CLIENT_ID,sessionSecret:PROJECT_SESSION_SECRET,
   sessionCookieName:PROJECT_SESSION_COOKIE,sessionTTL:PROJECT_SESSION_TTL,projectServiceKey,asyncRoute
 });
@@ -2012,41 +2013,65 @@ app.get('/api/health', asyncRoute(async (_req, res) => {
 }));
 
 const {generationJobs,generationJobStoreDir,queuePersistGenerationJob,persistGenerationArtifact,readGenerationArtifacts,loadPersistedGenerationJob,pruneGenerationJobs}=createGenerationJobStore({cleanText});
-app.post('/api/generate-project/start', asyncRoute(async (req,res)=>{
+const bundleUnlocks=new Map();
+async function unlockBundle(job,account){
+ if(job.bundlePaid!==false||job.status!=='completed')return;
+ if(bundleUnlocks.has(job.id))return bundleUnlocks.get(job.id);
+ const work=(async()=>{
+  if(!completeBundle(job.result))throw Object.assign(Error('Не все файлы доступны. Генерации не списаны.'),{status:409});
+  // Persist the completed files and locked state before the irreversible debit.
+  if(!await queuePersistGenerationJob(job))throw Object.assign(Error('Не удалось сохранить файлы. Генерации не списаны.'),{status:503});
+  const unlocked=await projectAuthCall('/v1/internal/project/unlock',{userId:account.id,sessionId:account.sessionId,jobId:job.id});
+  if(unlocked.cost!==PROJECT_BUNDLE_COST||typeof unlocked.unlocked!=='boolean')throw Object.assign(Error('Сервис оплаты комплекта не готов.'),{status:503});
+  job.bundlePaid=unlocked.unlocked;
+  job.bundleMissing=unlocked.unlocked?0:unlocked.missing;
+  job.updatedAt=Date.now();
+  await queuePersistGenerationJob(job);
+ })();
+ bundleUnlocks.set(job.id,work);
+ try{await work;}finally{bundleUnlocks.delete(job.id);}
+}
+async function startProjectBundle(req,res,edit=false){
+  const account=await projectBundleAccount(req);
   const requestedId=typeof req.body?.requestId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.body.requestId)?req.body.requestId:null;
-  if(requestedId){const account=await projectWorkAccount(req);const existing=generationJobs.get(requestedId)||await loadPersistedGenerationJob(requestedId,account.user.id);if(existing){if(existing.ownerId!==account.user.id)return res.status(404).json({error:'Задание не найдено.'});return res.status(202).json({jobId:existing.id,status:existing.status,progress:existing.progress,stage:existing.stage,message:existing.message});}}
-  const work=await beginProjectWork(req);
+  if(requestedId){const existing=generationJobs.get(requestedId)||await loadPersistedGenerationJob(requestedId,account.user.id);if(existing){if(existing.ownerId!==account.user.id)return res.status(404).json({error:'Задание не найдено.'});return res.status(202).json({jobId:existing.id,status:existing.status,progress:existing.progress,stage:existing.stage,message:existing.message});}}
+  let source;
+  if(edit){
+   const sourceId=String(req.body?.sourceJobId||'');
+   source=generationJobs.get(sourceId)||await loadPersistedGenerationJob(sourceId,account.user.id);
+   if(!source||source.ownerId!==account.user.id||source.status!=='completed'||source.bundlePaid===false)return res.status(403).json({error:'Сначала откройте исходный комплект проекта.'});
+   if(!cleanText(req.body?.instruction,1500))return res.status(400).json({error:'Напишите, что нужно изменить.'});
+  }else if(!cleanText(req.body?.topic,180))return res.status(400).json({error:'Укажите тему проекта.'});
+  const work=await beginProjectWork(req,{preview:true});
   await pruneGenerationJobs();
-  for(const [key,job] of generationJobs)if(job.status!=='running'&&generationJobs.size>=12)generationJobs.delete(key);
+  for(const [key,job] of generationJobs)if(job.status!=='running'&&!bundleUnlocks.has(key)&&generationJobs.size>=12)generationJobs.delete(key);
   const id=requestedId||crypto.randomUUID();
   if(generationJobs.has(id)){const existing=generationJobs.get(id);await endProjectWork(work,'failure');if(existing.ownerId!==work.id)return res.status(404).json({error:'Задание не найдено.'});return res.status(202).json({jobId:id,status:existing.status,progress:existing.progress,stage:existing.stage,message:existing.message});}
-  const job={id,ownerId:work.id,status:'running',stage:'starting',progress:3,message:'🔎 Проверяем тему и параметры проекта...',createdAt:Date.now(),updatedAt:Date.now(),result:null,error:null,checkpoint:null,artifacts:[]};
+  const job={id,ownerId:work.id,bundlePaid:!!work.support,bundleMissing:null,status:'running',stage:'starting',progress:3,message:'🔎 Проверяем тему и параметры проекта...',createdAt:Date.now(),updatedAt:Date.now(),result:null,error:null,checkpoint:null,artifacts:[]};
   generationJobs.set(id,job);
   void queuePersistGenerationJob(job);
-  const saveCheckpoint = async checkpoint => {
-    job.checkpoint = checkpoint;
-    job.updatedAt = Date.now();
+  const saveCheckpoint=async checkpoint=>{job.checkpoint=checkpoint;job.updatedAt=Date.now();await queuePersistGenerationJob(job);};
+  const saveArtifact=(file,source)=>persistGenerationArtifact(job,file,source);
+  const progress=(value,stage,message)=>{job.progress=value;job.stage=stage;job.message=message;job.updatedAt=Date.now();void queuePersistGenerationJob(job);};
+  Promise.resolve().then(()=>edit?generateEditedProject(source.result.project,req.body.instruction,saveArtifact):generateProject(req.body||{},progress,saveCheckpoint,saveArtifact))
+   .then(async result=>{
+    if(!completeBundle(result))throw Error('Не удалось собрать полный комплект файлов. Генерации не списаны.');
+    job.result=result;
+    job.bundlePreviews=work.support?[]:await makeBundlePreviews(result);
+    job.status='completed';job.stage='completed';job.progress=100;job.message='✅ Все материалы готовы!';job.updatedAt=Date.now();
     await queuePersistGenerationJob(job);
-  };
-  const saveArtifact = (file, source) => persistGenerationArtifact(job, file, source);
-  Promise.resolve()
-    .then(()=>generateProject(req.body||{},(progress,stage,message)=>{
-      job.progress=progress;job.stage=stage;job.message=message;job.updatedAt=Date.now();
-      void queuePersistGenerationJob(job);
-    }, saveCheckpoint, saveArtifact))
-    .then(async result=>{
-      job.status='completed';job.stage='completed';job.progress=100;job.message='✅ Все материалы готовы!';job.result=result;job.updatedAt=Date.now();
-      await queuePersistGenerationJob(job);
-      await endProjectWork(work,'success');
-    })
-    .catch(async error=>{
-      job.status='failed';job.stage='failed';job.error=cleanText(error?.message||'Не удалось создать проект.',1000);job.message='❌ Генерация завершилась с ошибкой';job.updatedAt=Date.now();
-      await queuePersistGenerationJob(job);
-      console.error('[background-generation]',id,error?.stack||error);
-      await endProjectWork(work,'failure');
-    });
-  res.status(202).json({jobId:id,status:'running',progress:3,stage:'starting',message:job.message});
-}));
+    if(!work.support){try{await unlockBundle(job,work);}catch(error){console.warn('[project-unlock]',id,error?.message);}}
+    await endProjectWork(work,'success');
+   }).catch(async error=>{
+    job.status='failed';job.stage='failed';job.error=cleanText(error?.message||'Не удалось создать проект.',1000);job.message='❌ Генерация завершилась с ошибкой';job.updatedAt=Date.now();
+    await queuePersistGenerationJob(job);
+    console.error('[background-generation]',id,error?.stack||error);await endProjectWork(work,'failure');
+   });
+  res.status(202).json({jobId:id,status:'running',progress:3,stage:'starting',message:job.message,cost:PROJECT_BUNDLE_COST});
+}
+app.post('/api/generate-project/start',asyncRoute((req,res)=>startProjectBundle(req,res)));
+app.post('/api/generate-project',asyncRoute((req,res)=>startProjectBundle(req,res)));
+app.post('/api/edit-project',asyncRoute((req,res)=>startProjectBundle(req,res,true)));
 // Read-only delivery capability: it never authenticates as the recipient.
 app.get('/internal/support-project/:id',asyncRoute(async(req,res)=>{
  res.set('Cache-Control','no-store');const id=req.params.id,key=String(process.env.NEXORA_CHAT_INTERNAL_TOKEN||'');
@@ -2058,34 +2083,33 @@ app.get('/internal/support-project/:id',asyncRoute(async(req,res)=>{
  if(cap.id!==id||!/^[-a-f0-9]{36}$/i.test(id)||!/^guest:[a-f0-9]{64}$/.test(cap.owner||'')||!Number.isFinite(cap.exp)||cap.exp<=Date.now())return res.status(404).json({error:'not_found'});
  const job=generationJobs.get(id)||await loadPersistedGenerationJob(id,cap.owner);
  if(!job||job.ownerId!==cap.owner||Date.now()-Number(job.updatedAt)>86400000)return res.status(404).json({error:'not_found'});
- return res.json({status:job.status,progress:job.progress,error:job.status==='failed'?'Не удалось завершить генерацию.':undefined,result:job.status==='completed'?{files:job.result?.files||[],fileErrors:job.result?.fileErrors||[]}:undefined});
+ return res.json({status:job.status,progress:job.progress,error:job.status==='failed'?'Не удалось завершить генерацию.':undefined,result:job.status==='completed'&&job.bundlePaid!==false?{files:job.result?.files||[],fileErrors:job.result?.fileErrors||[]}:undefined});
 }));
-app.get('/api/generation-jobs/:id', asyncRoute(async (req,res)=>{
-  if(!takeRate('poll:'+req.ip,120))return res.status(429).json({error:'Слишком много запросов.'});
-  const id=req.params.id;
-  if(!/^[a-f0-9-]{36}$/i.test(id))return res.status(404).json({error:'Задача не найдена.'});
-  const account=await projectWorkAccount(req);
-  const job=generationJobs.get(id) || await loadPersistedGenerationJob(id,account.user.id);
-  if(!job||job.ownerId!==account.user.id||Date.now()-Number(job.updatedAt)>86400000)return res.status(404).json({error:'Задача не найдена или срок её хранения истёк.'});
-  const partialFiles = job.status === 'completed' ? undefined : await readGenerationArtifacts(job);
-  res.json({
-    jobId:job.id,status:job.status,progress:job.progress,stage:job.stage,message:job.message,
-    result:job.status==='completed'?job.result:undefined,
-    checkpoint:job.checkpoint || undefined, partialFiles, error:job.error
-  });
+async function ownedBundle(req,res){
+ res.set('Cache-Control','no-store');
+ if(!takeRate('poll:'+req.ip,120))throw Object.assign(Error('Слишком много запросов.'),{status:429});
+ const id=req.params.id;
+ const account=await liveProjectAccount(req);
+ const job=/^[a-f0-9-]{36}$/i.test(id)?generationJobs.get(id)||await loadPersistedGenerationJob(id,account.user.id):null;
+ if(!job||job.ownerId!==account.user.id||Date.now()-Number(job.updatedAt)>86400000)throw Object.assign(Error('Задача не найдена или срок её хранения истёк.'),{status:404});
+ if(!generationJobs.has(id))generationJobs.set(id,job);
+ return {job,account};
+}
+function bundleStatus(job){
+ return {jobId:job.id,status:job.status,progress:job.progress,stage:job.stage,message:job.message,result:job.status==='completed'?bundleDelivery(job):undefined,error:job.error};
+}
+app.get('/api/generation-jobs/:id',asyncRoute(async(req,res)=>{const {job}=await ownedBundle(req,res);res.json(bundleStatus(job));}));
+app.post('/api/generation-jobs/:id',asyncRoute(async(req,res)=>{
+ const {job,account}=await ownedBundle(req,res);
+ if(job.status!=='completed')return res.status(409).json({error:'Проект ещё не готов.'});
+ await unlockBundle(job,{id:account.user.id,sessionId:account.sessionId});
+ res.json(bundleStatus(job));
 }));
 
-app.post('/api/generate-project', metered(async (req, res) => {
-  const result = await generateProject(req.body || {});
-  res.json(result);
-}));
-
-app.post('/api/edit-project', metered(async (req, res) => {
-  const body = req.body || {};
-  const project = body.project;
-  const instruction = cleanText(body.instruction, 1500);
+async function generateEditedProject(project,rawInstruction,onFileReady){
+  const instruction=cleanText(rawInstruction,1500);
   if (!project || !Array.isArray(project.presentation || project.slides) || !instruction) {
-    return res.status(400).json({ error: 'Нужны project с массивом слайдов и instruction.' });
+    throw Object.assign(Error('Нужны исходный проект и инструкция.'),{status:400});
   }
   const allOldSlides = project.presentation || project.slides;
   const oldSlides = allOldSlides.filter(slide => !slide?.isProductSlide);
@@ -2121,9 +2145,9 @@ app.post('/api/edit-project', metered(async (req, res) => {
   });
   await attachImages(plan);
   await preparePhotosForDeck(plan);
-  const built = await withTimeout(buildFiles(plan), 55000, 'Сборка файлов');
-  res.json({ project: publicProject(plan), files: built.files, fileErrors: built.fileErrors });
-}));
+  const built = await withTimeout(buildFiles(plan,file=>onFileReady(file,'deliverable')),55000,'Сборка файлов');
+  return {project:publicProject(plan),files:built.files,fileErrors:built.fileErrors};
+}
 
 app.post('/api/suggest-topics', metered(async (req, res) => {
   const interests = cleanText(req.body?.interests, 300);

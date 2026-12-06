@@ -317,6 +317,7 @@ async function studioInternal(req,res){
   if(!['image','text','math','project'].includes(studio)||!studioTokenValid(req.headers['x-nexora-studio-token'],studio))return send(res,403,JSON.stringify({error:'forbidden'}),studioHeaders);
   try{
     const body=await readJson(req,4096);
+    if(studio==='project'&&body.action==='project-unlock'){const result=await authSessionCall('/v1/internal/project/unlock',{userId:body.userId,sessionId:body.sessionId,jobId:body.jobId});return send(res,200,JSON.stringify(result),studioHeaders);}
     if(studio==='project'&&body.action==='validate'){const live=await authSessionCall('/v1/internal/session/validate',{userId:body.userId,sessionId:body.sessionId});return send(res,200,JSON.stringify(live),studioHeaders);}
     if(studio!=='project'&&body.action==='exchange'){
       const t=await studioTickets.consume(body.ticket,body.state,studio);

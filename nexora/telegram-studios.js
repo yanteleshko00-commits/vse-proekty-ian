@@ -66,6 +66,7 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
    if(!idPattern.test(started.jobId||'')||started.jobId!==requestId)throw fail(502);
    await progress('📌 Номер задания: '+requestId+'\nЕсли бот перезапустится, отправьте /status '+requestId);
    const result=await projectResult(account,requestId,progress);
+   if(result.locked)return lockedProject(result,requestId);
    const files=Array.isArray(result.files)?result.files:[];
    const selected=kind==='presentation'?files.filter(f=>/^Презентация.*\.(pptx|pdf)$/i.test(f.name)):files;
    if(!selected.length)throw fail(502);
@@ -73,10 +74,17 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
   }
   throw fail(400);
  }
+ function lockedProject(result,id){
+  const missing=result.missing==null?'':(' Не хватает '+result.missing+' генераций.');
+  return {text:'🔒 Комплект готов. Цена — 9 генераций.'+missing+'\nПополните баланс: https://nexora-lobby.onrender.com/billing.html\nПосле покупки отправьте /status '+id+' или откройте https://nexora-lobby.onrender.com/studio/project/?job='+id,files:(result.previews||[]).map((f,i)=>({name:'Предпросмотр_'+(i+1)+'.png',mime:'image/png',base64:f.base64}))};
+ }
  async function status(account,id){
   if(!idPattern.test(id))throw fail(400);
   const p=await request(account,'project','/api/generation-jobs/'+id,undefined,45000);
-  if(p.status==='completed')return {text:'Материалы проекта готовы.',files:p.result?.files||[]};
+  if(p.status==='completed'){
+   if(p.result?.locked){const unlocked=await request(account,'project','/api/generation-jobs/'+id,{},45000);if(unlocked.result?.locked)return lockedProject(unlocked.result,id);return {text:'Материалы проекта готовы.',files:unlocked.result?.files||[]};}
+   return {text:'Материалы проекта готовы.',files:p.result?.files||[]};
+  }
   if(p.status==='failed')return {text:'Генерация завершилась ошибкой. Проверьте баланс перед повтором.'};
   return {text:'⏳ Проект создаётся: '+Math.max(0,Math.min(99,Number(p.progress)||0))+'%.'};
  }
