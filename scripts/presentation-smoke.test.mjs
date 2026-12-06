@@ -156,3 +156,28 @@ test('project polling works when AbortSignal.timeout is unavailable',async()=>{
  ctx.fetch=async(url,options)=>new Promise((resolve,reject)=>options.signal.addEventListener('abort',()=>reject(new Error('aborted')),{once:true}));
  await assert.rejects(ctx.projectFetchJson('/test',{},10),e=>e.name==='TimeoutError');
 });
+
+
+test('legacy browser compatibility supplies missing timeout, cancellation, UUID and array APIs',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {runInNewContext}=await import('node:vm');
+ const {webcrypto}=await import('node:crypto');
+ const src=readFileSync(new URL('../public/assets/project-script-1.js',import.meta.url),'utf8');
+ const end=src.indexOf('})();')+5;
+ assert.ok(end>5);
+ const LegacySignal=function(){};
+ const ctx={AbortController,AbortSignal:LegacySignal,DOMException,setTimeout,clearTimeout,crypto:{getRandomValues:b=>webcrypto.getRandomValues(b)}};
+ runInNewContext('Object.hasOwn=undefined;Array.prototype.at=undefined;String.prototype.at=undefined;',ctx);
+ runInNewContext(src.slice(0,end),ctx);
+ assert.equal(runInNewContext("Object.hasOwn({x:1},'x')&&[1,2].at(-1)===2&&'ab'.at(-1)==='b'",ctx),true);
+ assert.match(ctx.crypto.randomUUID(),/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+ const signal=LegacySignal.timeout(10);
+ await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
+ assert.equal(signal.aborted,true);
+ const a=new AbortController(),b=new AbortController();
+ const combined=LegacySignal.any([a.signal,b.signal]);b.abort();
+ assert.equal(combined.aborted,true);
+ assert.equal(a.signal.aborted,false);
+ assert.equal(LegacySignal.any([b.signal]).aborted,true);
+ const native=LegacySignal.timeout;runInNewContext(src.slice(0,end),ctx);assert.equal(LegacySignal.timeout,native);
+});
