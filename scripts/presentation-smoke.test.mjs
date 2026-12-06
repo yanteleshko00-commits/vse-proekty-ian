@@ -75,10 +75,12 @@ test('provider failure after project foundation still produces a booklet and a t
  assert.equal(result.project.product.format,'Буклет');
  assert.match(result.project.presentationWarning,/из 40 запрошенных/);
  assert.equal(result.project.slides.length,result.project.slideCount);
- assert.equal(result.project.slides.at(-1).title,topic);
- assert.equal(result.project.slides.at(-1).isProductSlide,true);
+ assert.equal(result.project.slides.at(-2).title,topic);
+ assert.equal(result.project.slides.at(-2).isProductSlide,true);
+ assert.equal(result.project.slides.at(-1).role,'conclusion');
  assert.ok(result.project.slides.some(slide=>slide.title==='Сравнение расходов'));
  const file=name=>Buffer.from(result.files.find(f=>f.name===name).base64,'base64');
+ assert.ok(file('Презентация_проекта.html').toString('utf8').includes('data:image/png;base64,'));
  const png=file('Итоговый_продукт.png');
  assert.equal(png.readUInt32BE(16),1754);
  assert.equal(png.readUInt32BE(20),1240);
@@ -137,4 +139,40 @@ test('Alice presentation image fallback uses private relay and validates actual 
  assert.equal(generated.mime,'image/jpeg');
  assert.equal((await sharp(generated.bytes).metadata()).width,800);
  await assert.rejects(generatePresentationAliceImage('test',{token},async()=>Response.json({error:'blocked',noFallback:true},{status:400})),e=>e.noFallback===true);
+});
+
+
+test('meaning plan preserves mandatory sections and requested count', async()=>{
+ const {buildMeaningPlan,meaningPlanIssues}=await import('../presentation-pipeline.js');
+ const content={problem:'Проблема',relevance:'Актуальность',goal:'Цель',tasks:['Задача'],theory:[{heading:'Теория',text:'Факт'}],practice:{method:'Метод',result:'Результат'},conclusion:'Вывод'};
+ for(const n of [6,7,12,99]){
+  const brief=buildMeaningPlan('Тема',content,n);
+  assert.equal(brief.length,n);
+  assert.equal(brief[0].role,'cover');
+  assert.equal(brief.at(-1).role,'conclusion');
+  assert.ok(brief.some(s=>s.role==='goal'));
+  assert.ok(brief.some(s=>s.role==='practice'));
+  assert.deepEqual(meaningPlanIssues({slides:brief},brief),[]);
+  assert.ok(meaningPlanIssues({slides:[]},brief).length);
+ }
+});
+
+test('product identity is verified by image bytes and duplicates rejected',async()=>{
+ const {assertProductSlide}=await import('../presentation-pipeline.js');
+ const b=Buffer.from('real-product');
+ const good={product:{imageBytes:b},slides:[{isProductSlide:true,imageBytes:Buffer.from(b)}]};
+ assert.doesNotThrow(()=>assertProductSlide(good));
+ assert.throws(()=>assertProductSlide({...good,slides:[{isProductSlide:true,imageBytes:Buffer.from('wrong-product')}]}));
+ assert.throws(()=>assertProductSlide({...good,slides:[...good.slides,...good.slides]}));
+});
+
+test('HTML is offline, escaped and includes the uncropped real product',async()=>{
+ const {createPresentationHtml}=await import('../presentation-pipeline.js');
+ const b=Buffer.from('product-fixture');
+ const html=createPresentationHtml({title:'<script>alert(1)</script>',slides:[{type:'cover',title:'<img src=x onerror=alert(1)>'},{type:'image',title:'Продукт',isProductSlide:true,imageBytes:b,imageMime:'image/png'},{type:'quote',role:'conclusion',title:'Результат',quote:'Вывод'}]});
+ assert.ok(!html.includes('<script>'));
+ assert.ok(!html.includes('<img src=x'));
+ assert.ok(html.includes('data:image/png;base64,'+b.toString('base64')));
+ assert.ok(html.includes('.product img{object-fit:contain}'));
+ assert.equal((html.match(/<section class="slide /g)||[]).length,3);
 });
