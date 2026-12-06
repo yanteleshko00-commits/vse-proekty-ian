@@ -12,7 +12,7 @@ test('light and dark PWA assets have matching identity and valid dimensions',()=
 });
 test('lobby selects install icon and manifest on system theme change',()=>{
  const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
- const script=html.match(/<script>(\(function\(\)\{var preference=window\.matchMedia[\s\S]*?\}\)\(\);)<\/script>/)[1];
+ const script=html.match(/(\(function\(\)\{var preference=window\.matchMedia[\s\S]*?\}\)\(\);)\s*<\/script>/)[1];
  const links={},preference={matches:false,addEventListener(_,fn){this.change=fn;}};
  vm.runInNewContext(script,{window:{matchMedia:()=>preference},document:{getElementById:id=>({setAttribute:(key,value)=>{links[id]=value;}})}});
  assert.equal(links['nx-pwa-touch-icon'],'/pwa-icon-light-180.png?v=1');
