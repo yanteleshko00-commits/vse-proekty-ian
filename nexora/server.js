@@ -352,11 +352,14 @@ async function argoshaReply(req, res) {
     name:'Groq',url:'https://api.groq.com/openai/v1/chat/completions',
     key:process.env.GROQ_API_KEY.trim(),model:process.env.ARGOSHA_GROQ_MODEL||'openai/gpt-oss-20b'
   });
+  if(process.env.OPENAI_API_KEY?.trim())providers.push({name:'OpenAI',url:'https://api.openai.com/v1/chat/completions',key:process.env.OPENAI_API_KEY.trim(),model:process.env.ARGOSHA_OPENAI_MODEL?.trim()||'gpt-4.1-mini'});
   if(!providers.length)return send(res,200,JSON.stringify({...fallback,provider:'Подсказки NEXORA',limited:true}),{'Content-Type':'application/json; charset=utf-8'});
   const system=argoshaSystemPrompt(context,ARGOSHA_TOOLS);
   let generated=false;
   return accountGeneration(req,res,async()=>{
+  const deadline=Date.now()+24000;
   for(const provider of providers){
+    const remaining=deadline-Date.now();if(remaining<700)break;
     try{
       const response=await fetch(provider.url,{
         method:'POST',
@@ -367,13 +370,13 @@ async function argoshaReply(req, res) {
           ...(provider.name.startsWith('OpenRouter')?{reasoning:{effort:'minimal'}}:{}),
           messages:[{role:'system',content:system},...clean]
         }),
-        redirect:'error',signal:AbortSignal.timeout(22000)
+        redirect:'error',signal:AbortSignal.timeout(Math.min(7000,remaining))
       });
       const data=await response.json().catch(()=>({}));
       if(provider.name==='DeepSeek')recordDeepSeek('argosha',data,response.status);
       if(!response.ok)throw Error('HTTP '+response.status);
       const parsed=parseArgoshaAnswer(data);
-      if(provider.name==='DeepSeek')await verifyDeepSeek('argosha',lastUser,parsed.reply,{finish:data.choices?.[0]?.finish_reason});
+      if(provider.name==='DeepSeek'&&badAnswer(parsed.reply))throw Error('invalid_ai_reply');
       let action=safeArgoshaAction(parsed.action,ARGOSHA_TOOLS,context);
       // A model may omit action even when asking to open a known tool.
       if(!action){
