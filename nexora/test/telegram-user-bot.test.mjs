@@ -47,3 +47,61 @@ test('QR menu opens Telegram keyboard web app and scanned login requests confirm
  await request({update_id:3,callback_query:{id:'confirm',from:message.from,message,data:'nxcheck_'+challenge}});
  assert.match(calls.at(-1).body.text,/123456/);
 });
+
+import {createTelegramStudioClient,createTelegramStudioMenu} from '../telegram-studios.js';
+import {handleTelegramLink} from '../telegram-link-page.js';
+
+test('Telegram native generation reuses authenticated studio routes and returns actual files',async()=>{
+ const calls=[],account={user:{id:'shared-user',name:'Test'},sessionId:'shared-session'};
+ const data=(v)=>new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}});
+ const client=createTelegramStudioClient({
+  services:{image:'https://image.example',text:'https://text.example',math:'https://math.example',project:'https://project.example'},
+  localOrigin:()=> 'http://127.0.0.1:10000',makeCookie:()=> 'signed',
+  env:{NEXORA_STUDIO_AUTH_TOKEN:'a'.repeat(32),MATH_BRIDGE_TOKEN:'b'.repeat(32),TEXT_BRIDGE_TOKEN:'c'.repeat(32),NEXORA_CHAT_INTERNAL_TOKEN:'d'.repeat(32)},
+  sleep:async()=>{},
+  fetcher:async(url,options)=>{
+   const body=options.body?JSON.parse(options.body):null;calls.push({url,headers:options.headers,body});
+   if(url.includes('/api/nexora-chat'))return data({answer:'Ответ'});
+   if(url.endsWith('/api/generate'))return data({text:'Текст'});
+   if(url.endsWith('/api/solve'))return data({solution:{answer:'4'}});
+   if(url.endsWith('/api/images/generate'))return data({image:'data:image/png;base64,AAAA'});
+   if(url.endsWith('/api/game/code'))return data({ok:true,html:'<html>game</html>'});
+   if(url.endsWith('/api/generate-project/start'))return data({jobId:body.requestId,status:'running'});
+   if(url.includes('/api/generation-jobs/'))return data({status:'completed',result:{files:[{name:'Презентация_проекта.pptx',base64:'AAAA'},{name:'Итоговый_продукт.pdf',base64:'AAAA'}]}});
+   throw Error('Unexpected URL');
+  }
+ });
+ assert.equal((await client.generate(account,'chat','Вопрос')).text,'Ответ');
+ assert.match(calls[0].headers.Cookie,/^nexora_session=signed$/);
+ assert.equal((await client.generate(account,'text','Тема текста')).text,'Текст');
+ assert.match(calls[1].headers.Cookie,/^nx_text_session=/);
+ assert.match((await client.generate(account,'math','2+2=?')).text,/Ответ: 4/);
+ assert.equal((await client.generate(account,'image','Кот')).files[0].name,'NEXORA.png');
+ assert.equal((await client.generate(account,'game','Игра')).files[0].name,'NEXORA-game.html');
+ assert.equal((await client.generate(account,'presentation','Космос')).files.length,1);
+ assert.equal(calls.find(c=>c.url.includes('generate-project/start')).headers['x-nexora-user-id'],'shared-user');
+ assert.equal((await client.generate(account,'project','Космос')).files.length,2);
+});
+test('Telegram native menu requires account and keeps one active generation per chat',async()=>{
+ const calls=[];let finish;const held=new Promise(r=>{finish=r;});
+ const menu=createTelegramStudioMenu({
+  resolveAccount:async(chat,updateId)=>{calls.push(['auth',chat,updateId]);return {user:{id:'uid',name:'User'},sessionId:'sid'};},
+  revokeAccount:async()=>{calls.push(['revoke']);},
+  generate:async(a,k,p)=>{calls.push(['generate',a.user.id,k,p]);await held;return {text:'Готово'};},
+  status:async()=>({text:'status'}),sendText:async(chat,t)=>{calls.push(['message',chat,t]);},sendFile:async()=>{}
+ });
+ assert.equal(await menu.handle({chatId:7,callback:'gen_text',updateId:1}),true);
+ assert.equal(await menu.handle({chatId:7,text:'Создай рассказ',updateId:2}),true);
+ assert.equal(await menu.handle({chatId:7,text:'/math 2+2',updateId:3}),true);
+ assert.deepEqual(calls.find(c=>c[0]==='auth'),['auth',7,2]);
+ assert.match(calls.at(-1)[2],/Предыдущая/);
+ finish();await new Promise(r=>setImmediate(r));
+ assert.equal(calls.filter(c=>c[0]==='generate').length,1);
+ assert.ok(calls.some(c=>c[0]==='revoke'));
+});
+test('Telegram account linking API rejects a cross-origin request',async()=>{
+ let status,called=false;
+ const args={base:'https://lobby.example',enabled:true,readAccount:()=>({id:'uid',sessionId:'sid'}),call:async()=>{called=true;},botInfo:async()=>null,readJson:async()=>({}),send:(_res,s)=>{status=s;}};
+ assert.equal(await handleTelegramLink({method:'POST',headers:{origin:'https://evil.example','content-type':'application/json'}},{},new URL('https://lobby.example/api/telegram-link/start'),args),true);
+ assert.equal(status,403);assert.equal(called,false);
+});
