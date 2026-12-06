@@ -796,6 +796,12 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   let url;
   try { url = new URL(req.url, base); } catch { return send(res, 400, 'Bad Request'); }
 
+  // Public Yandex Webmaster ownership verification (no account required).
+  if (url.pathname === '/yandex_dc196f54d420bfa9.html' && ['GET','HEAD'].includes(req.method)) {
+    const verification = "<html>\n<head>\n<meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\">\n</head>\n<body>Verification: dc196f54d420bfa9</body>\n</html>\n";
+    return send(res, 200, req.method === 'HEAD' ? '' : verification, {'Content-Type':'text/html; charset=utf-8','X-Robots-Tag':'noindex'});
+  }
+
   if(url.pathname==='/api/telegram-login/bot'&&req.method==='GET'){
     if(authServiceApiKey.length<32)return send(res,503,JSON.stringify({error:'telegram_unavailable'}),{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
     const bot=await telegramUserBot.loginInfo();
