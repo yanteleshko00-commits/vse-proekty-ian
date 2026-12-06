@@ -888,6 +888,13 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   }
   if(await studioGateway(req,res,url,base))return;
   if(['/api/visitors/ping','/nexora-visitors.js','/nexora-winter.js','/internal/visitors/ingest'].includes(url.pathname)&&await handleAnalytics(req,res,url.pathname,{site:'nexora-lobby',collector:true,registered:req=>Boolean(readSession(req)?.sessionId)}))return;
+  if(req.method==='GET'&&url.pathname==='/api/account-announcement'){
+    const headers={'Content-Type':'application/json; charset=utf-8'};
+    if(req.headers['sec-fetch-site']==='cross-site')return send(res,403,JSON.stringify({error:'forbidden'}),headers);
+    const account=readSession(req);if(!account?.sessionId)return send(res,204,'');
+    try{const data=await authSessionCall('/v1/internal/account-announcement',{userId:account.id,sessionId:account.sessionId});return send(res,200,JSON.stringify({announcement:data.announcement||null}),headers);}
+    catch(error){return send(res,error.status===401?401:503,JSON.stringify({error:'notice_unavailable'}),headers);}
+  }
   if(serveBrand(req,res,url.pathname,"NEXORA"))return;
   // Studio artwork is served locally. A bundled SVG is always available, even
   // when the original photograph could not be cached during asset preparation.
