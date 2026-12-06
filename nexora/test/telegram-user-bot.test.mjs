@@ -15,7 +15,7 @@ test('Telegram interactive bot configures protected webhook and responds only to
  assert.equal(await request(msg(1,'/start'),'wrong'),403);
  assert.equal(await request(msg(1,'/start','group')),200);assert.equal(calls.length,startCount);
  assert.equal(await request(msg(1,'/start')),200);
- assert.equal(calls.at(-1).method,'sendMessage');assert.equal(calls.at(-1).body.chat_id,42);assert.match(calls.at(-1).body.text,/NEXORA/);
+ assert.equal(calls.at(-1).method,'sendMessage');assert.equal(calls.at(-1).body.chat_id,42);assert.match(calls.at(-1).body.text,/NEXALVI/);
  assert.equal(await request(msg(1,'/start')),200);assert.equal(calls.length,startCount+1);
  clock+=1000;
  assert.equal(await request({update_id:2,callback_query:{id:'query1',from:{id:42},message:{chat:{id:42,type:'private'}},data:'bonus'}}),200);

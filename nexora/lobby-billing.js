@@ -17,11 +17,11 @@ export function mountLobbyBillingRelay(app,{billing,projectAuthCall,takeRate,env
    if(!lobbyBillingOnly(env)||!equal(req.get('x-nexora-billing-key'),env.NEXORA_LOBBY_BILLING_KEY)||!req.is('application/json'))throw error(403,'Запрос отклонён.');
    const {action,userId,sessionId,packageId,orderId,id}=req.body||{};
    if(action==='config')return res.json({enabled:billing.enabled&&billing.origin===lobbyOrigin,test:billing.mode==='test',plans});
-   if(!billing.enabled||billing.origin!==lobbyOrigin)throw error(503,'Оплата NEXORA ещё не готова.');
+   if(!billing.enabled||billing.origin!==lobbyOrigin)throw error(503,'Оплата NEXALVI ещё не готова.');
    if(!['preflight','create','status'].includes(action)||!uuid.test(userId||'')||!uuid.test(sessionId||''))throw error(400,'Некорректный запрос.');
    if(!takeRate('lobby-billing:'+action+':'+userId,action==='create'?5:action==='preflight'?3:20,60000))throw error(429,'Слишком много попыток.');
    const live=await projectAuthCall('/v1/internal/session/validate',{userId,sessionId});
-   if(live?.user?.id!==userId)throw error(401,'Войдите в NEXORA ID.');
+   if(live?.user?.id!==userId)throw error(401,'Войдите в NEXALVI ID.');
    if(!billing.canPurchase(userId))throw error(403,'Покупка пока доступна только владельцу.');
    if(action==='status')return res.json(await billing.status(userId,id));
    if(action==='create'&&packageId==='winter'){
@@ -46,7 +46,7 @@ export async function handleLobbyBilling(req,res,url,{readSession,readJson,send,
   let payload={action};
   if(action!=='config'){
    const account=readSession(req);
-   if(!uuid.test(account?.id||'')||!uuid.test(account?.sessionId||''))throw error(401,'Войдите в NEXORA ID.');
+   if(!uuid.test(account?.id||'')||!uuid.test(account?.sessionId||''))throw error(401,'Войдите в NEXALVI ID.');
    payload={action,userId:account.id,sessionId:account.sessionId};
   }
   if(action==='create'){

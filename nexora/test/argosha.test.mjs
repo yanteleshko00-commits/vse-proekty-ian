@@ -16,7 +16,7 @@ const tools=[
  {id:'game',name:'Сделать игру',status:'available',description:'Игры',url:'/game'},
  {id:'chat',name:'Не работает',status:'coming_soon',description:'',url:'https://wrong.example/'}
 ];
-test('NEXORA homepage has clean hero, guest tools and private administrator entry',async()=>{
+test('NEXALVI homepage has clean hero, guest tools and private administrator entry',async()=>{
  const html=await readFile(join(here,'public/index.html'),'utf8');
  assert.doesNotMatch(html,/Выбрать инструмент <span/);
  assert.match(html,/<a class="nx-cta" href="#tools">Все инструменты/);
@@ -47,7 +47,7 @@ test('NEXORA homepage has clean hero, guest tools and private administrator entr
  }
 });
 
-test('NEXORA header and favicon use the same clean N-only SVG',async()=>{
+test('NEXALVI header and favicon use the same clean N-only SVG',async()=>{
  const logo=await readFile(join(here,'public/nexora-mark.svg'),'utf8');
  const html=await readFile(join(here,'public/index.html'),'utf8');
  assert.match(logo,/<svg/);
@@ -60,7 +60,7 @@ test('NEXORA header and favicon use the same clean N-only SVG',async()=>{
  assert.match(html,/<img class="nx-brand-img" src="\/nexora-mark\.svg\?v=2" alt=""/);
 });
 
-test('Argosha contexts are the six public NEXORA sites',()=>{
+test('Argosha contexts are the six public NEXALVI sites',()=>{
  assert.deepEqual(Object.keys(CONTEXT),['lobby','math','image','text','game','projects']);
  assert.equal(contextFor('unknown'),'lobby');
  assert.equal(contextFor('math'),'math');
@@ -87,7 +87,7 @@ test('Argosha only returns whitelisted action links, not provider links',()=>{
  assert.match(argoshaSystemPrompt('math',tools),/Math Studio/);
  assert.match(localArgoshaReply('Как прикрепить фото задачи?','math',tools).reply,/Прикрепить файл/);
 });
-test('Shared iframe is only allowed from known NEXORA origins, with clear history control',async()=>{
+test('Shared iframe is only allowed from known NEXALVI origins, with clear history control',async()=>{
  const html=await readFile(join(here,'public/argosha-embed.html'),'utf8');
  for(const id of ['messages','input','send','clear','suggestions'])assert.ok(html.includes('id="'+id+'"'));
  assert.match(html,/sessionStorage/);
@@ -127,7 +127,7 @@ test('Argosha embed and local fallback respond over HTTP without provider secret
   });
   assert.equal(reply.status,200);
   const result=await reply.json();
-  assert.equal(result.provider,'Подсказки NEXORA');
+  assert.equal(result.provider,'Подсказки NEXALVI');
   assert.equal(result.limited,true);
   assert.match(result.reply,/Image Studio/);
   const projectReply=await fetch('http://127.0.0.1:'+port+'/api/argosha',{

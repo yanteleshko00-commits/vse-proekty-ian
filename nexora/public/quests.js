@@ -16,7 +16,7 @@ function state(data){
 }
 async function request(path,options){
  const r=await fetch(path,{credentials:'same-origin',cache:'no-store',...options,signal:AbortSignal.timeout(20000)});
- if(r.status===401){signed=false;$('guest').hidden=false;for(const id of ['copy','install'])$(id).disabled=true;throw Error('Войдите в NEXORA ID.');}
+ if(r.status===401){signed=false;$('guest').hidden=false;for(const id of ['copy','install'])$(id).disabled=true;throw Error('Войдите в NEXALVI ID.');}
  if(!r.ok)throw Error('Сервис наград временно недоступен. Попробуйте ещё раз.');
  return r.json();
 }
@@ -31,17 +31,17 @@ async function refresh(){
  }catch(e){tell(e.message)}finally{busy=false;}
 }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;});
-window.addEventListener('appinstalled',()=>{tell('Откройте NEXORA с главного экрана, войдите в аккаунт и получите награду.');});
+window.addEventListener('appinstalled',()=>{tell('Откройте NEXALVI с главного экрана, войдите в аккаунт и получите награду.');});
 const browserOptions={ios:['Safari','Другой браузер'],android:['Chrome','Другой браузер'],computer:['Chrome / Edge','Safari на Mac','Другой браузер']};
 function question(){
- if(step===0)return {title:'На каком устройстве вы хотите установить NEXORA?',options:[['ios','iPhone / iPad'],['android','Android'],['computer','Компьютер']]};
+ if(step===0)return {title:'На каком устройстве вы хотите установить NEXALVI?',options:[['ios','iPhone / iPad'],['android','Android'],['computer','Компьютер']]};
  if(step===1)return {title:'Какой браузер вы используете?',options:(browserOptions[device]||[]).map(x=>[x,x])};
  if(step===2){
-  const instruction=device==='ios'?'Откройте NEXORA в Safari и нажмите «Поделиться».':browser==='Safari на Mac'?'Откройте NEXORA в Safari и выберите «Файл» → «Добавить в Dock».':'Откройте меню браузера и найдите «Установить приложение» или «Добавить на главный экран».';
+  const instruction=device==='ios'?'Откройте NEXALVI в Safari и нажмите «Поделиться».':browser==='Safari на Mac'?'Откройте NEXALVI в Safari и выберите «Файл» → «Добавить в Dock».':'Откройте меню браузера и найдите «Установить приложение» или «Добавить на главный экран».';
   return {title:instruction+' Получилось?',options:[['yes','Да, получилось'],['no','Нет, нужна помощь']]};
  }
  if(step===3)return {title:device==='ios'?'Выбрали «На экран Домой» и нажали «Добавить»?':'Подтвердили установку приложения?',options:[['yes','Да, приложение добавлено'],['no','Пока нет']]};
- return {title:'Открыли NEXORA с главного экрана или из списка установленных приложений?',options:[['yes','Да, уже открыл'],['no','Нет, ещё в браузере']]};
+ return {title:'Открыли NEXALVI с главного экрана или из списка установленных приложений?',options:[['yes','Да, уже открыл'],['no','Нет, ещё в браузере']]};
 }
 function renderStep(){
  const q=question();$('stepCount').textContent='Вопрос '+(step+1)+' из 5';
@@ -50,7 +50,7 @@ function renderStep(){
  $('next').textContent=step===4?'Проверить установку':'Далее';
  $('next').disabled=!answers[step]||((step>=2)&&answers[step]!=='yes');
  const host=$('answers');host.replaceChildren();
- for(const [value,label] of q.options){const btn=document.createElement('button');btn.type='button';btn.textContent=label;btn.setAttribute('aria-pressed',String(answers[step]===value));btn.onclick=()=>{answers[step]=value;for(let i=step+1;i<5;i++)delete answers[i];if(step===0)device=value;if(step===1)browser=value;renderStep();if(value==='no'&&step>=2){const help=document.createElement('p');help.textContent=step===4?'Закройте это окно и откройте NEXORA через установленную иконку.':device==='ios'?'Используйте Safari. Если пункта нет, прокрутите меню «Поделиться» вниз.':'Попробуйте Chrome или Edge с поддержкой установки приложений.';host.append(help);}};host.append(btn);}
+ for(const [value,label] of q.options){const btn=document.createElement('button');btn.type='button';btn.textContent=label;btn.setAttribute('aria-pressed',String(answers[step]===value));btn.onclick=()=>{answers[step]=value;for(let i=step+1;i<5;i++)delete answers[i];if(step===0)device=value;if(step===1)browser=value;renderStep();if(value==='no'&&step>=2){const help=document.createElement('p');help.textContent=step===4?'Закройте это окно и откройте NEXALVI через установленную иконку.':device==='ios'?'Используйте Safari. Если пункта нет, прокрутите меню «Поделиться» вниз.':'Попробуйте Chrome или Edge с поддержкой установки приложений.';host.append(help);}};host.append(btn);}
  if(step===2&&device!=='ios'&&installEvent){const btn=document.createElement('button');btn.textContent='Установить через браузер';btn.onclick=async()=>{const e=installEvent;installEvent=null;try{await e.prompt();await e.userChoice;}catch{}renderStep();};host.append(btn);}
 }
 async function claimInstall(){

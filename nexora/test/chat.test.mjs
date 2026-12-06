@@ -86,7 +86,7 @@ test('chat page is public and guest requests still enforce origin and input vali
     assert.ok(ready,'Lobby failed to start');
     const page=await fetch('http://127.0.0.1:'+port+'/chat');
     assert.equal(page.status,200);
-    assert.match(await page.text(),/NEXORA Chat/);
+    assert.match(await page.text(),/NEXALVI Chat/);
     assert.match(page.headers.get('content-security-policy')||'',/frame-ancestors 'none'/);
     const req=(body,headers={})=>fetch('http://127.0.0.1:'+port+'/api/nexora-chat',{
       method:'POST',headers:{'Content-Type':'application/json',...headers},
