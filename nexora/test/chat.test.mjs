@@ -312,7 +312,7 @@ test('stopping and resuming chat polls the same job without a second AI request'
  const {runInNewContext}=await import('node:vm');
  const {randomUUID}=await import('node:crypto');
  const page=await readFile(new URL('../public/chat.html',import.meta.url),'utf8');
- const source=page.match(/<script>\s*\n\s*\(function\(\)\{\s*const ttl=[\s\S]+?window\.NXBackground=\{read,run,clear\};\s*\}\)\(\);/)?.[0]?.slice(8);
+ const source=page.match(/(\(function\(\)\{\s*const ttl=[\s\S]+?window\.NXBackground=\{read,run,clear\};\s*\}\)\(\);)/)?.[1];
  assert.ok(source,'missing browser job runner');
  const map=new Map(),window={},controller=new AbortController(),calls=[];
  let missing=false;
