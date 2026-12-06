@@ -18,6 +18,9 @@ export function mountLobbyBillingRelay(app,{billing,projectAuthCall,takeRate,env
    const {action,userId,sessionId,packageId,orderId,id}=req.body||{};
    if(action==='config')return res.json({enabled:billing.enabled&&billing.origin===lobbyOrigin,test:billing.mode==='test',plans});
    if(!billing.enabled||billing.origin!==lobbyOrigin)throw error(503,'Оплата NEXORA ещё не готова.');
+   if(action==='admin-payments'){
+    return res.json(await billing.adminPayments(id,req.body?.cursor));
+   }
    if(!['preflight','create','status'].includes(action)||!uuid.test(userId||'')||!uuid.test(sessionId||''))throw error(400,'Некорректный запрос.');
    if(!takeRate('lobby-billing:'+action+':'+userId,action==='create'?5:action==='preflight'?3:20,60000))throw error(429,'Слишком много попыток.');
    const live=await projectAuthCall('/v1/internal/session/validate',{userId,sessionId});
