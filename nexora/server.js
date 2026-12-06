@@ -13,7 +13,7 @@ import {questPhoto} from './quest-photos.js';
 import {createTelegramPublisher} from './telegram-publisher.js';
 const telegramPublisher=createTelegramPublisher();
 import {createTelegramUserBot} from './telegram-user-bot.js';
-const telegramUserBot=createTelegramUserBot();
+const telegramUserBot=createTelegramUserBot({confirmLogin:body=>authSessionCall('/v1/internal/telegram-login/confirm',body)});
 const requireAccount=process.env.NEXORA_REQUIRE_ACCOUNT==='1';
 const studioGateway=createStudioGateway(serviceUrls,{requireAccount,readAccount:readSession,verifyAccount:async a=>authSessionCall('/v1/internal/session/validate',{userId:a.id,sessionId:a.sessionId})});
 import {readPublicFile,sendPublicAsset} from './public-performance.js';
@@ -786,6 +786,11 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   let url;
   try { url = new URL(req.url, base); } catch { return send(res, 400, 'Bad Request'); }
 
+  if(url.pathname==='/api/telegram-login/bot'&&req.method==='GET'){
+    if(authServiceApiKey.length<32)return send(res,503,JSON.stringify({error:'telegram_unavailable'}),{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
+    const bot=await telegramUserBot.loginInfo();
+    return send(res,bot?200:503,JSON.stringify(bot?{username:bot.username}:{error:'telegram_unavailable'}),{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
+  }
   if(await telegramUserBot.handle(req,res,url,{readJson,send}))return;
   if(await telegramPublisher.handle(req,res,url,{readJson,send}))return;
   if(await handleLobbyBilling(req,res,url,{readSession,readJson,send}))return;

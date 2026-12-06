@@ -22,12 +22,12 @@ function route(text){
  if(/^(привет|здравствуй|здравствуйте|меню|начать|hi|hello)[!. ]*$/.test(t))return 'menu';
  return 'help';
 }
-export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.now}={}){
+export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.now,confirmLogin=null}={}){
  const token=String(env.TELEGRAM_BOT_TOKEN||'').trim();
  const enabled=/^\d+:[A-Za-z0-9_-]{20,}$/.test(token);
  const secret=createHmac('sha256',token).update('nexora-user-webhook-v1').digest('hex');
- const methods=new Set(['getMe','getWebhookInfo','setWebhook','setMyCommands','setMyDescription','setMyShortDescription','setChatMenuButton','sendMessage','answerCallbackQuery']);
- const seen=new Map(),visitors=new Map();let active=0,windowStart=0,windowCount=0;
+ const methods=new Set(['getMe','getWebhookInfo','setWebhook','setMyCommands','setMyDescription','setMyShortDescription','setChatMenuButton','sendMessage','answerCallbackQuery','getChatMember']);
+ const seen=new Map(),visitors=new Map();let active=0,windowStart=0,windowCount=0,identity=null,identityPromise=null,identityRetry=0;
  async function api(method,body={}){
   if(!enabled||!methods.has(method))throw Error('bot_unavailable');
   try{
@@ -36,10 +36,39 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
    return j.result;
   }catch{throw Error('telegram_error');}
  }
+ async function loginInfo(){
+  if(!enabled||typeof confirmLogin!=='function')return null;
+  if(identity)return identity;
+  if(identityPromise)return identityPromise;
+  if(now()<identityRetry)return null;
+  identityPromise=(async()=>{try{const me=await api('getMe');if(me?.is_bot!==true||!/^\w{5,32}$/.test(me.username||''))return null;identity={username:me.username,id:me.id};return identity;}catch{return null;}finally{identityRetry=now()+30000;identityPromise=null;}})();
+  return identityPromise;
+ }
+ const loginPattern=/^[A-Za-z0-9_-]{32}$/;
+ async function loginScreen(chatId,text,rows=[]){await api('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:rows},link_preview_options:{is_disabled:true}});}
+ async function handleLogin(m,from,cb){
+  const cmd=!cb&&typeof m.text==='string'?m.text.match(/^\/start(?:@[A-Za-z0-9_]+)?\s+nxlogin_([A-Za-z0-9_-]{32})\s*$/):null;
+  const check=typeof cb?.data==='string'&&cb.data.startsWith('nxcheck_')?cb.data.slice(8):null;
+  if(!cmd&&!(check&&loginPattern.test(check)))return false;
+  const challenge=cmd?cmd[1]:check;
+  if(typeof confirmLogin!=='function'){await loginScreen(m.chat.id,'Вход через Telegram временно недоступен.');return true;}
+  const rows=[[{text:'📢 Подписаться на канал',url:CHANNEL}],[button('✅ Проверить подписку','nxcheck_'+challenge)]];
+  if(cmd){await loginScreen(m.chat.id,'🔐 Вход в NEXORA\n\nЕсли вы сами начали вход на сайте, подпишитесь на официальный канал NEXORA, затем нажмите «Проверить подписку». Не передавайте код входа другим людям.',rows);return true;}
+  let member;
+  try{member=await api('getChatMember',{chat_id:'@nexoratop',user_id:from.id});}catch{await loginScreen(m.chat.id,'Не удалось проверить подписку. Попробуйте ещё раз позже.',rows);return true;}
+  if(!['creator','administrator','member'].includes(member?.status)&&!(member?.status==='restricted'&&member.is_member===true)){await loginScreen(m.chat.id,'Сначала подпишитесь на канал NEXORA, затем повторите проверку.',rows);return true;}
+  try{
+   const proof=await confirmLogin({challenge,telegramId:from.id,name:[from.first_name,from.last_name].filter(x=>typeof x==='string').join(' ').slice(0,60)});
+   if(!/^\d{8}$/.test(proof?.code||''))throw Error('invalid proof');
+   await loginScreen(m.chat.id,'✅ Подписка подтверждена!\n\nВаш одноразовый код входа: '+proof.code+'\n\nВернитесь в браузер, где начали вход, и введите этот код. Никому его не сообщайте. Код действует до истечения 10 минут с начала входа.');
+  }catch{await loginScreen(m.chat.id,'Ссылка входа устарела или сервис временно недоступен. Начните вход заново на сайте NEXORA.');}
+  return true;
+ }
  async function setup(){
   if(!enabled)return {ready:false,reason:'not_configured'};
   const bot=await api('getMe'),existing=await api('getWebhookInfo');
   if(bot?.is_bot!==true||!/^\w{5,32}$/.test(bot.username||''))throw Error('bot_unavailable');
+  identity={username:bot.username,id:bot.id};
   if(existing?.url&&existing.url!==SITE+PATH)return {ready:false,reason:'existing_webhook_conflict'};
   await api('setWebhook',{url:SITE+PATH,secret_token:secret,max_connections:5,allowed_updates:['message','callback_query'],drop_pending_updates:false});
   const settings=await Promise.allSettled([
@@ -73,6 +102,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   seen.set(u.update_id,t);visitors.set(m.chat.id,t);windowCount++;active++;
   try{
    if(cb?.id)await api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});
+   if(await handleLogin(m,from,cb))return reply(200);
    const name=cb?(Object.hasOwn(screens,cb.data)?cb.data:'help'):route(m.text);
    const screen=screens[name];
    await api('sendMessage',{chat_id:m.chat.id,text:screen.text,reply_markup:{inline_keyboard:screen.rows},link_preview_options:{is_disabled:true}});
@@ -82,5 +112,5 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
    return reply(200);
   }finally{active--;}
  }
- return {handle,setup,enabled};
+ return {handle,setup,enabled,loginInfo};
 }
