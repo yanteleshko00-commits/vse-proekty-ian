@@ -168,3 +168,39 @@ test('guest heartbeats deduplicate views, distinguish sites and expire online ac
  const d=visitorSnapshot();assert.equal(d.totals.online,2);assert.equal(d.totals.guests,1);assert.equal(d.totals.registered,1);assert.equal(d.totals.views24h,2);assert.equal(visitorSnapshot(Date.now()+91000).totals.online,0);
  let status;await handleAnalytics({method:'POST',headers:{}},{writeHead(s){status=s;},end(){}},'/internal/visitors/ingest',{collector:true});assert.equal(status,403);
 });
+
+test('recreational broadcasts require opt-in and accept only bounded effects',async()=>{
+ const {handleAnalytics,publishFunEvent}=await import('../visitor-analytics.js');
+ const {Script}=await import('node:vm');
+ assert.equal(publishFunEvent({kind:'sound',sound:'unknown'}).error,'invalid_sound');
+ assert.equal(publishFunEvent({kind:'message',text:'a'.repeat(161)}).error,'invalid_message');
+ assert.equal(publishFunEvent({kind:'message',text:'Привет!'}).ok,true);
+ const visitor='a3d59d70-ae4c-45b4-9abc-333333333333',page='a3d59d70-ae4c-45b4-9abc-444444444444';
+ async function ping(fun){const req=Readable.from([Buffer.from(JSON.stringify({visitor,page,fun,section:'chat'}))]);req.method='POST';req.headers={'content-type':'application/json',host:'localhost',origin:'http://localhost'};let status,body;await handleAnalytics(req,{writeHead(s){status=s;},end(v){body=v;}},'/api/visitors/ping',{site:'nexora-lobby',collector:true});return {status,body};}
+ assert.equal((await ping(false)).status,204);
+ const response=await ping(true);assert.equal(response.status,200);assert.equal(JSON.parse(response.body).event.text,'Привет!');
+ assert.equal(publishFunEvent({kind:'stop'}).ok,true);assert.equal(JSON.parse((await ping(true)).body).event,null);
+ let script;await handleAnalytics({method:'GET'},{writeHead(){},end(s){script=s;}},'/nexora-visitors.js');assert.doesNotThrow(()=>new Script(script));
+ let status;await developerRoute({method:'POST',headers:{origin:'https://example.com'}},{},new URL('https://example.com/developer/api/fun'),'https://example.com',(_,s)=>{status=s});assert.equal(status,401);
+});
+
+test('live polls accept only opt-in valid votes, deduplicate by anonymous browser and report totals',async()=>{
+ const {handleAnalytics,publishFunEvent,funStatus}=await import('../visitor-analytics.js');
+ const now=Date.now()+6000;
+ assert.equal(publishFunEvent({kind:'poll',text:'Выбор',options:['A','A']},now).error,'invalid_options');
+ assert.equal(publishFunEvent({kind:'poll',text:'Выбор',options:['A','B']},now).ok,true);
+ const event=funStatus(now).event;
+ const page='b3d59d70-ae4c-45b4-9abc-555555555555';
+ async function vote(visitor,fun,choice){const req=Readable.from([Buffer.from(JSON.stringify({visitor,page,fun,vote:{eventId:event.id,choice}}))]);req.method='POST';req.headers={'content-type':'application/json',host:'localhost',origin:'http://localhost'};let status,body;await handleAnalytics(req,{writeHead(s){status=s;},end(v){body=v;}},'/api/visitors/ping',{site:'nexora-lobby',collector:true});return {status,body:body?JSON.parse(body):null};}
+ const a='b3d59d70-ae4c-45b4-9abc-666666666666',b='b3d59d70-ae4c-45b4-9abc-777777777777';
+ assert.equal((await vote(a,false,0)).status,204);
+ assert.equal((await vote(a,true,0)).body.voteAccepted,true);
+ assert.equal((await vote(a,true,1)).body.voteAccepted,false);
+ assert.equal((await vote(a,true,0)).body.voteAccepted,true);
+ assert.equal((await vote(b,true,9)).body.voteAccepted,false);
+ assert.equal((await vote(b,true,1)).body.voteAccepted,true);
+ assert.deepEqual(funStatus(now).votes,[{label:'A',count:1},{label:'B',count:1}]);
+ assert.equal(funStatus(now).delivered,2);
+ assert.equal(funStatus(now+120000).active,false);
+ assert.equal(publishFunEvent({kind:'stop'},now).ok,true);
+});
