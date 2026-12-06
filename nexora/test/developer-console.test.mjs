@@ -168,3 +168,14 @@ test('guest heartbeats deduplicate views, distinguish sites and expire online ac
  const d=visitorSnapshot();assert.equal(d.totals.online,2);assert.equal(d.totals.guests,1);assert.equal(d.totals.registered,1);assert.equal(d.totals.views24h,2);assert.equal(visitorSnapshot(Date.now()+91000).totals.online,0);
  let status;await handleAnalytics({method:'POST',headers:{}},{writeHead(s){status=s;},end(){}},'/internal/visitors/ingest',{collector:true});assert.equal(status,403);
 });
+
+test('live session activity is bounded and sanitizes untrusted section values',async()=>{
+ const {handleAnalytics,visitorSnapshot}=await import('../visitor-analytics.js');
+ const {Script}=await import('node:vm');
+ const visitor='f3d59d70-ae4c-45b4-9abc-333333333333',page='e3d59d70-ae4c-45b4-9abc-444444444444';
+ async function ping(section){const req=Readable.from([Buffer.from(JSON.stringify({visitor,page,section,registered:true}))]);req.method='POST';req.headers={'content-type':'application/json',host:'localhost',origin:'http://localhost'};let status;await handleAnalytics(req,{writeHead(s){status=s;},end(){}},'/api/visitors/ping',{site:'nexora-lobby',collector:true});assert.equal(status,204);}
+ await ping('math');await ping('math');await ping('chat');await ping('private@example.test');
+ const s=visitorSnapshot().sessions.find(s=>s.site==='NEXORA Lobby'&&s.events.length===3);
+ assert.ok(s);assert.equal(s.registered,false);assert.equal(s.section,'Лобби');assert.deepEqual(s.events.map(e=>e.section),['Математика','Чат','Лобби']);assert.match(s.id,/^[0-9a-f]{12}$/);assert.notEqual(s.id,visitor);assert.ok(!JSON.stringify(s).includes('private@example.test'));assert.ok(!visitorSnapshot(Date.now()+91000).sessions.some(v=>v.id===s.id));
+ let script;await handleAnalytics({method:'GET'},{writeHead(){},end(s){script=s;}},'/nexora-visitors.js');assert.doesNotThrow(()=>new Script(script));
+});
