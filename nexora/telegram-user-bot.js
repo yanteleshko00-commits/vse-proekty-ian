@@ -73,7 +73,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
    if(chat?.type!=='channel'||chat?.username?.toLowerCase()!=='nexoratop')return {name,channel};
    const member=await api('getChatMember',{chat_id:chat.id,user_id:bot.id});
    if(member?.status!=='creator'&&!(member?.status==='administrator'&&member?.can_change_info===true))return {name,channel};
-   const brand=s=>String(s||'').replace(/nexora|нексора|нексорой/gi,'NEXORA');
+   const brand=s=>String(s||'').replace(/nexalvi|нексалви|нексорой|nexora|нексора/gi,'NEXORA');
    const title=brand(chat.title);
    const nextTitle=/NEXORA/i.test(title)?title:'NEXORA';
    const description=brand(chat.description);
