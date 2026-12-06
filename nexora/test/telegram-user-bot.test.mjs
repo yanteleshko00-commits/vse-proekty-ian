@@ -31,7 +31,7 @@ test('existing external webhook is not overwritten',async()=>{
 
 test('QR menu opens Telegram keyboard web app and scanned login requests confirmation',async()=>{
  const calls=[];let clock=1700000000000,secret='',webhook='';
- const bot=createTelegramUserBot({env:{TELEGRAM_BOT_TOKEN:'12345:'+ 'x'.repeat(35)},now:()=>clock,confirmLogin:async()=>({code:'123456'}),fetcher:async(url,opts)=>{
+ const bot=createTelegramUserBot({env:{TELEGRAM_BOT_TOKEN:'12345:'+ 'x'.repeat(35)},now:()=>clock,confirmLogin:async({challenge})=>({code:'123456',automatic:challenge==='b'.repeat(32)}),fetcher:async(url,opts)=>{
   const method=url.split('/').pop(),body=JSON.parse(opts.body);calls.push({method,body});
   if(method==='setWebhook'){webhook=body.url;secret=body.secret_token;}
   return {ok:true,json:async()=>({ok:true,result:method==='getMe'?{is_bot:true,username:'TestNexoraBot'}:method==='getWebhookInfo'?{url:webhook}:method==='getChatMember'?{status:'member'}:true})};
@@ -46,6 +46,11 @@ test('QR menu opens Telegram keyboard web app and scanned login requests confirm
  assert.equal(calls.at(-1).body.reply_markup.inline_keyboard[1][0].callback_data,'nxcheck_'+challenge);
  await request({update_id:3,callback_query:{id:'confirm',from:message.from,message,data:'nxcheck_'+challenge}});
  assert.match(calls.at(-1).body.text,/123456/);
+ const qrChallenge='b'.repeat(32);
+ await request({update_id:4,message:{...message,web_app_data:{data:'nxlogin_'+qrChallenge}}});
+ await request({update_id:5,callback_query:{id:'confirm2',from:message.from,message,data:'nxcheck_'+qrChallenge}});
+ assert.match(calls.at(-1).body.text,/Сайт автоматически/);
+ assert.doesNotMatch(calls.at(-1).body.text,/123456/);
 });
 
 import {createTelegramStudioClient,createTelegramStudioMenu} from '../telegram-studios.js';

@@ -183,7 +183,10 @@ async function startLogin(req, res) {
   const imageState=new URL(req.url,appUrl(req)).searchParams.get('image_state')||'';
   const requestedStudio=new URL(req.url,appUrl(req)).searchParams.get('studio');
   const oauthCookie = Buffer.from(JSON.stringify({ state, verifier, redirectUri, studio:['image','math','text'].includes(requestedStudio)?requestedStudio:'image', imageState:/^[A-Za-z0-9_-]{43}$/.test(imageState)?imageState:null,billing:lobbyBilling&&new URL(req.url,appUrl(req)).searchParams.get('billing')==='1',next:safeLoginNext(new URL(req.url,appUrl(req)).searchParams.get('next')) })).toString('base64url');
-  const cookieHeaders = [cookie('nexora_oauth', oauthCookie, 300)];
+  // Keep independent PKCE requests for different tabs, long enough for a ten-minute QR login.
+  const cookieHeaders = [cookie('nexora_oauth_'+state, oauthCookie, 900)];
+  const previous=Object.keys(cookies).filter(k=>/^nexora_oauth_[A-Za-z0-9_-]{43}$/.test(k));
+  for(const key of previous.slice(0,Math.max(0,previous.length-3)))cookieHeaders.push(cookie(key,'',0));
   if (!cookies.ecosystem_device) cookieHeaders.push(cookie('ecosystem_device', deviceToken, 315360000));
   const headers = { 'Set-Cookie': cookieHeaders };
   redirect(res, authBase + '/oauth/authorize?' + params.toString(), headers);
@@ -194,12 +197,19 @@ async function finishLogin(req, res, url) {
   const code = query.get('code');
   const state = query.get('state');
   const cookies = parseCookies(req);
-  const oauthRaw = cookies.nexora_oauth;
-  if (!code || !state || !oauthRaw) return redirect(res, '/?login=failed');
+  const stateValid=typeof state==='string'&&/^[A-Za-z0-9_-]{43}$/.test(state);
+  const flowCookie=stateValid?'nexora_oauth_'+state:'nexora_oauth';
+  const cookieKey=cookies[flowCookie]?flowCookie:'nexora_oauth';
+  const oauthRaw=cookies[cookieKey];
+  if (!code || !stateValid || !oauthRaw) {
+    console.warn('NEXORA OAuth callback rejected:',!code?'missing_code':!stateValid?'invalid_state':'missing_flow_cookie');
+    return redirect(res, '/?login=failed');
+  }
   let oauth;
-  try { oauth = JSON.parse(Buffer.from(oauthRaw, 'base64url').toString('utf8')); } catch { return redirect(res, '/?login=failed'); }
+  try { oauth = JSON.parse(Buffer.from(oauthRaw, 'base64url').toString('utf8')); } catch { console.warn('NEXORA OAuth callback rejected: malformed_flow_cookie');return redirect(res, '/?login=failed', {'Set-Cookie':cookie(cookieKey,'',0)}); }
   if (!oauth.state || oauth.state !== state || !oauth.verifier || !oauth.redirectUri) {
-    return redirect(res, '/?login=failed', { 'Set-Cookie': cookie('nexora_oauth', '', 0) });
+    console.warn('NEXORA OAuth callback rejected: state_or_pkce_mismatch');
+    return redirect(res, '/?login=failed', { 'Set-Cookie': cookie(cookieKey, '', 0) });
   }
   try {
     const body = new URLSearchParams({
@@ -219,18 +229,18 @@ async function finishLogin(req, res, url) {
     const data = await response.json().catch(() => ({}));
     if (!response.ok || !data.user) {
       console.error('NEXORA OAuth exchange failed:', response.status, data.error || 'unknown_error');
-      return redirect(res, '/?login=failed', { 'Set-Cookie': cookie('nexora_oauth', '', 0) });
+      return redirect(res, '/?login=failed', { 'Set-Cookie': cookie(cookieKey, '', 0) });
     }
     const headers = {
       'Set-Cookie': [
         cookie('nexora_session', makeSessionCookie(data.user, data.usage, data.packages, data.sessionId), sessionSeconds),
-        cookie('nexora_oauth', '', 0)
+        cookie(cookieKey, '', 0)
       ]
     };
     redirect(res, /^[A-Za-z0-9_-]{43}$/.test(oauth.imageState||'')?'/auth/'+(['image','math','text'].includes(oauth.studio)?oauth.studio:'image')+'?state='+encodeURIComponent(oauth.imageState):oauth.billing&&lobbyBilling?'/billing.html':safeLoginNext(oauth.next)||'/', headers);
   } catch (error) {
     console.error('NEXORA OAuth request failed:', error.message);
-    redirect(res, '/?login=failed', { 'Set-Cookie': cookie('nexora_oauth', '', 0) });
+    redirect(res, '/?login=failed', { 'Set-Cookie': cookie(cookieKey, '', 0) });
   }
 }
 

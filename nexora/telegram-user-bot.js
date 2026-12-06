@@ -78,13 +78,14 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   if(!cmd&&!scanned&&!(check&&loginPattern.test(check)))return false;
   const challenge=cmd?cmd[1]:scanned?scanned[1]:check;
   if(typeof confirmLogin!=='function'){await loginScreen(m.chat.id,'Вход через Telegram временно недоступен.');return true;}
-  const rows=[[{text:'📢 Подписаться на канал',url:CHANNEL}],[button('✅ Проверить подписку','nxcheck_'+challenge)]];
-  if(cmd||scanned){await loginScreen(m.chat.id,'🔐 Вход в NEXORA\n\nЕсли вы сами начали вход на сайте, подпишитесь на официальный канал NEXORA, затем нажмите «Проверить подписку». Не передавайте код входа другим людям.',rows);return true;}
+  const rows=[[{text:'📢 Подписаться на канал',url:CHANNEL}],[button('✅ Подтвердить мой вход','nxcheck_'+challenge)]];
+  if(cmd||scanned){await loginScreen(m.chat.id,'🔐 Вход в NEXORA\n\nЕсли вы сами начали вход на сайте, подпишитесь на официальный канал NEXORA, затем нажмите «Подтвердить мой вход». Подтверждайте только вход, начатый вами на своём устройстве.',rows);return true;}
   let member;
   try{member=await api('getChatMember',{chat_id:'@nexoratop',user_id:from.id});}catch{await loginScreen(m.chat.id,'Не удалось проверить подписку. Попробуйте ещё раз позже.',rows);return true;}
   if(!['creator','administrator','member'].includes(member?.status)&&!(member?.status==='restricted'&&member.is_member===true)){await loginScreen(m.chat.id,'Сначала подпишитесь на канал NEXORA, затем повторите проверку.',rows);return true;}
   try{
    const proof=await confirmLogin({challenge,telegramId:from.id,name:[from.first_name,from.last_name].filter(x=>typeof x==='string').join(' ').slice(0,60)});
+   if(proof?.automatic===true){await loginScreen(m.chat.id,'✅ Вход подтверждён!\n\nСайт автоматически откроет ваш аккаунт. Вводить код не нужно.'.replace(/\n/g,'\n'));return true;}
    if(!/^(?:\d{6}|\d{8})$/.test(proof?.code||''))throw Error('invalid proof');
    await loginScreen(m.chat.id,'✅ Подписка подтверждена!\n\nВаш одноразовый код входа: '+proof.code+'\n\nВернитесь в браузер, где начали вход, и введите этот код. Никому его не сообщайте. Код действует до истечения 10 минут с начала входа.');
   }catch{await loginScreen(m.chat.id,'Ссылка входа устарела или сервис временно недоступен. Начните вход заново на сайте NEXORA.');}
@@ -143,6 +144,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   if(t-windowStart>=60000){windowStart=t;windowCount=0;}
   if(active>=5||windowCount>=120)return reply(429);
   if(visitors.has(m.chat.id)&&t-visitors.get(m.chat.id)<900){
+   if(m.web_app_data||cb?.data==='qr'||(String(cb?.data||'').startsWith('nxcheck_')||String(cb?.data||'').startsWith('nxlinkcheck_'))||String(m.text||'').startsWith('/start ')||String(m.text||'').startsWith('/qr'))return reply(429);
    seen.set(u.update_id,t);if(cb?.id)await api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});return reply(200);
   }
   seen.set(u.update_id,t);visitors.set(m.chat.id,t);windowCount++;active++;
@@ -150,7 +152,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
    if(cb?.id)await api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});
    if(await handleLink(m,from,cb))return reply(200);
    if(await handleLogin(m,from,cb))return reply(200);
-   if(cb?.data==='qr'||(!cb&&route(m.text)==='qr')){await api('sendMessage',{chat_id:m.chat.id,text:'📷 Откройте сканер и наведите камеру на QR-код входа NEXORA. Подтверждайте только свой вход.',reply_markup:{keyboard:[[{text:'📷 Сканировать QR',web_app:{url:SITE+'/telegram-qr'}}]],resize_keyboard:true,one_time_keyboard:true}});return reply(200);}
+   if(cb?.data==='qr'||(!cb&&route(m.text)==='qr')){await api('sendMessage',{chat_id:m.chat.id,text:'📷 Откройте сканер и наведите камеру на QR-код входа NEXORA. Подтверждайте только свой вход. После сканирования нажмите «Подтвердить мой вход» — браузер войдёт автоматически.',reply_markup:{keyboard:[[{text:'📷 Сканировать QR',web_app:{url:SITE+'/telegram-qr'}}]],resize_keyboard:true,one_time_keyboard:false}});return reply(200);}
    if(studioMenu&&await studioMenu.handle({chatId:m.chat.id,text:m.text,callback:cb?.data,updateId:u.update_id}))return reply(200);
    const name=cb?(Object.hasOwn(screens,cb.data)?cb.data:'help'):route(m.text);
    const screen=screens[name];
