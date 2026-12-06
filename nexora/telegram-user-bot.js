@@ -59,7 +59,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   if(!['creator','administrator','member'].includes(member?.status)&&!(member?.status==='restricted'&&member.is_member===true)){await loginScreen(m.chat.id,'Сначала подпишитесь на канал NEXORA, затем повторите проверку.',rows);return true;}
   try{
    const proof=await confirmLogin({challenge,telegramId:from.id,name:[from.first_name,from.last_name].filter(x=>typeof x==='string').join(' ').slice(0,60)});
-   if(!/^\d{8}$/.test(proof?.code||''))throw Error('invalid proof');
+   if(!/^(?:\d{6}|\d{8})$/.test(proof?.code||''))throw Error('invalid proof');
    await loginScreen(m.chat.id,'✅ Подписка подтверждена!\n\nВаш одноразовый код входа: '+proof.code+'\n\nВернитесь в браузер, где начали вход, и введите этот код. Никому его не сообщайте. Код действует до истечения 10 минут с начала входа.');
   }catch{await loginScreen(m.chat.id,'Ссылка входа устарела или сервис временно недоступен. Начните вход заново на сайте NEXORA.');}
   return true;
