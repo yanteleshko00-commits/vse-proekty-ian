@@ -3,6 +3,14 @@ const str = v => typeof v === 'string' ? v.trim() : '';
 const list = v => Array.isArray(v) ? v.map(str).filter(Boolean) : [];
 const join = (...v) => v.flat().map(str).filter(Boolean).join('\n');
 
+// Auto mode uses actual distinct sections, not a fixed 12-slide template.
+export function adaptiveSlideCount(content) {
+  const theory = Array.isArray(content?.theory) ? content.theory.filter(x=>str(x?.heading)&&str(x?.text)).length : 0;
+  const practice = content?.practice || {};
+  const details = [practice.materials,practice.result,practice.limitations].filter(str).length;
+  return Math.max(7,Math.min(16,6+theory+details+Number(Boolean(str(content?.relevance)))));
+}
+
 export function buildMeaningPlan(topic, content, count) {
   if (!Number.isInteger(count) || count < 6 || count > 99) throw new RangeError('Invalid content slide count');
   const p = content.practice || {};
