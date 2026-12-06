@@ -183,3 +183,24 @@ test('recreational broadcasts require opt-in and accept only bounded effects',as
  let script;await handleAnalytics({method:'GET'},{writeHead(){},end(s){script=s;}},'/nexora-visitors.js');assert.doesNotThrow(()=>new Script(script));
  let status;await developerRoute({method:'POST',headers:{origin:'https://example.com'}},{},new URL('https://example.com/developer/api/fun'),'https://example.com',(_,s)=>{status=s});assert.equal(status,401);
 });
+
+test('live polls accept only opt-in valid votes, deduplicate by anonymous browser and report totals',async()=>{
+ const {handleAnalytics,publishFunEvent,funStatus}=await import('../visitor-analytics.js');
+ const now=Date.now()+6000;
+ assert.equal(publishFunEvent({kind:'poll',text:'Выбор',options:['A','A']},now).error,'invalid_options');
+ assert.equal(publishFunEvent({kind:'poll',text:'Выбор',options:['A','B']},now).ok,true);
+ const event=funStatus(now).event;
+ const page='b3d59d70-ae4c-45b4-9abc-555555555555';
+ async function vote(visitor,fun,choice){const req=Readable.from([Buffer.from(JSON.stringify({visitor,page,fun,vote:{eventId:event.id,choice}}))]);req.method='POST';req.headers={'content-type':'application/json',host:'localhost',origin:'http://localhost'};let status,body;await handleAnalytics(req,{writeHead(s){status=s;},end(v){body=v;}},'/api/visitors/ping',{site:'nexora-lobby',collector:true});return {status,body:body?JSON.parse(body):null};}
+ const a='b3d59d70-ae4c-45b4-9abc-666666666666',b='b3d59d70-ae4c-45b4-9abc-777777777777';
+ assert.equal((await vote(a,false,0)).status,204);
+ assert.equal((await vote(a,true,0)).body.voteAccepted,true);
+ assert.equal((await vote(a,true,1)).body.voteAccepted,false);
+ assert.equal((await vote(a,true,0)).body.voteAccepted,true);
+ assert.equal((await vote(b,true,9)).body.voteAccepted,false);
+ assert.equal((await vote(b,true,1)).body.voteAccepted,true);
+ assert.deepEqual(funStatus(now).votes,[{label:'A',count:1},{label:'B',count:1}]);
+ assert.equal(funStatus(now).delivered,2);
+ assert.equal(funStatus(now+120000).active,false);
+ assert.equal(publishFunEvent({kind:'stop'},now).ok,true);
+});
