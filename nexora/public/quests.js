@@ -24,8 +24,10 @@ async function refresh(){
  if(busy||telegramPending||document.hidden)return;busy=true;
  try{
   const data=await request('/api/quests');state(data);
-  const me=await request('/api/me');const n=Number(me.usage?.freeRequestsRemaining)+Number(me.usage?.paidCredits);
-  $('balance').textContent=Number.isSafeInteger(n)&&n>=0?n:'—';tell('');
+  const {usage={}}=await request('/api/me');
+  const {freeRequestsRemaining,paidCredits}=usage;
+  const valid=/^\d+$/.test(String(freeRequestsRemaining))&&/^\d+$/.test(String(paidCredits));
+  $('balance').textContent=usage.unlimitedGenerations?'∞':valid?String(BigInt(freeRequestsRemaining)+BigInt(paidCredits)):'—';tell('');
  }catch(e){tell(e.message)}finally{busy=false;}
 }
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;});

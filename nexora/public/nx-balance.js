@@ -3,13 +3,18 @@
  const path=location.pathname;
  const next=['/studio/image/','/studio/math/','/studio/text/','/studio/project/','/chat','/game','/billing.html'].includes(path)?path:path==='/chat/'?'/chat':path==='/game/'?'/game':'';
  const login='/auth/start'+(next?'?next='+encodeURIComponent(next):'');
- function integer(value){if(typeof value!=='number'&&typeof value!=='string')return null;if(typeof value==='string'&&!/^\d+$/.test(value))return null;const n=Number(value);return Number.isSafeInteger(n)&&n>=0?n:null;}
- function render({count=null,signed=false,unavailable=false}={}){
+ function integer(value){
+  if(typeof value==='string'&&/^\d+$/.test(value))return BigInt(value);
+  return Number.isSafeInteger(value)&&value>=0?BigInt(value):null;
+ }
+ function render({count=null,unlimited=false,signed=false,unavailable=false}={}){
+  const exact=count===null?'':String(count);
+  const display=exact.length>8?'≈ '+exact[0]+','+exact.slice(1,3)+'×10^'+(exact.length-1):exact;
   for(const item of items){
    const b=item.querySelector('[data-nx-balance-value]');if(!b)continue;
-   b.textContent=count===null?'—':String(count);
+   b.textContent=unlimited?'∞':display||'—';
    item.href=signed?'/billing.html':login;
-   const label=count!==null?'Доступно генераций: '+count:unavailable?'Баланс временно недоступен':'Войдите, чтобы увидеть баланс генераций';
+   const label=unlimited?'Генерации без ограничений по балансу':exact?'Доступно генераций: '+exact:unavailable?'Баланс временно недоступен':'Войдите, чтобы увидеть баланс генераций';
    item.setAttribute('aria-label',label);item.title=label;
   }
  }
@@ -26,8 +31,9 @@
    if(!r.ok)throw Error('balance unavailable');
    const d=await r.json();signed=Boolean(d?.user?.id);
    if(!signed){render();return;}
+   if(d.usage?.unlimitedGenerations===true){render({signed,unlimited:true});return;}
    const free=integer(d?.usage?.freeRequestsRemaining),paid=integer(d?.usage?.paidCredits);
-   const count=free!==null&&paid!==null&&Number.isSafeInteger(free+paid)?free+paid:null;
+   const count=free!==null&&paid!==null?free+paid:null;
    render({count,signed,unavailable:count===null});
   }catch{render({signed,unavailable:true});}
   finally{busy=false;if(refreshAgain){refreshAgain=false;void refresh(true);}}

@@ -25,7 +25,7 @@ import vm from 'node:vm';
 test('balance is beside auth controls and never embeds a personal count in shared HTML',()=>{
  const html=injectGenerationBalance(renderAccountControls(original,true));
  assert.match(html,/data-nx-balance="1"[^>]*>[\s\S]*?data-nx-balance-value>—<\/b><\/a><a class="login-button" id="public-login-link"/);
- assert.match(html,/src="\/nx-balance\.js\?v=2"/);
+ assert.match(html,/src="\/nx-balance\.js\?v=3"/);
  assert.equal(injectGenerationBalance(html),html);
  const studio=injectGenerationBalance('<html><head></head><body><header><a class="nx-signin" href="/">Аккаунт</a></header></body></html>');
  assert.match(studio,/data-nx-balance-value>—<\/b><\/a><a class="nx-signin"/);
@@ -42,9 +42,14 @@ test('balance sums only valid server data, distinguishes zero from unavailable a
  await tick();assert.equal(value.textContent,'22');assert.equal(item.href,'/billing.html');
  data={user:{id:'test'},usage:{freeRequestsRemaining:0,paidCredits:0}};
  events['nexora:balance-changed']();await tick();assert.equal(value.textContent,'0');
+ data.usage.paidCredits='90071992547409910001';data.usage.freeRequestsRemaining=2;
+ events['nexora:balance-changed']();await tick();assert.match(item.title,/90071992547409910003$/);
+ data.usage.unlimitedGenerations=true;
+ events['nexora:balance-changed']();await tick();assert.equal(value.textContent,'∞');
+ data.usage.unlimitedGenerations=false;
  data.usage.paidCredits=null;events['nexora:balance-changed']();await tick();assert.equal(value.textContent,'—');
  status=401;events['nexora:balance-changed']();await tick();assert.equal(value.textContent,'—');assert.equal(item.href,'/auth/start?next=%2Fstudio%2Fmath%2F');
- assert.equal(calls,4);
+ assert.equal(calls,6);
 });
 
 test('generation responses refresh the actual server balance, including refunded failures',async()=>{

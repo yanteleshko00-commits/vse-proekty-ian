@@ -1526,7 +1526,11 @@ body.nx-redesign .hero-content .nx-starters{margin-top:19px}
     document.getElementById('account-avatar').textContent=(user.name||'N').trim().charAt(0).toUpperCase();
     document.getElementById('account-email').textContent=user.email||'NEXORA ID';
     document.getElementById('free-remaining').textContent=Number.isFinite(Number(usage.freeRequestsRemaining))?Number(usage.freeRequestsRemaining):'—';
-    document.getElementById('usage-description').textContent=Number.isFinite(Number(usage.freeRequestsRemaining))?'Осталось бесплатных запросов из первых трёх. Дополнительный баланс: '+(Number(usage.paidCredits)||0)+'.':'Счётчик обновится после подключения генераторов к общему балансу.';
+    document.getElementById('usage-description').textContent=usage.unlimitedGenerations
+      ? 'Безлимит генераций включён.'
+      : Number.isFinite(Number(usage.freeRequestsRemaining))
+        ? 'Осталось бесплатных запросов из первых трёх. Дополнительный баланс: '+(usage.paidCredits ?? 0)+'.'
+        : 'Счётчик обновится после подключения генераторов к общему балансу.';
     ['mini','pro','max'].forEach(function(key){if(packs[key]&&Number.isFinite(Number(packs[key].credits)))document.getElementById(key+'-credits').textContent=packs[key].credits});
   }
 
