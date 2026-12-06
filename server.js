@@ -31,7 +31,7 @@ import {parseGameVerdict} from './nexora/game-review.js';
 import { validateChatRequest, validInternalToken, chatModelProviders, chatPrompt, safeChatFailure, CHAT_POLICY, chatRequestStudio, chatStudioReply, enforceChatReply } from './nexora/chat-core.js';
 import { contentSlideCount, appendProductSlide, imageFrameRatio, imageSearchQueries, imageCandidateScore, isTrustedWikimediaImageUrl } from './presentation-design.js';
 import { presentationQueryKey } from './presentation-query.js';
-import { buildMeaningPlan, meaningPlanIssues, assertProductSlide, createPresentationHtml, renderPresentationHtmlPdf } from './presentation-pipeline.js';
+import { adaptiveSlideCount, buildMeaningPlan, meaningPlanIssues, assertProductSlide, createPresentationHtml, renderPresentationHtmlPdf } from './presentation-pipeline.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -1792,8 +1792,7 @@ function publicProject(plan) {
 async function generateProject(body, onProgress = () => {}, onCheckpoint = async () => {}, onFileReady = async () => {}) {
   const topic = cleanText(body.topic, 180);
   if (!topic) { const error = new Error('Укажи тему проекта или презентации.'); error.status = 400; throw error; }
-  const count = clampInt(body.slidesCount ?? body.slides ?? body.presentationSlides, 7, MAX_SLIDES, 12);
-  const contentCount = contentSlideCount(count);
+  const requestedSlides = body.slidesCount ?? body.slides ?? body.presentationSlides;
   const theme = inferTheme(topic, body.style || '');
 
   const generationStarted = performance.now();
@@ -1806,6 +1805,8 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   // Stage 1: prepare the factual project foundation.
   onProgress(8, 'project-text', '📝 Создаём текстовую основу проекта...');
   const projectContent = await timed('foundation', () => generateProjectContent(topic, body));
+  const count = requestedSlides == null || requestedSlides === '' || requestedSlides === 'auto' ? adaptiveSlideCount(projectContent) : clampInt(requestedSlides, 7, MAX_SLIDES, 12);
+  const contentCount = contentSlideCount(count);
   await onCheckpoint({ stage: 'project-content', title: topic, projectContent });
 
   // Stage 2: create and render the actual project product BEFORE planning the slides.
