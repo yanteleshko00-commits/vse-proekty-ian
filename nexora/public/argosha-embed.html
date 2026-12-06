@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#121526">
-<title>Аргоша · помощник NEXORA</title>
+<title>Аргоша · помощник NEXALVI</title>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
 body{color:#f8f7ff;background:radial-gradient(ellipse at 13% 0,rgba(100,90,210,.25),transparent 48%),linear-gradient(155deg,#16192b,#0e1221 60%,#17142a);font-weight:650}
@@ -46,7 +46,7 @@ html,body{width:100%;max-width:100%;overscroll-behavior:none}.wrap{height:100%;m
 <div class="wrap">
  <header class="header">
   <div class="orb" id="orb" aria-hidden="true"><span class="nx-embed-santa-hat"><svg viewBox="0 0 66 44" aria-hidden="true"><path d="M7 32Q8 10 26 5Q43-1 52 12L57 23Q44 13 40 14L43 32Z" fill="#d82f46" stroke="#ad2033" stroke-width="1.5"/><path d="M10 28Q29 23 48 30L48 35Q29 29 9 36Q5 34 10 28Z" fill="#fff" stroke="#d7e7ef" stroke-width="1"/><circle cx="56" cy="24" r="6.5" fill="#fff" stroke="#d7e7ef" stroke-width="1"/><path d="M15 22Q20 11 31 9" fill="none" stroke="#fa7782" stroke-width="2.2" stroke-linecap="round"/></svg></span></div>
-  <div class="header-copy"><strong>Аргоша <span aria-hidden="true">✦</span></strong><small id="location">Помощник NEXORA</small></div>
+  <div class="header-copy"><strong>Аргоша <span aria-hidden="true">✦</span></strong><small id="location">Помощник NEXALVI</small></div>
   <button type="button" class="clear" id="clear" title="Очистить текущую беседу">Очистить</button>
  </header>
  <main id="messages" class="messages" aria-live="polite" aria-label="Переписка с Аргошей"></main>
@@ -60,7 +60,7 @@ html,body{width:100%;max-width:100%;overscroll-behavior:none}.wrap{height:100%;m
 <script>
 "use strict";
 const pages={
- lobby:["NEXORA","Что ты умеешь?","Как сделать проект?","Где создать картинку?"],
+ lobby:["NEXALVI","Что ты умеешь?","Как сделать проект?","Где создать картинку?"],
  math:["Math Studio","Как прикрепить фото задачи?","Объясни решение по шагам","Помоги с формулой"],
  image:["Image Studio","Улучши мой промпт","Как выбрать стиль?","Как сделать красивое фото?"],
  text:["Text Studio","Как написать сочинение?","Помоги с планом текста","Как загрузить документ?"],
@@ -97,7 +97,7 @@ function addMessage(msg,role,action,limited){
 function greeting(){
  if(document.documentElement.classList.contains('nxw-winter-active'))return '🎅 С наступающим Новым годом! Я Аргоша. Пусть зима будет волшебной! Чем помочь? ❄️';
  const name=info[0];
- if(context==="lobby")return "Привет! Я Аргоша — помощник NEXORA. Помогу выбрать инструмент или разобраться с задачей.";
+ if(context==="lobby")return "Привет! Я Аргоша — помощник NEXALVI. Помогу выбрать инструмент или разобраться с задачей.";
  return "Привет! Я Аргоша. Сейчас ты в "+name+". Могу объяснить настройки, помочь с идеей или подсказать следующий шаг.";
 }
 function drawHistory(){
