@@ -1,4 +1,5 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
+import {createTelegramStudioMenu} from './telegram-studios.js';
 const SITE='https://nexora-lobby.onrender.com',CHANNEL='https://t.me/nexoratop',PATH='/telegram-user-webhook';
 const commands=[{command:'start',description:'Главное меню'},{command:'studio',description:'Открыть студии'},{command:'prices',description:'Тарифы и генерации'},{command:'bonus',description:'Получить бонусы'},{command:'news',description:'Новости NEXORA'},{command:'help',description:'Помощь'},{command:'qr',description:'Сканировать QR для входа'}];
 const link=(text,path)=>({text,url:SITE+path}),button=(text,callback_data)=>({text,callback_data});
@@ -22,7 +23,7 @@ function route(text){
  if(/^(привет|здравствуй|здравствуйте|меню|начать|hi|hello)[!. ]*$/.test(t))return 'menu';
  return 'help';
 }
-export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.now,confirmLogin=null}={}){
+export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.now,confirmLogin=null,generation=null}={}){
  const token=String(env.TELEGRAM_BOT_TOKEN||'').trim();
  const enabled=/^\d+:[A-Za-z0-9_-]{20,}$/.test(token);
  const secret=createHmac('sha256',token).update('nexora-user-webhook-v1').digest('hex');
@@ -36,6 +37,16 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
    return j.result;
   }catch{throw Error('telegram_error');}
  }
+ async function sendFile(chatId,name,bytes){
+  if(!enabled)throw Error('bot_unavailable');
+  const body=new FormData();body.set('chat_id',String(chatId));body.set('document',new Blob([bytes]),name);
+  const r=await fetcher('https://api.telegram.org/bot'+token+'/sendDocument',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(90000)});
+  const j=await r.json();if(!r.ok||j?.ok!==true)throw Error('telegram_error');
+ }
+ const studioMenu=generation?createTelegramStudioMenu({...generation,now,sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),sendFile}):null;
+ const botCommands=studioMenu?[...commands,...[
+  ['chat','Чат с ИИ'],['text','Создать текст'],['math','Решить задачу'],['image','Создать изображение'],['project','Создать проект'],['presentation','Создать презентацию'],['game','Создать игру'],['balance','Общий баланс'],['link','Объединить аккаунт'],['status','Статус проекта'],['cancel','Отмена выбора']
+ ].map(([command,description])=>({command,description}))]:commands;
  async function loginInfo(){
   if(!enabled||typeof confirmLogin!=='function')return null;
   if(identity)return identity;
@@ -92,7 +103,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   if(existing?.url&&existing.url!==SITE+PATH)return {ready:false,reason:'existing_webhook_conflict'};
   await api('setWebhook',{url:SITE+PATH,secret_token:secret,max_connections:5,allowed_updates:['message','callback_query'],drop_pending_updates:false});
   const settings=await Promise.allSettled([
-   api('setMyCommands',{commands,scope:{type:'all_private_chats'}}),
+   api('setMyCommands',{commands:botCommands,scope:{type:'all_private_chats'}}),
    api('setMyDescription',{description:'NEXORA — студии ИИ для проектов, презентаций, изображений, текстов и математики. Откройте меню, узнайте о тарифах и бонусах, перейдите к генерации на сайте.'}),
    api('setMyShortDescription',{short_description:'Ваш помощник по NEXORA: студии, тарифы, бонусы и новости.'}),
    api('setChatMenuButton',{menu_button:{type:'commands'}})
@@ -125,9 +136,10 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
    if(cb?.id)await api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});
    if(await handleLogin(m,from,cb))return reply(200);
    if(cb?.data==='qr'||(!cb&&route(m.text)==='qr')){await api('sendMessage',{chat_id:m.chat.id,text:'📷 Откройте сканер и наведите камеру на QR-код входа NEXORA. Подтверждайте только свой вход.',reply_markup:{keyboard:[[{text:'📷 Сканировать QR',web_app:{url:SITE+'/telegram-qr'}}]],resize_keyboard:true,one_time_keyboard:true}});return reply(200);}
+   if(studioMenu&&await studioMenu.handle({chatId:m.chat.id,text:m.text,callback:cb?.data}))return reply(200);
    const name=cb?(Object.hasOwn(screens,cb.data)?cb.data:'help'):route(m.text);
    const screen=screens[name];
-   await api('sendMessage',{chat_id:m.chat.id,text:screen.text,reply_markup:{inline_keyboard:screen.rows},link_preview_options:{is_disabled:true}});
+   await api('sendMessage',{chat_id:m.chat.id,text:studioMenu&&name==='help'?'❓ Выберите студию в меню или отправьте /chat, /text, /math, /image, /project, /presentation. Войдите на сайте через тот же Telegram. Баланс общий: /balance. Не отправляйте пароли или коды входа.':screen.text,reply_markup:{inline_keyboard:screen.rows},link_preview_options:{is_disabled:true}});
    return reply(200);
   }catch{
    // Avoid re-sending a possibly delivered message after an ambiguous timeout.
