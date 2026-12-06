@@ -105,3 +105,15 @@ test('guest project job owner stays identical across start and subsequent poll',
   assert.notEqual((await sec.projectWorkAccount(stranger)).user.id,work.id);
  }finally{await sec.endProjectWork(work,'failure');}
 });
+
+test('admin payment lookup is read-only and rejects forged buyer metadata',async()=>{
+ const f=fixture('live');await f.billing.create(user,'pro',order);
+ const pending=await f.billing.adminPayments(id);
+ assert.equal(pending.items[0].userId,user);assert.equal(pending.items[0].paid,false);assert.equal(pending.items[0].status,'pending');assert.equal(pending.items[0].amount,'299.00');
+ f.complete();f.mutate(p=>p.refunded_amount={value:'299.00',currency:'RUB'});
+ const paid=await f.billing.adminPayments(id);
+ assert.equal(paid.items[0].paid,true);assert.equal(paid.items[0].refundedAmount,'299.00');assert.equal(f.grants.length,0);
+ assert.equal(Object.hasOwn(paid.items[0],'metadata'),false);
+ f.mutate(p=>p.metadata.userId=other);
+ await assert.rejects(f.billing.adminPayments(id),{status:404});assert.equal(f.grants.length,0);
+});

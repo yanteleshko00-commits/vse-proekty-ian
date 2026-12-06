@@ -29,3 +29,12 @@ test('Backend refuses incorrect relay key, inactive session, and non-owner befor
  live=false;assert.equal((await invoke(env.NEXORA_LOBBY_BILLING_KEY,id)).status,401);assert.equal(count,0);
  live=true;assert.equal((await invoke(env.NEXORA_LOBBY_BILLING_KEY,id)).status,200);assert.equal(count,1);
 });
+
+test('admin payment relay requires the internal billing key; public routes cannot forward it',async()=>{
+ let handler,calls=0;const app={post:(_p,fn)=>handler=fn};
+ mountLobbyBillingRelay(app,{env,billing:{enabled:true,origin,adminPayments:async()=>{calls++;return {items:[]};}},takeRate:()=>true,projectAuthCall:()=>{throw Error('unexpected');}});
+ const invoke=async key=>{let status=200;await handler({get:()=>key,is:()=>true,body:{action:'admin-payments'}},{set(){},status(s){status=s;return this;},json(){return this;}});return status;};
+ assert.equal(await invoke('invalid'),403);assert.equal(calls,0);
+ assert.equal(await invoke(env.NEXORA_LOBBY_BILLING_KEY),200);assert.equal(calls,1);
+ assert.equal(await handleLobbyBilling({method:'GET',headers:{}},{},new URL(origin+'/api/billing/admin-payments'),{env}),false);
+});

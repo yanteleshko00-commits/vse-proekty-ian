@@ -61,6 +61,19 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
   return {id:p.id,status:p.status,confirmationUrl:p.status==='pending'?url:null,test:p.test};
  }
  async function read(id){if(!uuid.test(id||''))throw fail(400,'Некорректный номер платежа.');return provider('/'+id);}
+ function adminPayment(p){
+  const info=verified(p);
+  if(!info)return null;
+  return {id:p.id,userId:info.userId,packageId:info.packageId,credits:info.plan.credits,amount:info.plan.amount,status:p.status,paid:p.paid===true,test:p.test,createdAt:p.created_at,refundedAmount:p.refunded_amount?.currency==='RUB'?p.refunded_amount.value:null};
+ }
+ async function adminPayments(id,cursor){
+  if(id){const p=await read(id);const item=p.id===id?adminPayment(p):null;if(!item)throw fail(404,'Платёж NEXORA не найден.');return {items:[item],nextCursor:null};}
+  if(cursor!=null&&(typeof cursor!=='string'||cursor.length>1024))throw fail(400,'Некорректная страница.');
+  const q=new URLSearchParams({limit:'50'});if(cursor)q.set('cursor',cursor);
+  const list=await provider('?'+q.toString(),{method:'GET'});
+  if(!Array.isArray(list.items))throw fail(502,'Некорректный список платежей.');
+  return {items:list.items.map(adminPayment).filter(Boolean),nextCursor:typeof list.next_cursor==='string'?list.next_cursor:null};
+ }
  async function settle(p,info){
   if(p.status!=='succeeded'||p.paid!==true||!info)return false;
   if(mode==='test')return false; // Never issue usable credits for test money.
@@ -72,7 +85,7 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
  }
  async function status(userId,id){const p=await read(id),info=verified(p);if(!info||info.userId!==userId||p.id!==id)throw fail(404,'Платёж не найден.');const credited=await settle(p,info);return {id:p.id,status:p.status,credited,test:p.test,credits:info.plan.credits,packageId:info.packageId};}
  async function webhook(body){ready();if(body?.type!=='notification'||body.event!=='payment.succeeded')return;const p=await read(body.object?.id);if(p.id!==body.object.id)throw fail(502,'Не совпадает номер платежа.');const info=verified(p);if(!info)return;if(p.status!=='succeeded'||p.paid!==true)throw fail(503,'Платёж пока не подтверждён.');await settle(p,info);}
- return {enabled,mode,origin,canPurchase,preflight,verifyProvider,verifyGrant,create,status,webhook};
+ return {enabled,mode,origin,canPurchase,preflight,verifyProvider,verifyGrant,create,status,webhook,adminPayments};
 }
 export function mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly=false}){
  const guard=fn=>async(req,res)=>{res.set('Cache-Control','no-store');try{await fn(req,res);}catch(e){res.status(Number.isInteger(e.status)&&e.status>=400&&e.status<=599?e.status:503).json({error:e.status?e.message:'Оплата временно недоступна.'});}};

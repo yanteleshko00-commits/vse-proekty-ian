@@ -131,6 +131,27 @@ export async function developerRoute(req,res,url,base,send,forgetLobbyUser){
  if(!token){json(401,{error:'unauthorized'});return true;}
  if(path==='/developer/api/visitors'&&method==='GET'){json(200,visitorSnapshot());return true;}
  if(path==='/developer/logout'&&method==='POST'){sessions.delete(token);send(res,303,'',{Location:'/developer','Set-Cookie':setCookie('')});return true;}
+ if(path==='/developer/api/payments'&&method==='GET'){
+  const secret=String(process.env.NEXORA_CONSOLE_SECRET||''), billingKey=String(process.env.NEXORA_LOBBY_BILLING_KEY||'');
+  const id=url.searchParams.get('id'),cursor=url.searchParams.get('cursor');
+  if((id&&!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))||(cursor&&cursor.length>1024)){json(400,{error:'Некорректный номер платежа или страницы'});return true;}
+  if(secret.length<32||billingKey.length<32){json(503,{error:'API платежей не настроен'});return true;}
+  try{
+   const options={redirect:'error',signal:AbortSignal.timeout(25000)};
+   const [payments,accounts]=await Promise.all([
+    fetch('https://vse-proekty-ian.onrender.com/internal/lobby-billing',{...options,method:'POST',headers:{'Content-Type':'application/json','x-nexora-billing-key':billingKey},body:JSON.stringify({action:'admin-payments',id,cursor})}),
+    fetch(runtimeUrls.auth+'/v1/console/users',{...options,headers:{Authorization:'Bearer '+secret}})
+   ]);
+   if(!payments.ok){json(payments.status,{error:'Платежи недоступны: HTTP '+payments.status});return true;}
+   if(!accounts.ok){json(502,{error:'Не удалось сопоставить платежи с аккаунтами NEXORA'});return true;}
+   const data=await payments.json(), users=await accounts.json();
+   if(!Array.isArray(data.items)||!Array.isArray(users.users))throw Error('invalid_response');
+   const byId=new Map(users.users.map(u=>[u.id,u]));
+   const items=data.items.map(p=>{const u=byId.get(p.userId);return {...p,buyer:u?{name:u.name||null,email:u.email||null}:null};});
+   send(res,200,JSON.stringify({items,nextCursor:data.nextCursor}),{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
+  }catch{json(502,{error:'Не удалось получить платежи и аккаунты'});}
+  return true;
+ }
  if(path==='/developer/api/history'&&method==='GET'){
  const secret=String(process.env.NEXORA_CONSOLE_SECRET||'');
  if(secret.length<32){json(503,{error:'API NEXORA ID не настроен'});return true;}
