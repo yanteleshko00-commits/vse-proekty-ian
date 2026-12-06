@@ -14,10 +14,13 @@ import {createTelegramPublisher} from './telegram-publisher.js';
 const telegramPublisher=createTelegramPublisher();
 import {createTelegramUserBot} from './telegram-user-bot.js';
 import {createTelegramStudioClient} from './telegram-studios.js';
+import {handleTelegramLink} from './telegram-link-page.js';
+const telegramGeneratorsEnabled=process.env.NEXORA_TELEGRAM_GENERATORS==='1'&&process.env.NEXORA_REQUIRE_ACCOUNT==='1';
 const telegramStudioClient=createTelegramStudioClient({services:serviceUrls,localOrigin:()=> 'http://127.0.0.1:'+port,makeCookie:a=>{if(sessionSecret.length<32)throw Error('session not configured');return makeSessionCookie(a.user,a.usage,null,a.sessionId);}});
 const telegramUserBot=createTelegramUserBot({
  confirmLogin:body=>authSessionCall('/v1/internal/telegram-login/confirm',body),
- generation:process.env.NEXORA_TELEGRAM_GENERATORS==='1'&&process.env.NEXORA_REQUIRE_ACCOUNT==='1'?{
+ confirmLink:telegramGeneratorsEnabled?body=>authSessionCall('/v1/internal/telegram-link/confirm',body):null,
+ generation:telegramGeneratorsEnabled?{
   resolveAccount:telegramId=>authSessionCall('/v1/internal/telegram/session',{telegramId}),
   revokeAccount:a=>authSessionCall('/v1/internal/session/revoke',{userId:a.user.id,sessionId:a.sessionId}),
   generate:telegramStudioClient.generate,status:telegramStudioClient.status
@@ -148,7 +151,7 @@ function secureRandom(size = 32) {
   return crypto.randomBytes(size).toString('base64url');
 }
 
-function safeLoginNext(value){return ['/studio/image/','/studio/math/','/studio/text/','/studio/project/','/chat','/game','/billing.html','/earn'].includes(value)?value:null;}
+function safeLoginNext(value){return ['/studio/image/','/studio/math/','/studio/text/','/studio/project/','/chat','/game','/billing.html','/earn','/telegram-link'].includes(value)?value:null;}
 function accountRequired(res){return send(res,401,JSON.stringify({error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.'}),{'Content-Type':'application/json; charset=utf-8'});}
 async function startLogin(req, res) {
   if (!clientSecret || clientSecret.length < 32 || !sessionSecret || sessionSecret.length < 32) {
@@ -281,7 +284,7 @@ async function authSessionCall(path,body){
   if(authServiceApiKey.length<32)throw Object.assign(Error('NEXORA ID не настроен.'),{status:503});
   const response=await fetch(authBase+path,{method:'POST',headers:{'Content-Type':'application/json','x-service-id':authServiceClientId,'x-service-api-key':authServiceApiKey},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
   const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw Object.assign(Error(data.error==='no_credits'?'Бесплатные генерации закончились. Выберите пакет.':'Не удалось подтвердить сессию NEXORA ID.'),{status:response.status===401||response.status===404?401:response.status===402?402:response.status===429?429:path==='/v1/internal/winter/promo'&&response.status===403?403:503});
+  if(!response.ok)throw Object.assign(Error(data.error==='no_credits'?'Бесплатные генерации закончились. Выберите пакет.':'Не удалось подтвердить сессию NEXORA ID.'),{status:response.status===401||response.status===404?401:response.status===402?402:response.status===429?429:path.startsWith('/v1/internal/telegram-link/')&&[400,409].includes(response.status)?response.status:path==='/v1/internal/winter/promo'&&response.status===403?403:503});
   return data;
 }
 async function studioLogin(req,res,url,studio='image'){
@@ -829,6 +832,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     return send(res,bot?200:503,JSON.stringify(bot?{username:bot.username}:{error:'telegram_unavailable'}),{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
   }
   if(url.pathname==='/telegram-qr'&&req.method==='GET')return send(res,200,"<!doctype html><html lang=\"ru\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>NEXORA QR</title><script src=\"https://telegram.org/js/telegram-web-app.js\"></script><style>body{font:16px system-ui;background:var(--tg-theme-bg-color,#fff);color:var(--tg-theme-text-color,#171717);padding:24px;margin:0}main{max-width:420px;margin:0 auto}button{width:100%;border:0;border-radius:14px;background:var(--tg-theme-button-color,#2464df);color:var(--tg-theme-button-text-color,#fff);padding:15px;font:inherit;font-weight:700}p{line-height:1.5}</style></head><body><main><h1>Вход в NEXORA</h1><p>Наведите камеру на QR-код на странице входа. Подтверждайте только вход, который начали сами.</p><button id=\"scan\">Сканировать QR</button><p id=\"status\" role=\"status\"></p></main><script>(()=>{const app=window.Telegram?.WebApp,button=document.getElementById('scan'),status=document.getElementById('status');if(!app||typeof app.showScanQrPopup!=='function'||!app.isVersionAtLeast('6.4')){button.disabled=true;status.textContent='Откройте сканер через мобильное приложение Telegram или используйте обычный код входа.';return;}app.ready();let sent=false;button.addEventListener('click',()=>{if(sent)return;try{app.showScanQrPopup({text:'QR-код входа NEXORA'},value=>{if(sent)return true;const match=typeof value==='string'&&value.match(/^https:\\/\\/t\\.me\\/[A-Za-z0-9_]{5,32}\\?start=nxlogin_([A-Za-z0-9_-]{32})$/);if(!match){status.textContent='Это не QR-код входа NEXORA.';return false;}sent=true;try{app.sendData('nxlogin_'+match[1]);return true;}catch(e){sent=false;status.textContent='Не удалось отправить QR. Попробуйте снова.';return true;}});}catch(e){status.textContent='Камера недоступна. Разрешите доступ в Telegram.';}});})();</script></body></html>",{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src https://telegram.org 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",'Referrer-Policy':'no-referrer'});
+  if(await handleTelegramLink(req,res,url,{base,enabled:telegramGeneratorsEnabled,readAccount:readSession,call:authSessionCall,botInfo:()=>telegramUserBot.loginInfo(),readJson,send}))return;
   if(await telegramUserBot.handle(req,res,url,{readJson,send}))return;
   if(await telegramPublisher.handle(req,res,url,{readJson,send}))return;
   if(url.pathname==='/api/winter/access'&&req.method==='GET'){
