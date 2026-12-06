@@ -51,7 +51,7 @@ test('Game Studio UI has bold text, playable mobile controls and standalone expo
  assert.match(js,/generate"\)\.addEventListener\("click",nxqOpenGame\)/);
  assert.match(js,/void create\(\)\.then/);
  assert.match(js,/if\(plan&&status==="ready"\)start\(\)/);
- assert.match(html,/script src="\/game\.js"/);
+ assert.match(html,/script src="\/game\.js(?:\?v=[^"]+)?"/);
  assert.match(js,/requestAnimationFrame/);
  assert.match(js,/window\.__GAME_PRESET__/);
  assert.match(js,/nexora-game-/);
