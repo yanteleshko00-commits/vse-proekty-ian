@@ -1,4 +1,4 @@
-// Shared, dependency-free input contract for NEXORA Text Studio.
+// Shared, dependency-free input contract for NEXALVI Text Studio.
 export const ACTIONS = Object.freeze(['create','rewrite','proofread','shorten','expand','summarize']);
 export const FORMATS = Object.freeze(['article','essay','post','letter','email','description','story','report','free']);
 export const TONES = Object.freeze(['neutral','formal','friendly','creative','persuasive','academic']);
@@ -65,7 +65,7 @@ export function normalizeTextRequest(value){
 export function buildTextPrompt(params){
   const lang=params.language==='en'?'английский':'русский';
   return [
-    'Ты NEXORA Text Studio — профессиональный редактор и автор.',
+    'Ты NEXALVI Text Studio — профессиональный редактор и автор.',
     actionNames[params.action],
     'Язык: '+lang+'. Формат: '+formatNames[params.format]+'.',
     params.language==='en'?'Write the final answer entirely in natural English, including headings. Preserve names and necessary quotations. Do not add a Russian introduction or translation.':'Пиши итоговый текст на естественном русском языке, сохраняя необходимые имена и цитаты.',

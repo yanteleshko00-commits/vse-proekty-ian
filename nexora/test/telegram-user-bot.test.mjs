@@ -8,7 +8,7 @@ test('Telegram interactive bot configures protected webhook and responds only to
   if(method==='setWebhook'){webhook=body.url;secret=body.secret_token;}
   return {ok:true,json:async()=>({ok:true,result:method==='getMe'?{is_bot:true,username:'TestNexoraBot'}:method==='getWebhookInfo'?{url:webhook,pending_update_count:0}:true})};
  }});
- const setup=await bot.setup();assert.equal(setup.ready,true);assert.equal(setup.menuReady,true);assert.equal(secret.length,64);
+ const setup=await bot.setup();assert.equal(setup.ready,true);assert.equal(setup.branding.name,true);assert.equal(calls.find(c=>c.method==='setMyName').body.name,'NEXALVI');assert.equal(setup.menuReady,true);assert.equal(secret.length,64);
  const msg=(id,text,chatType='private')=>({update_id:id,message:{text,chat:{type:chatType,id:42},from:{id:42,is_bot:false}}});
  async function request(update,header=secret){let status;const handled=await bot.handle({method:'POST',headers:{'x-telegram-bot-api-secret-token':header}},{},new URL(webhook),{readJson:async()=>update,send:(_res,s)=>{status=s}});assert.equal(handled,true);return status;}
  const startCount=calls.length;

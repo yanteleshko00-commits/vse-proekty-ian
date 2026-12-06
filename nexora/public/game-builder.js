@@ -1,6 +1,6 @@
 "use strict";
-// NEXORA Game Studio: description -> actual HTML source -> isolated live game.
-// No AI or user code is ever evaluated in the parent NEXORA document.
+// NEXALVI Game Studio: description -> actual HTML source -> isolated live game.
+// No AI or user code is ever evaluated in the parent NEXALVI document.
 (function(){
  const $=id=>document.getElementById(id);
  const idea=$("ai-idea"),build=$("ai-build"),code=$("ai-source"),frame=$("ai-frame");
@@ -72,7 +72,7 @@
   const source=typeof progress.source==="string"?progress.source:"";
   const pre=$("nx-live-source");
   if(progress.attempt!==lastAttempt){lastAttempt=progress.attempt;lastSource="";}
-  $("nx-live-provider").textContent=String(progress.provider||"NEXORA AI").slice(0,80);
+  $("nx-live-provider").textContent=String(progress.provider||"NEXALVI AI").slice(0,80);
   $("nx-live-count").textContent=source.length.toLocaleString("ru-RU")+" символов";
   $("nx-live-phase").textContent=progress.phase==="designing"?"Проектирую дизайн, правила и игровые механики":progress.phase==="designed"?"План готов · перехожу к разработке":progress.phase==="design_fallback"?"Планирование внутри модели · отдельный план недоступен":progress.phase==="parallel"?"DeepSeek и Gemini создают варианты одновременно":progress.phase==="reviewing"?"ИИ проверяет код и игровые механики":progress.phase==="repairing"?"ИИ исправляет обнаруженные ошибки":progress.phase==="writing"?"Получаю реальный HTML / CSS / JS":"Ожидаю ответ модели";
   if(source!==lastSource||!source){pre.textContent=source||"Ожидаю первые строки кода…";pre.scrollTop=pre.scrollHeight;lastSource=source;}
@@ -190,7 +190,7 @@
   if(Date.now()-previewCreatedAt>25*60*1000){setBusy(true);try{await compileGame(raw,false);showReady();reportReview();}catch(e){fail(e.message);return;}finally{setBusy(false);}}
   if(!ready)return;
   showTab("play");player.classList.remove("ai-enter");playing=true;restoreOverflow=document.documentElement.style.overflow;restoreBodyOverflow=document.body.style.overflow;
-  playerAnchor=document.createComment("NEXORA game player");player.before(playerAnchor);document.body.append(player);
+  playerAnchor=document.createComment("NEXALVI game player");player.before(playerAnchor);document.body.append(player);
   document.documentElement.style.overflow="hidden";document.body.style.overflow="hidden";player.classList.add("nx-game-playing");
   launch.hidden=true;close.hidden=false;frame.addEventListener("load",focusGame,{once:true});frame.src=previewUrl;
   fitPlayer();

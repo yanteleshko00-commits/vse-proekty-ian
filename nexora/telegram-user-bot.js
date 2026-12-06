@@ -26,7 +26,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
  const token=String(env.TELEGRAM_BOT_TOKEN||'').trim();
  const enabled=/^\d+:[A-Za-z0-9_-]{20,}$/.test(token);
  const secret=createHmac('sha256',token).update('nexora-user-webhook-v1').digest('hex');
- const methods=new Set(['getMe','getWebhookInfo','setWebhook','setMyCommands','setMyDescription','setMyShortDescription','setChatMenuButton','sendMessage','answerCallbackQuery','getChatMember']);
+ const methods=new Set(['getMe','getWebhookInfo','setWebhook','setMyCommands','setMyName','getChat','setChatTitle','setChatDescription','setMyDescription','setMyShortDescription','setChatMenuButton','sendMessage','answerCallbackQuery','getChatMember']);
  const seen=new Map(),visitors=new Map();let active=0,windowStart=0,windowCount=0,identity=null,identityPromise=null,identityRetry=0;
  async function api(method,body={}){
   if(!enabled||!methods.has(method))throw Error('bot_unavailable');
@@ -65,6 +65,25 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   }catch{await loginScreen(m.chat.id,'Ссылка входа устарела или сервис временно недоступен. Начните вход заново на сайте NEXALVI.');}
   return true;
  }
+ async function updateBrand(bot){
+  const name=await api('setMyName',{name:'NEXALVI'}).then(()=>true,()=>false);
+  let channel=false;
+  try{
+   const chat=await api('getChat',{chat_id:'@nexoratop'});
+   if(chat?.type!=='channel'||chat?.username?.toLowerCase()!=='nexoratop')return {name,channel};
+   const member=await api('getChatMember',{chat_id:chat.id,user_id:bot.id});
+   if(member?.status!=='creator'&&!(member?.status==='administrator'&&member?.can_change_info===true))return {name,channel};
+   const brand=s=>String(s||'').replace(/nexora|нексора|нексорой/gi,'NEXALVI');
+   const title=brand(chat.title);
+   const nextTitle=/NEXALVI/i.test(title)?title:'NEXALVI';
+   const description=brand(chat.description);
+   if(chat.title!==nextTitle)await api('setChatTitle',{chat_id:chat.id,title:nextTitle});
+   if(description!==String(chat.description||''))await api('setChatDescription',{chat_id:chat.id,description:description.slice(0,255)});
+   const actual=await api('getChat',{chat_id:chat.id});
+   channel=actual?.title===nextTitle&&String(actual.description||'')===description.slice(0,255);
+  }catch{}
+  return {name,channel};
+ }
  async function setup(){
   if(!enabled)return {ready:false,reason:'not_configured'};
   const bot=await api('getMe'),existing=await api('getWebhookInfo');
@@ -78,8 +97,9 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
    api('setMyShortDescription',{short_description:'Ваш помощник по NEXALVI: студии, тарифы, бонусы и новости.'}),
    api('setChatMenuButton',{menu_button:{type:'commands'}})
   ]);
+  const branding=await updateBrand(bot);
   const info=await api('getWebhookInfo');
-  return {ready:info?.url===SITE+PATH,username:bot.username,menuReady:settings.every(s=>s.status==='fulfilled'),pending:Number(info?.pending_update_count||0)};
+  return {branding,ready:info?.url===SITE+PATH,username:bot.username,menuReady:settings.every(s=>s.status==='fulfilled'),pending:Number(info?.pending_update_count||0)};
  }
  function prune(map,cutoff,max){for(const [k,v] of map)if(v<cutoff)map.delete(k);while(map.size>=max)map.delete(map.keys().next().value);}
  async function handle(req,res,url,{readJson,send}){

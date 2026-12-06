@@ -1233,7 +1233,7 @@ server.keepAliveTimeout=5000;
 server.maxHeadersCount=80;
 server.listen(port, () => {
   console.log('NEXALVI lobby listening on port ' + port);
-  if(telegramUserBot.enabled&&process.env.RENDER==='true')void telegramUserBot.setup().then(s=>console.info('Telegram user bot:',s.ready?'webhook ready @'+s.username+'; menu '+(s.menuReady?'ready':'partial'):'not ready '+s.reason)).catch(()=>console.warn('Telegram user bot: setup failed'));
+  if(telegramUserBot.enabled&&process.env.RENDER==='true')void telegramUserBot.setup().then(s=>console.info('Telegram user bot:',s.ready?'webhook ready @'+s.username+'; menu '+(s.menuReady?'ready':'partial')+'; brand bot '+(s.branding?.name?'updated':'unconfirmed')+'; channel '+(s.branding?.channel?'updated':'unconfirmed'):'not ready '+s.reason)).catch(()=>console.warn('Telegram user bot: setup failed'));
   if(telegramPublisher.configured())void telegramPublisher.status().then(s=>console.info('Telegram publisher permission:',s.canPost?'ready':'missing_post_permission')).catch(()=>console.warn('Telegram publisher permission: unavailable'));
   if(allowStartupSmoke('ARGOSHA_SMOKE_TEST')){
     setTimeout(async()=>{

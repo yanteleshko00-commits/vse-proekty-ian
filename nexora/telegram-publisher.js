@@ -4,7 +4,7 @@ const CHANNEL='@nexoratop';
 const methods=new Set(['getMe','getChatMember','sendMessage']);
 const tools=[
  {name:'channel_status',description:'Read-only: check bot identity and posting permission in @nexoratop.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,openWorldHint:true}},
- {name:'publish_channel_post',description:'Publish exact user-approved plain text to the public NEXORA Telegram channel @nexoratop. Never call without explicit user authorization to publish this text.',inputSchema:{type:'object',properties:{text:{type:'string',minLength:1,maxLength:4096},confirmed:{type:'boolean',description:'True only after user approved publication'}},required:['text','confirmed'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:true}}
+ {name:'publish_channel_post',description:'Publish exact user-approved plain text to the public NEXALVI Telegram channel @nexoratop. Never call without explicit user authorization to publish this text.',inputSchema:{type:'object',properties:{text:{type:'string',minLength:1,maxLength:4096},confirmed:{type:'boolean',description:'True only after user approved publication'}},required:['text','confirmed'],additionalProperties:false},annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:false,openWorldHint:true}}
 ];
 export function createTelegramPublisher({env=process.env,fetcher=fetch,now=Date.now}={}){
  let lastPost=-Infinity,busy=false;

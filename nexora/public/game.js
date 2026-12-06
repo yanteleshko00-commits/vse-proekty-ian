@@ -35,7 +35,7 @@ function fallback(input){
  target:["Меткость","Нажимайте на движущиеся мишени и зарабатывайте очки до конца таймера."]
  };
  const [title,instructions]=presets[selected]||presets.catch;
- return {type:selected,title,instructions,color:input.color,difficulty:input.level,aiUsed:false,provider:"Игровой движок NEXORA"};
+ return {type:selected,title,instructions,color:input.color,difficulty:input.level,aiUsed:false,provider:"Игровой движок NEXALVI"};
 }
 async function create(){
  if(loading)return;
@@ -109,9 +109,9 @@ function install(item){
  const t=["catch","snake","target"].includes(item.type)?item.type:"catch";
  const diff=["easy","normal","hard"].includes(item.difficulty)?item.difficulty:"normal";
  const color=Object.prototype.hasOwnProperty.call(tones,item.color)?item.color:"violet";
- plan={type:t,difficulty:diff,color,title:String(item.title||"Новая игра").slice(0,60),instructions:String(item.instructions||"Набирайте очки и соревнуйтесь с собой.").slice(0,210),provider:String(item.provider||"Игровой движок NEXORA").slice(0,80),aiUsed:!!item.aiUsed};
+ plan={type:t,difficulty:diff,color,title:String(item.title||"Новая игра").slice(0,60),instructions:String(item.instructions||"Набирайте очки и соревнуйтесь с собой.").slice(0,210),provider:String(item.provider||"Игровой движок NEXALVI").slice(0,80),aiUsed:!!item.aiUsed};
  text("game-title",plan.title);text("instructions",plan.instructions);
- text("provider",plan.aiUsed?"Идея: "+plan.provider+" · движок NEXORA":"Готовый игровой движок NEXORA");
+ text("provider",plan.aiUsed?"Идея: "+plan.provider+" · движок NEXALVI":"Готовый игровой движок NEXALVI");
  text("state-label","ГОТОВО / PLAY");
  $("stage").hidden=true;$("play-area").classList.add("visible");
  resetGame();
