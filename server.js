@@ -16,7 +16,7 @@ import OpenAI from 'openai';
 import { Document, Packer, Paragraph, HeadingLevel, TextRun, ImageRun } from 'docx';
 import PDFDocument from 'pdfkit';
 import PptxGenJS from 'pptxgenjs';
-import archiver from 'archiver';
+import { ZipArchive } from 'archiver';
 import fs from 'node:fs';
 import {createGenerationJobStore} from './generation-job-store.js';
 import path from 'node:path';
@@ -1669,12 +1669,12 @@ function createBookletPdfBuffer(plan) {
 async function createZip(files) {
   return new Promise((resolve, reject) => {
     const output = [];
-    const archive = archiver('zip', { zlib: { level: 6 } });
+    const archive = new ZipArchive({ zlib: { level: 6 } });
     archive.on('data', d => output.push(d));
     archive.on('error', reject);
     archive.on('end', () => resolve(Buffer.concat(output)));
     for (const f of files) archive.append(f.buffer, { name: f.name });
-    archive.finalize();
+    archive.finalize().catch(reject);
   });
 }
 function toFile(name, mime, buffer) {
