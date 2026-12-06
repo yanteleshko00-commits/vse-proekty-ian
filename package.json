@@ -11,17 +11,25 @@
     "build": "node scripts/playwright-runtime.mjs install"
   },
   "dependencies": {
-    "archiver": "^7.0.1",
+    "archiver": "^8.0.0",
     "docx": "^9.5.1",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
     "openai": "^6.0.0",
     "pdfkit": "^0.17.2",
+    "playwright": "1.65.1",
     "pptxgenjs": "^3.12.0",
-    "sharp": "^0.34.3",
-    "playwright": "1.65.1"
+    "sharp": "^0.35.6"
   },
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "pptxgenjs": {
+      "image-size": "^2.3.0"
+    },
+    "readdir-glob": {
+      "minimatch": "^11.0.10"
+    }
   }
 }

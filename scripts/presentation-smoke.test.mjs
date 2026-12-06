@@ -91,6 +91,10 @@ test('provider failure after project foundation still produces a booklet and a t
  assert.ok(pptx.includes(Buffer.from('ppt/media/')));
  assert.ok(pptx.includes(Buffer.from('ppt/slides/slide'+result.project.slideCount+'.xml')));
  assert.ok(!pptx.includes(Buffer.from('ppt/slides/slide'+(result.project.slideCount+1)+'.xml')));
+ const zip=file('Весь_проект.zip');
+ assert.equal(zip.subarray(0,4).toString('hex'),'504b0304');
+ assert.ok(zip.includes(Buffer.from('Презентация_проекта.pptx')));
+ assert.ok(zip.includes(Buffer.from('Итоговый_продукт.png')));
 });
 
 
