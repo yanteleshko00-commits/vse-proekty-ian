@@ -87,22 +87,44 @@ test('Telegram native generation reuses authenticated studio routes and returns 
  assert.equal(calls.find(c=>c.url.includes('generate-project/start')).headers['x-nexora-user-id'],'shared-user');
  assert.equal((await client.generate(account,'project','Космос')).files.length,2);
 });
-test('Telegram native menu requires account and keeps one active generation per chat',async()=>{
+test('Telegram wizard collects answers, confirms once, and sends actual parameters',async()=>{
  const calls=[];let finish;const held=new Promise(r=>{finish=r;});
  const menu=createTelegramStudioMenu({
   resolveAccount:async(chat,updateId)=>{calls.push(['auth',chat,updateId]);return {user:{id:'uid',name:'User'},sessionId:'sid'};},
   revokeAccount:async()=>{calls.push(['revoke']);},
   generate:async(a,k,p)=>{calls.push(['generate',a.user.id,k,p]);await held;return {text:'Готово'};},
-  status:async()=>({text:'status'}),sendText:async(chat,t)=>{calls.push(['message',chat,t]);},sendFile:async()=>{}
+  status:async()=>({text:'status'}),sendText:async(chat,t,rows)=>{calls.push(['message',chat,t,rows]);},sendFile:async()=>{}
  });
- assert.equal(await menu.handle({chatId:7,callback:'gen_text',updateId:1}),true);
- assert.equal(await menu.handle({chatId:7,text:'Создай рассказ',updateId:2}),true);
- assert.equal(await menu.handle({chatId:7,text:'/math 2+2',updateId:3}),true);
- assert.deepEqual(calls.find(c=>c[0]==='auth'),['auth',7,2]);
- assert.ok(calls.some(c=>c[0]==='message'&&/Предыдущая/.test(c[2])));
+ let id=0;const ask=(x)=>menu.handle({chatId:7,updateId:++id,...x});
+ const last=()=>calls.filter(c=>c[0]==='message').at(-1);
+ const press=async(label)=>{const b=last()[3].flat().find(b=>b.text===label);assert.ok(b,label);await ask({callback:b.callback_data});return b.callback_data;};
+ await ask({text:'/start'});assert.match(last()[2],/Выберите/);
+ await press('📝 Текст');await ask({text:'Создай рассказ'});
+ const old=await press('Рассказ');await ask({callback:old});assert.match(last()[2],/предыдущему шагу/);
+ // Recover a fresh choice by using the last real question, not the stale callback.
+ const current=calls.filter(c=>c[0]==='message'&&Array.isArray(c[3])).at(-1)[3].flat().find(b=>b.text==='Средний');
+ await ask({callback:current.callback_data});await press('Творческий');await press('Русский');await press('Пропустить');
+ assert.match(last()[2],/Проверьте параметры/);
+ assert.equal(calls.filter(c=>c[0]==='generate').length,0);
+ const confirm=await press('✨ Создать');
+ await ask({callback:confirm});assert.ok(calls.some(c=>c[0]==='message'&&/Предыдущая/.test(c[2])));
+ await ask({text:'/math 2+2'});
  finish();await new Promise(r=>setImmediate(r));
  assert.equal(calls.filter(c=>c[0]==='generate').length,1);
+ assert.deepEqual(calls.find(c=>c[0]==='generate').slice(1),['uid','text',{prompt:'Создай рассказ',format:'story',size:'medium',tone:'creative',language:'ru',requirements:''}]);
  assert.ok(calls.some(c=>c[0]==='revoke'));
+});
+test('Telegram new account registration stays in chat and preserves channel requirement',async()=>{
+ const calls=[];let member=false;
+ const menu=createTelegramStudioMenu({
+  resolveAccount:async()=>{throw Object.assign(Error('no account'),{status:401});},
+  revokeAccount:async()=>{},registerAccount:async(id,name)=>{calls.push(['register',id,name]);return member?{ok:true}:{needsSubscription:true};},
+  generate:async()=>{throw Error('must not generate');},status:async()=>{},sendText:async(chat,t,rows)=>calls.push(['message',chat,t,rows]),sendFile:async()=>{}
+ });
+ const ask=(x)=>menu.handle({chatId:7,name:'Тест',updateId:2,...x});
+ await ask({callback:'gen_link'});assert.ok(calls.at(-1)[3].flat().some(b=>b.callback_data==='gen_register'));
+ await ask({callback:'gen_register'});assert.match(calls.at(-1)[2],/Подпишитесь/);
+ member=true;await ask({callback:'gen_register'});assert.ok(calls.some(c=>c[0]==='message'&&/Аккаунт NEXORA готов/.test(c[2])));
 });
 test('Telegram account linking API rejects a cross-origin request',async()=>{
  let status,called=false;
