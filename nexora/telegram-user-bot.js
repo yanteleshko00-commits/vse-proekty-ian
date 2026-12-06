@@ -151,7 +151,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
    if(await handleLink(m,from,cb))return reply(200);
    if(await handleLogin(m,from,cb))return reply(200);
    if(cb?.data==='qr'||(!cb&&route(m.text)==='qr')){await api('sendMessage',{chat_id:m.chat.id,text:'📷 Откройте сканер и наведите камеру на QR-код входа NEXORA. Подтверждайте только свой вход.',reply_markup:{keyboard:[[{text:'📷 Сканировать QR',web_app:{url:SITE+'/telegram-qr'}}]],resize_keyboard:true,one_time_keyboard:true}});return reply(200);}
-   if(studioMenu&&await studioMenu.handle({chatId:m.chat.id,text:m.text,callback:cb?.data}))return reply(200);
+   if(studioMenu&&await studioMenu.handle({chatId:m.chat.id,text:m.text,callback:cb?.data,updateId:u.update_id}))return reply(200);
    const name=cb?(Object.hasOwn(screens,cb.data)?cb.data:'help'):route(m.text);
    const screen=screens[name];
    await api('sendMessage',{chat_id:m.chat.id,text:studioMenu&&name==='help'?'❓ Выберите студию в меню или отправьте /chat, /text, /math, /image, /project, /presentation. Войдите на сайте через тот же Telegram. Баланс общий: /balance. Не отправляйте пароли или коды входа.':screen.text,reply_markup:{inline_keyboard:screen.rows},link_preview_options:{is_disabled:true}});
