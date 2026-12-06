@@ -23,7 +23,7 @@ function route(text){
  if(/^(привет|здравствуй|здравствуйте|меню|начать|hi|hello)[!. ]*$/.test(t))return 'menu';
  return 'help';
 }
-export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.now,confirmLogin=null,generation=null}={}){
+export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.now,confirmLogin=null,confirmLink=null,generation=null}={}){
  const token=String(env.TELEGRAM_BOT_TOKEN||'').trim();
  const enabled=/^\d+:[A-Za-z0-9_-]{20,}$/.test(token);
  const secret=createHmac('sha256',token).update('nexora-user-webhook-v1').digest('hex');
@@ -57,6 +57,20 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
  }
  const loginPattern=/^[A-Za-z0-9_-]{32}$/;
  async function loginScreen(chatId,text,rows=[]){await api('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:rows},link_preview_options:{is_disabled:true}});}
+ async function handleLink(m,from,cb){
+  const cmd=!cb&&typeof m.text==='string'?m.text.match(/^\/start(?:@[A-Za-z0-9_]+)?\s+nxlink_([A-Za-z0-9_-]{32})\s*$/):null;
+  const check=typeof cb?.data==='string'&&cb.data.startsWith('nxlinkcheck_')?cb.data.slice(12):null;
+  if(!cmd&&!(check&&loginPattern.test(check)))return false;
+  const challenge=cmd?cmd[1]:check;
+  if(typeof confirmLink!=='function'){await loginScreen(m.chat.id,'Привязка Telegram временно недоступна.');return true;}
+  if(cmd){await loginScreen(m.chat.id,'🔗 Привязка Telegram к NEXORA\n\nПодтвердите только если вы сами нажали «Начать привязку» в своём аккаунте на сайте. Это не создаст новый аккаунт.',[[button('✅ Подтвердить привязку','nxlinkcheck_'+challenge)]]);return true;}
+  try{
+   const proof=await confirmLink({challenge,telegramId:from.id});
+   if(!/^\d{6}$/.test(proof?.code||''))throw Error('invalid proof');
+   await loginScreen(m.chat.id,'Код привязки: '+proof.code+'\nВведите его на странице NEXORA, где начали привязку. Никому не передавайте этот код.');
+  }catch{await loginScreen(m.chat.id,'Ссылка привязки истекла или уже использована. Начните привязку заново на сайте.');}
+  return true;
+ }
  async function handleLogin(m,from,cb){
   const scanned=!cb&&typeof m.web_app_data?.data==='string'?m.web_app_data.data.match(/^nxlogin_([A-Za-z0-9_-]{32})$/):null;
   const cmd=!cb&&typeof m.text==='string'?m.text.match(/^\/start(?:@[A-Za-z0-9_]+)?\s+nxlogin_([A-Za-z0-9_-]{32})\s*$/):null;
@@ -134,6 +148,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   seen.set(u.update_id,t);visitors.set(m.chat.id,t);windowCount++;active++;
   try{
    if(cb?.id)await api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});
+   if(await handleLink(m,from,cb))return reply(200);
    if(await handleLogin(m,from,cb))return reply(200);
    if(cb?.data==='qr'||(!cb&&route(m.text)==='qr')){await api('sendMessage',{chat_id:m.chat.id,text:'📷 Откройте сканер и наведите камеру на QR-код входа NEXORA. Подтверждайте только свой вход.',reply_markup:{keyboard:[[{text:'📷 Сканировать QR',web_app:{url:SITE+'/telegram-qr'}}]],resize_keyboard:true,one_time_keyboard:true}});return reply(200);}
    if(studioMenu&&await studioMenu.handle({chatId:m.chat.id,text:m.text,callback:cb?.data}))return reply(200);
