@@ -1,10 +1,10 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 const SITE='https://nexora-lobby.onrender.com',CHANNEL='https://t.me/nexoratop',PATH='/telegram-user-webhook';
-const commands=[{command:'start',description:'Главное меню'},{command:'studio',description:'Открыть студии'},{command:'prices',description:'Тарифы и генерации'},{command:'bonus',description:'Получить бонусы'},{command:'news',description:'Новости NEXORA'},{command:'help',description:'Помощь'}];
+const commands=[{command:'start',description:'Главное меню'},{command:'studio',description:'Открыть студии'},{command:'prices',description:'Тарифы и генерации'},{command:'bonus',description:'Получить бонусы'},{command:'news',description:'Новости NEXORA'},{command:'help',description:'Помощь'},{command:'qr',description:'Сканировать QR для входа'}];
 const link=(text,path)=>({text,url:SITE+path}),button=(text,callback_data)=>({text,callback_data});
 const back=[button('🏠 Главное меню','menu')];
 const screens={
- menu:{text:'👋 Добро пожаловать в NEXORA!\n\nСоздавайте проекты, презентации, изображения и тексты, решайте задачи и общайтесь с ИИ. Выберите раздел:',rows:[[link('🚀 Открыть NEXORA','/')],[button('✨ Студии','studio'),button('💳 Тарифы','prices')],[button('🎁 Бонусы','bonus'),button('❓ Помощь','help')],[button('📢 Новости','news')]]},
+ menu:{text:'👋 Добро пожаловать в NEXORA!\n\nСоздавайте проекты, презентации, изображения и тексты, решайте задачи и общайтесь с ИИ. Выберите раздел:',rows:[[link('🚀 Открыть NEXORA','/')],[button('✨ Студии','studio'),button('💳 Тарифы','prices')],[button('🎁 Бонусы','bonus'),button('❓ Помощь','help')],[button('📢 Новости','news')],[button('📷 Сканировать QR','qr')]]},
  studio:{text:'✨ Студии NEXORA\n\nВыберите инструмент. Генерации доступны на сайте после входа в аккаунт.',rows:[[link('📊 Проекты и презентации','/studio/project/')],[link('🎨 Изображения','/studio/image/'),link('📝 Тексты','/studio/text/')],[link('🧮 Математика','/studio/math/'),link('💬 Чат с ИИ','/chat')],back]},
  prices:{text:'💳 Тарифы NEXORA\n\nАктуальные цены, пакеты генераций и доступный баланс можно посмотреть в личном кабинете на сайте. Оплата проводится только через официальный сайт.',rows:[[link('Посмотреть тарифы','/billing.html')],back]},
  bonus:{text:'🎁 Бонусные генерации\n\nВыполняйте доступные квесты, приглашайте друзей и получайте бонусы. Условия и статус заданий доступны на сайте.',rows:[[link('Открыть задания','/earn')],back]},
@@ -14,7 +14,7 @@ const screens={
 function route(text){
  const t=String(text||'').trim().toLowerCase().slice(0,200);
  const cmd=t.match(/^\/([a-z]+)(?:@[a-z0-9_]+)?(?:\s|$)/)?.[1];
- if(cmd)return ({start:'menu',menu:'menu',studio:'studio',prices:'prices',bonus:'bonus',news:'news',help:'help'})[cmd]||'help';
+ if(cmd)return ({start:'menu',menu:'menu',studio:'studio',prices:'prices',bonus:'bonus',news:'news',help:'help',qr:'qr'})[cmd]||'help';
  if(/тариф|цен|оплат|подписк|баланс|стоимост/.test(t))return 'prices';
  if(/бонус|квест|реферал|приглас|бесплат/.test(t))return 'bonus';
  if(/новост|канал|обновлен/.test(t))return 'news';
@@ -47,13 +47,14 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
  const loginPattern=/^[A-Za-z0-9_-]{32}$/;
  async function loginScreen(chatId,text,rows=[]){await api('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:rows},link_preview_options:{is_disabled:true}});}
  async function handleLogin(m,from,cb){
+  const scanned=!cb&&typeof m.web_app_data?.data==='string'?m.web_app_data.data.match(/^nxlogin_([A-Za-z0-9_-]{32})$/):null;
   const cmd=!cb&&typeof m.text==='string'?m.text.match(/^\/start(?:@[A-Za-z0-9_]+)?\s+nxlogin_([A-Za-z0-9_-]{32})\s*$/):null;
   const check=typeof cb?.data==='string'&&cb.data.startsWith('nxcheck_')?cb.data.slice(8):null;
-  if(!cmd&&!(check&&loginPattern.test(check)))return false;
-  const challenge=cmd?cmd[1]:check;
+  if(!cmd&&!scanned&&!(check&&loginPattern.test(check)))return false;
+  const challenge=cmd?cmd[1]:scanned?scanned[1]:check;
   if(typeof confirmLogin!=='function'){await loginScreen(m.chat.id,'Вход через Telegram временно недоступен.');return true;}
   const rows=[[{text:'📢 Подписаться на канал',url:CHANNEL}],[button('✅ Проверить подписку','nxcheck_'+challenge)]];
-  if(cmd){await loginScreen(m.chat.id,'🔐 Вход в NEXORA\n\nЕсли вы сами начали вход на сайте, подпишитесь на официальный канал NEXORA, затем нажмите «Проверить подписку». Не передавайте код входа другим людям.',rows);return true;}
+  if(cmd||scanned){await loginScreen(m.chat.id,'🔐 Вход в NEXORA\n\nЕсли вы сами начали вход на сайте, подпишитесь на официальный канал NEXORA, затем нажмите «Проверить подписку». Не передавайте код входа другим людям.',rows);return true;}
   let member;
   try{member=await api('getChatMember',{chat_id:'@nexoratop',user_id:from.id});}catch{await loginScreen(m.chat.id,'Не удалось проверить подписку. Попробуйте ещё раз позже.',rows);return true;}
   if(!['creator','administrator','member'].includes(member?.status)&&!(member?.status==='restricted'&&member.is_member===true)){await loginScreen(m.chat.id,'Сначала подпишитесь на канал NEXORA, затем повторите проверку.',rows);return true;}
@@ -103,6 +104,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   try{
    if(cb?.id)await api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});
    if(await handleLogin(m,from,cb))return reply(200);
+   if(cb?.data==='qr'||(!cb&&route(m.text)==='qr')){await api('sendMessage',{chat_id:m.chat.id,text:'📷 Откройте сканер и наведите камеру на QR-код входа NEXORA. Подтверждайте только свой вход.',reply_markup:{keyboard:[[{text:'📷 Сканировать QR',web_app:{url:SITE+'/telegram-qr'}}]],resize_keyboard:true,one_time_keyboard:true}});return reply(200);}
    const name=cb?(Object.hasOwn(screens,cb.data)?cb.data:'help'):route(m.text);
    const screen=screens[name];
    await api('sendMessage',{chat_id:m.chat.id,text:screen.text,reply_markup:{inline_keyboard:screen.rows},link_preview_options:{is_disabled:true}});
