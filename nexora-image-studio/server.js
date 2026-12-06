@@ -69,7 +69,7 @@ async function studioCall(body){
   if(studioAuthSecret().length<32)throw Object.assign(Error('Авторизация Image Studio ещё не настроена.'),{status:503});
   const response=await fetch(studioLobby+'/internal/studio-auth',{method:'POST',headers:{'Content-Type':'application/json','x-nexora-studio-token':studioAuthSecret()},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
   const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw Object.assign(Error(data.message||'Не удалось проверить NEXORA ID.'),{status:response.status});
+  if(!response.ok)throw Object.assign(Error(data.message||'Не удалось проверить NEXALVI ID.'),{status:response.status});
   return data;
 }
 const studioJson={'Content-Type':'application/json; charset=utf-8','Referrer-Policy':'no-referrer'};
@@ -92,7 +92,7 @@ const imageConcurrency=boundedInt(process.env.IMAGE_CONCURRENCY,2,1,4);
 let imageInFlight=0;
 async function protectedImage(req,res){
   const account=readStudioSession(req);
-  if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&!account)return send(res,401,JSON.stringify({error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.'}),studioJson);
+  if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&!account)return send(res,401,JSON.stringify({error:'not_signed_in',message:'Войдите в NEXALVI ID перед генерацией.'}),studioJson);
   // Legacy guest mode is available only before the authenticated rollout.
   if(imageInFlight>=imageConcurrency)return send(res,503,JSON.stringify({error:'busy',message:'Генератор занят. Повторите запрос позже.'}),{...studioJson,'Retry-After':'5'});
   imageInFlight++;
@@ -533,7 +533,7 @@ async function generateNexoraImage(req, res) {
       error: 'image_not_configured',
       message: editOnly
         ? 'Редактирование исходного фото требует GEMINI_API_KEY или OPENAI_API_KEY.'
-        : 'Не подключён ни один генератор изображений. Добавьте GEMINI_API_KEY, OPENAI_API_KEY, GIGACHAT_API_KEY или YANDEX_API_KEY вместе с YANDEX_FOLDER_ID в Environment сервиса NEXORA на Render.'
+        : 'Не подключён ни один генератор изображений. Добавьте GEMINI_API_KEY, OPENAI_API_KEY, GIGACHAT_API_KEY или YANDEX_API_KEY вместе с YANDEX_FOLDER_ID в Environment сервиса NEXALVI на Render.'
     }), jsonHeaders);
   }
 
@@ -548,7 +548,7 @@ async function generateNexoraImage(req, res) {
       }
     })));
     const output=imageFile?winner:await frameGeneratedImage(winner.image,winner.metadata);
-    console.info('NEXORA image generated:',winner.provider,winner.model);
+    console.info('NEXALVI image generated:',winner.provider,winner.model);
     return send(res, 200, JSON.stringify({
       image: output.image,
       metadata: output.metadata,
@@ -579,7 +579,7 @@ async function generateNexoraImage(req, res) {
         ? 'Ни один подключённый генератор не завершил создание изображения. ' +
           details.map(item => item.provider + ': ' + item.message).join(' ')
         : (details[0]?.message || 'Все подключённые генераторы изображений временно недоступны.');
-    console.error('NEXORA image providers failed:', JSON.stringify(details.map(({ provider, status, code, stage, oauthScope, detail, authAttempts }) => ({
+    console.error('NEXALVI image providers failed:', JSON.stringify(details.map(({ provider, status, code, stage, oauthScope, detail, authAttempts }) => ({
       provider, status, code, stage, ...(oauthScope ? { oauthScope } : {}),
       ...(detail ? { detail } : {}), ...(authAttempts ? { authAttempts } : {})
     }))));
@@ -662,7 +662,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   }
 
   if(['/api/visitors/ping','/nexora-visitors.js','/nexora-winter.js','/internal/visitors/ingest'].includes(url.pathname)&&await handleAnalytics(req,res,url.pathname,{site:'nexora-image-studio',registered:req=>Boolean(readStudioSession(req))}))return;
-  if(serveBrand(req,res,url.pathname,"NEXORA Image Studio"))return;
+  if(serveBrand(req,res,url.pathname,"NEXALVI Image Studio"))return;
   if (req.method === 'GET' && url.pathname === '/health') {
     const keys = gigaChatKeys();
     const hasGigaChat = keys.length > 0;
@@ -712,7 +712,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   if(req.method==='GET'&&url.pathname==='/auth/start')return studioStart(res);
   if(req.method==='GET'&&url.pathname==='/auth/callback')return studioCallback(req,res,url);
   if (req.method === 'POST' && url.pathname === '/api/images/generate') {
-    if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&!readStudioSession(req))return send(res,401,JSON.stringify({error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.'}),studioJson);
+    if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&!readStudioSession(req))return send(res,401,JSON.stringify({error:'not_signed_in',message:'Войдите в NEXALVI ID перед генерацией.'}),studioJson);
     return backgroundImage(req, res);
   }
 
@@ -730,8 +730,8 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
       'Referrer-Policy': 'strict-origin-when-cross-origin'
     });
   } catch (error) {
-    console.error('NEXORA Image Studio page read failed:', error.message);
-    return send(res, 500, 'Не удалось открыть NEXORA Image Studio.');
+    console.error('NEXALVI Image Studio page read failed:', error.message);
+    return send(res, 500, 'Не удалось открыть NEXALVI Image Studio.');
   }
 }));
 
@@ -741,6 +741,6 @@ server.headersTimeout=15000;
 server.keepAliveTimeout=5000;
 server.maxHeadersCount=80;
 server.listen(port, '0.0.0.0', () => {
-  console.info('NEXORA Image Studio API and website listening on port ' + port);
+  console.info('NEXALVI Image Studio API and website listening on port ' + port);
   console.info(yandexMissing.length ? 'Yandex Image: missing ' + yandexMissing.join(', ') : 'Yandex Image: API key and folder configured');
 });

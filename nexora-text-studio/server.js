@@ -47,7 +47,7 @@ const server=http.createServer(httpGuard.wrap(async(req,res)=>{
   // This marker only selects the public HTML shell; it never grants API access.
   if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&req.method==='GET'&&['/','/index.html'].includes(url.pathname)&&req.headers['x-nexora-gateway-view']!=='1'){res.writeHead(302,{Location:lobby+'/studio/text/','Cache-Control':'no-store'});res.end();return;}
   if(await account.route(req,res,url))return;
-  if(serveBrand(req,res,url.pathname,"NEXORA Text Studio"))return;
+  if(serveBrand(req,res,url.pathname,"NEXALVI Text Studio"))return;
   if(req.method==='GET'&&url.pathname==='/health')return respond(res,200,{ok:true,service:'nexora-text-studio',bridgeConfigured:key.length>=32,concurrency:{active,max:concurrency},protection:httpGuard.snapshot()});
   if(req.method==='GET'&&(url.pathname==='/'||url.pathname==='/index.html')){
     try{
@@ -60,7 +60,7 @@ const server=http.createServer(httpGuard.wrap(async(req,res)=>{
     }catch(error){console.error('Text Studio page unavailable:',error.message);return respond(res,500,{message:'Страница временно недоступна.'});}
   }
   if(req.method!=='POST'||url.pathname!=='/api/generate')return respond(res,404,{message:'Не найдено.'});
-  if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&!account.account(req))return respond(res,401,{error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.'});
+  if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&!account.account(req))return respond(res,401,{error:'not_signed_in',message:'Войдите в NEXALVI ID перед генерацией.'});
   return backgroundText(req,res);
 }));
 async function generateText(req,res){
@@ -104,7 +104,7 @@ server.headersTimeout=15000;
 server.keepAliveTimeout=5000;
 server.maxHeadersCount=80;
 server.listen(port,'0.0.0.0',()=>{
-  console.log('NEXORA Text Studio listening on port '+port);
+  console.log('NEXALVI Text Studio listening on port '+port);
   console.log('Text bridge configured:',key.length>=32);
   if(allowStartupSmoke('TEXT_PHOTO_SMOKE_TEST')){
     setTimeout(async()=>{

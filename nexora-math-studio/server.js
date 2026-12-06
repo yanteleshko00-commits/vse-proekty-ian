@@ -50,7 +50,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   // This marker only selects the public HTML shell; it never grants API access.
   if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&req.method==='GET'&&['/','/index.html'].includes(url.pathname)&&req.headers['x-nexora-gateway-view']!=='1'){res.writeHead(302,{Location:lobby+'/studio/math/','Cache-Control':'no-store'});res.end();return;}
   if(await account.route(req,res,url))return;
-  if(serveBrand(req,res,url.pathname,"NEXORA Math Studio"))return;
+  if(serveBrand(req,res,url.pathname,"NEXALVI Math Studio"))return;
   if (req.method === 'GET' && url.pathname === '/health') return respond(res, 200, {
     ok: true, service: 'nexora-math-studio', bridgeConfigured: bridgeToken.length >= 32, concurrency:{active,max:concurrency},protection:httpGuard.snapshot()
   });
@@ -68,7 +68,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     }
   }
   if (req.method !== 'POST' || url.pathname !== '/api/solve') return respond(res, 404, { message: 'Не найдено.' });
-  if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&!account.account(req))return respond(res,401,{error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.'});
+  if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&!account.account(req))return respond(res,401,{error:'not_signed_in',message:'Войдите в NEXALVI ID перед генерацией.'});
   return backgroundMath(req,res);
 }));
 async function solveMath(req,res){
@@ -119,7 +119,7 @@ server.headersTimeout=15000;
 server.keepAliveTimeout=5000;
 server.maxHeadersCount=80;
 server.listen(port, '0.0.0.0', () => {
-  console.log('NEXORA Math Studio listening on port ' + port);
+  console.log('NEXALVI Math Studio listening on port ' + port);
   console.log('Math gateway configured:', bridgeToken.length >= 32);
   // Explicitly opt-in to one diagnostic generation after startup; never run by default.
   if (allowStartupSmoke('MATH_SMOKE_TEST')) {
