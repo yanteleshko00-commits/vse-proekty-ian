@@ -161,8 +161,19 @@ export async function developerRoute(req,res,url,base,send,forgetLobbyUser){
  try{
  if(method==='GET'){const r=await call('GET');json(r.status,await r.json());return true;}
  const input=JSON.parse(await body(req));let data;
- if(!['message','note','credits','project'].includes(input.kind)){json(400,{error:'Недопустимое действие'});return true;}
- if(input.kind==='credits'){if(!Number.isInteger(input.credits)||input.credits<1||input.credits>1000){json(400,{error:'От 1 до 1000 генераций'});return true;}data={kind:'credits',title:'Бонус от поддержки',credits:input.credits};}
+ if(!['message','note','credits','unlimited','project'].includes(input.kind)){json(400,{error:'Недопустимое действие'});return true;}
+ if(input.kind==='credits'){
+ const credits=input.credits;
+ const valid=typeof credits==='string'?/^[1-9]\d{0,99}$/.test(credits):Number.isSafeInteger(credits)&&credits>0;
+ if(!valid){json(400,{error:'Введите целое положительное число (до 100 цифр).'});return true;}
+ if(input.requestId!==undefined&&(typeof input.requestId!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.requestId))){
+   json(400,{error:'Неверный номер начисления'});return true;
+ }
+ data={kind:'credits',title:'Бонус от поддержки',credits,requestId:input.requestId};
+ }else if(input.kind==='unlimited'){
+ if(typeof input.enabled!=='boolean'){json(400,{error:'Укажите состояние безлимита'});return true;}
+ data={kind:'unlimited',title:'Безлимит генераций',enabled:input.enabled};
+ }
  else if(input.kind==='project'){
  const topic=String(input.topic||'').trim();const slides=Number(input.slides);
  if(topic.length<3||topic.length>180||!Number.isInteger(slides)||slides<7||slides>30){json(400,{error:'Укажите тему и 7–30 слайдов'});return true;}
@@ -179,7 +190,9 @@ export async function developerRoute(req,res,url,base,send,forgetLobbyUser){
  const value=String(input.body||'').trim();if(!value||value.length>2000){json(400,{error:'Введите сообщение до 2000 символов'});return true;}
  data={kind:input.kind,title:input.kind==='note'?'Заметка разработчика':'Сообщение поддержки',body:value};
  }
- const r=await call('POST',data);const result=await r.json();if(r.ok)remember(audit,{name:'Поддержка пользователей',time:new Date().toISOString(),detail:data.kind});json(r.status,result);
+ const r=await call('POST',data);const result=await r.json();
+ if(r.status===201)remember(audit,{name:'Поддержка пользователей',time:new Date().toISOString(),detail:data.kind});
+ json(r.status,result);
  }catch{json(502,{error:'Операция не подтверждена. Проверьте историю перед повтором.'});}return true;
  }
  if(path==='/developer/api/users'&&['GET','POST'].includes(method)){
