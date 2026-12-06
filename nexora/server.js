@@ -260,7 +260,7 @@ async function authSessionCall(path,body){
   if(authServiceApiKey.length<32)throw Object.assign(Error('NEXORA ID не настроен.'),{status:503});
   const response=await fetch(authBase+path,{method:'POST',headers:{'Content-Type':'application/json','x-service-id':authServiceClientId,'x-service-api-key':authServiceApiKey},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
   const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw Object.assign(Error(data.error==='no_credits'?'Бесплатные генерации закончились. Выберите пакет.':'Не удалось подтвердить сессию NEXORA ID.'),{status:response.status===401||response.status===404?401:response.status===402?402:response.status===429?429:503});
+  if(!response.ok)throw Object.assign(Error(data.error==='no_credits'?'Бесплатные генерации закончились. Выберите пакет.':'Не удалось подтвердить сессию NEXORA ID.'),{status:response.status===401||response.status===404?401:response.status===402?402:response.status===429?429:path==='/v1/internal/winter/promo'&&response.status===403?403:503});
   return data;
 }
 async function studioLogin(req,res,url,studio='image'){
