@@ -31,7 +31,33 @@ const requireAccount=process.env.NEXORA_REQUIRE_ACCOUNT==='1';
 const studioGateway=createStudioGateway(serviceUrls,{requireAccount,readAccount:readSession,verifyAccount:async a=>authSessionCall('/v1/internal/session/validate',{userId:a.id,sessionId:a.sessionId})});
 import {readPublicFile,sendPublicAsset} from './public-performance.js';
 import {backgroundJSON} from './background-jobs.js';
-import {handleAnalytics,injectAnalytics} from './visitor-analytics.js';
+import {handleAnalytics,injectAnalytics as injectVisitorAnalytics} from './visitor-analytics.js';
+function injectAnalytics(html){const s=injectVisitorAnalytics(html);return s.includes('/nexora-announcements.js')?s:s.replace(/<\/head>/i,'<script src="/nexora-announcements.js" defer></script></head>');}
+function accountNoticeBrowser(){
+ if(window.top!==window.self)return;
+ let busy=false,done=false,last='',notice=null,dialog=null,auto=false;
+ try{auto=localStorage.getItem('nx-fullscreen-announcements')==='yes';}catch{}
+ const make=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
+ const close=()=>{if(dialog){dialog.close();dialog.remove();dialog=null;}if(notice){notice.remove();notice=null;}};
+ function show(a){
+  if(!a||typeof a.id!=='string'||typeof a.body!=='string'||a.body.length>200||a.id===last)return;
+  try{if(sessionStorage.getItem('nx-last-account-announcement')===a.id)return;sessionStorage.setItem('nx-last-account-announcement',a.id);}catch{}
+  last=a.id;close();
+  function expand(){
+   if(dialog)return;const d=make('dialog');dialog=d;d.setAttribute('aria-label','Объявление от NEXORA');
+   Object.assign(d.style,{position:'fixed',inset:'0',margin:'0',width:'100vw',height:'100dvh',maxWidth:'none',maxHeight:'none',border:'0',boxSizing:'border-box',padding:'24px',background:'#fff',color:'#151515',textAlign:'center',overflow:'auto'});
+   const label=make('p','Объявление от NEXORA');label.style.color='#555';const t=make('p',a.body);Object.assign(t.style,{fontSize:'clamp(28px,8vw,70px)',fontWeight:'750',overflowWrap:'anywhere',color:'#151515',margin:'15vh 0 24px'});
+   const b=make('button','Закрыть');b.type='button';b.onclick=close;d.append(label,t,b);d.addEventListener('cancel',e=>{e.preventDefault();close();});document.body.append(d);
+   try{d.showModal();}catch{d.remove();dialog=null;return;}setTimeout(()=>{if(dialog===d)close();},8000);
+  }
+  const n=make('aside');notice=n;n.setAttribute('role','status');Object.assign(n.style,{position:'fixed',top:'max(12px,env(safe-area-inset-top))',left:'50%',transform:'translateX(-50%)',width:'min(440px,calc(100vw - 24px))',boxSizing:'border-box',padding:'16px',background:'#fff',color:'#151515',border:'1px solid #999',borderRadius:'16px',boxShadow:'0 8px 36px #0003',zIndex:'2147483646',overflowWrap:'anywhere'});
+  const label=make('strong','Объявление от NEXORA'),t=make('p',a.body);t.style.color='#151515';const open=make('button','На весь экран'),dismiss=make('button','Закрыть'),pref=make('label'),check=make('input');check.type='checkbox';check.checked=auto;check.onchange=()=>{auto=check.checked;try{localStorage.setItem('nx-fullscreen-announcements',auto?'yes':'no');}catch{}};pref.append(check,document.createTextNode(' Автоматически открывать будущие объявления'));pref.style.display='block';open.type=dismiss.type='button';open.onclick=expand;dismiss.onclick=close;n.append(label,t,open,dismiss,pref);document.body.append(n);
+  if(auto)expand();setTimeout(()=>{if(notice===n)close();},30000);
+ }
+ async function poll(){if(busy||done||document.hidden)return;busy=true;try{const r=await fetch('/api/account-announcement',{credentials:'same-origin',cache:'no-store'});if(r.status===204||r.status===401){done=true;return;}if(r.ok){const d=await r.json();show(d.announcement);}}catch{}finally{busy=false;}}
+ void poll();setInterval(poll,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)void poll();});
+}
+const accountNoticeScript='('+accountNoticeBrowser.toString()+')();';
 import {serveBrand} from './brand.js';
 import { persistentAdminAttempt } from './admin-throttle.js';
 import http from 'node:http';
@@ -888,6 +914,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   }
   if(await studioGateway(req,res,url,base))return;
   if(['/api/visitors/ping','/nexora-visitors.js','/nexora-winter.js','/internal/visitors/ingest'].includes(url.pathname)&&await handleAnalytics(req,res,url.pathname,{site:'nexora-lobby',collector:true,registered:req=>Boolean(readSession(req)?.sessionId)}))return;
+  if(req.method==='GET'&&url.pathname==='/nexora-announcements.js')return send(res,200,accountNoticeScript,{'Content-Type':'application/javascript; charset=utf-8'});
   if(req.method==='GET'&&url.pathname==='/api/account-announcement'){
     const headers={'Content-Type':'application/json; charset=utf-8'};
     if(req.headers['sec-fetch-site']==='cross-site')return send(res,403,JSON.stringify({error:'forbidden'}),headers);
