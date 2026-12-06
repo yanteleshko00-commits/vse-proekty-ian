@@ -94,6 +94,41 @@ test('Lobby search, mobile geometry and tool navigation through actual gateway',
   }
 });
 
+test('Recent tools use current destinations and list each tool once', {timeout:30000}, async t=>{
+ const lobby=await start(t,'nexora/server.js');
+ const browser=await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({reducedMotion:'reduce'});
+ await page.context().route('**/*',route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!==lobby)return route.abort();
+  return url.pathname==='/studio/project/'?route.fulfill({body:'Project Studio'}):route.continue();
+ });
+ await page.addInitScript(()=>{
+  const saved=[
+   {id:'project',title:'Проект',href:'https://old.example/'},
+   {id:'project',title:'Проект'},
+   {id:'math',title:'Математика'},
+   {id:'image',title:'Изображение'},
+   {id:'earn',title:'Задания'}
+  ];
+  if(location.pathname==='/')localStorage.setItem('nexora-recent-tools',JSON.stringify(saved));
+ });
+ await page.goto(lobby,{waitUntil:'domcontentloaded'});
+ const recent=page.locator('#recent-list a');
+ assert.deepEqual(await recent.evaluateAll(links=>links.map(link=>new URL(link.href).pathname)),
+  ['/studio/project/','/studio/math/','/studio/image/']);
+ await page.locator('#recent-view-all').click();
+ const rows=page.locator('#recent-history-list button');
+ assert.equal(await rows.count(),4);
+ const target=await page.locator('#tools [data-tool="project"]').getAttribute('target');
+ const studio=target==='_blank'?(await Promise.all([page.waitForEvent('popup',{timeout:5000}),rows.first().click()]))[0]:page;
+ if(studio===page)await rows.first().click();
+ await studio.waitForURL(lobby+'/studio/project/',{timeout:5000});
+ assert.deepEqual(await studio.evaluate(()=>JSON.parse(localStorage.getItem('nexora-recent-tools')).map(item=>item.id)),
+  ['project','math','image','earn']);
+});
+
 test('Quest wizard asks device and browser, public invite shows name, no browser-mode reward', {timeout:30000}, async t=>{
  const lobby=await start(t,'nexora/server.js');
  const browser=await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE}:{});
