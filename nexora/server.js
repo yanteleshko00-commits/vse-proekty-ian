@@ -13,7 +13,16 @@ import {questPhoto} from './quest-photos.js';
 import {createTelegramPublisher} from './telegram-publisher.js';
 const telegramPublisher=createTelegramPublisher();
 import {createTelegramUserBot} from './telegram-user-bot.js';
-const telegramUserBot=createTelegramUserBot({confirmLogin:body=>authSessionCall('/v1/internal/telegram-login/confirm',body)});
+import {createTelegramStudioClient} from './telegram-studios.js';
+const telegramStudioClient=createTelegramStudioClient({services:serviceUrls,localOrigin:()=> 'http://127.0.0.1:'+port,makeCookie:a=>{if(sessionSecret.length<32)throw Error('session not configured');return makeSessionCookie(a.user,a.usage,null,a.sessionId);}});
+const telegramUserBot=createTelegramUserBot({
+ confirmLogin:body=>authSessionCall('/v1/internal/telegram-login/confirm',body),
+ generation:process.env.NEXORA_TELEGRAM_GENERATORS==='1'&&process.env.NEXORA_REQUIRE_ACCOUNT==='1'?{
+  resolveAccount:telegramId=>authSessionCall('/v1/internal/telegram/session',{telegramId}),
+  revokeAccount:a=>authSessionCall('/v1/internal/session/revoke',{userId:a.user.id,sessionId:a.sessionId}),
+  generate:telegramStudioClient.generate,status:telegramStudioClient.status
+ }:null
+});
 const requireAccount=process.env.NEXORA_REQUIRE_ACCOUNT==='1';
 const studioGateway=createStudioGateway(serviceUrls,{requireAccount,readAccount:readSession,verifyAccount:async a=>authSessionCall('/v1/internal/session/validate',{userId:a.id,sessionId:a.sessionId})});
 import {readPublicFile,sendPublicAsset} from './public-performance.js';
