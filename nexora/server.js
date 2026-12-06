@@ -21,7 +21,7 @@ const telegramUserBot=createTelegramUserBot({
  confirmLogin:body=>authSessionCall('/v1/internal/telegram-login/confirm',body),
  confirmLink:telegramGeneratorsEnabled?body=>authSessionCall('/v1/internal/telegram-link/confirm',body):null,
  generation:telegramGeneratorsEnabled?{
-  resolveAccount:telegramId=>authSessionCall('/v1/internal/telegram/session',{telegramId}),
+  resolveAccount:(telegramId,updateId)=>authSessionCall('/v1/internal/telegram/session',{telegramId,updateId}),
   revokeAccount:a=>authSessionCall('/v1/internal/session/revoke',{userId:a.user.id,sessionId:a.sessionId}),
   generate:telegramStudioClient.generate,status:telegramStudioClient.status
  }:null
