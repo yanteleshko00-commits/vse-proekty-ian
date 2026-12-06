@@ -825,6 +825,12 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   if(req.method==='GET'&&url.pathname==='/nx-balance.js'){
     try{return send(res,200,await readPublicFile(join(publicDir,'nx-balance.js')),{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=120'});}catch{return send(res,503,'Balance unavailable');}
   }
+  if(lobbyBilling&&req.method==='GET'&&url.pathname==='/billing.html'){
+    const account=readSession(req);
+    if(!account?.id||!account?.sessionId)return redirect(res,'/auth/start?billing=1');
+    try{const live=await authSessionCall('/v1/internal/session/validate',{userId:account.id,sessionId:account.sessionId});if(live?.user?.id!==account.id)return redirect(res,'/auth/start?billing=1');}
+    catch(e){if(e.status===401||e.status===403)return redirect(res,'/auth/start?billing=1');return send(res,503,'Не удалось проверить аккаунт. Повторите попытку.');}
+  }
   if(lobbyBilling&&req.method==='GET'&&['/billing.html','/assets/yookassa-checkout.js'].includes(url.pathname)){
     const html=url.pathname==='/billing.html';
     const name=html?'billing.html':'assets/yookassa-checkout.js';
