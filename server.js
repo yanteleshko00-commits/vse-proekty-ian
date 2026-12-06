@@ -91,7 +91,7 @@ app.use((_req,res,next)=>{
   if(process.env.NODE_ENV==='production')res.set('Strict-Transport-Security','max-age=15552000');
   next();
 });
-app.use((req,res,next)=>{if(!['/api/visitors/ping','/nexora-visitors.js'].includes(req.path))return next();handleAnalytics(req,res,req.path,{site:projectSite(),registered:req=>Boolean(readProjectSession(req)?.sessionId)}).then(handled=>{if(!handled)next();}).catch(()=>{if(!res.headersSent)res.status(503).end();else res.end();});});
+app.use((req,res,next)=>{if(!['/api/visitors/ping','/nexora-visitors.js','/nexora-winter.js'].includes(req.path))return next();handleAnalytics(req,res,req.path,{site:projectSite(),registered:req=>Boolean(readProjectSession(req)?.sessionId)}).then(handled=>{if(!handled)next();}).catch(()=>{if(!res.headersSent)res.status(503).end();else res.end();});});
 // Public studio entry uses the common Lobby origin; this header grants no API privileges.
 app.use((req,res,next)=>{if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&req.method==='GET'&&['/','/index.html'].includes(req.path)&&req.get('x-nexora-gateway-view')!=='1')return res.redirect(302,serviceConfig().lobby+'/studio/project/');next();});
 const paidPaths = new Set(['/api/nexora-game/internal','/api/generate-project','/api/generate-project/start','/api/chat','/api/generate-image','/api/edit-project','/api/suggest-topics','/api/nexora-chat/internal']);

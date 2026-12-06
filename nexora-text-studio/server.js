@@ -43,7 +43,7 @@ const server=http.createServer(httpGuard.wrap(async(req,res)=>{
   let url;
   try{url=new URL(req.url||'/','http://localhost');}
   catch{return respond(res,400,{message:'Некорректный адрес.'});}
-  if(['/api/visitors/ping','/nexora-visitors.js','/internal/visitors/ingest'].includes(url.pathname)&&await handleAnalytics(req,res,url.pathname,{site:'nexora-text-studio'}))return;
+  if(['/api/visitors/ping','/nexora-visitors.js','/nexora-winter.js','/internal/visitors/ingest'].includes(url.pathname)&&await handleAnalytics(req,res,url.pathname,{site:'nexora-text-studio'}))return;
   // This marker only selects the public HTML shell; it never grants API access.
   if(process.env.NEXORA_REQUIRE_ACCOUNT==='1'&&req.method==='GET'&&['/','/index.html'].includes(url.pathname)&&req.headers['x-nexora-gateway-view']!=='1'){res.writeHead(302,{Location:lobby+'/studio/text/','Cache-Control':'no-store'});res.end();return;}
   if(await account.route(req,res,url))return;

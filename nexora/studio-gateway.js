@@ -26,7 +26,7 @@ export function allowedStudioRoute(k,path,method){
  if(!kinds.includes(k))return false;
  if(method==='POST')return writes[k].includes(path)||path==='/api/visitors/ping';
  if(method!=='GET'&&method!=='HEAD')return false;
- return path==='/'||path==='/index.html'||path==='/health'||path==='/nexora-visitors.js'||(k==='project'&&(projectReads.includes(path)||projectJob.test(path)||asset.test(path)));
+ return path==='/'||path==='/index.html'||path==='/health'||path==='/nexora-visitors.js'||path==='/nexora-winter.js'||(k==='project'&&(projectReads.includes(path)||projectJob.test(path)||asset.test(path)));
 }
 function safeLink(value,services){
  let url;try{url=new URL(value);}catch{return value;}
@@ -45,7 +45,7 @@ export function unifiedNavigation(html,services){
 }
 // Only known local API/static references are rewritten. Root shared branding/dock stay local.
 export function studioSource(source,k,services,{html=false}={}){
- let out=String(source).replace(/(["'`])(\/(?!\/)(?:api\/[a-zA-Z0-9_./-]+|assets\/[a-zA-Z0-9_.-]+|health|nexora-visitors\.js|auth\/(?:start|logout)))(?=[?"'`])/g,(m,q,path)=>{
+ let out=String(source).replace(/(["'`])(\/(?!\/)(?:api\/[a-zA-Z0-9_./-]+|assets\/[a-zA-Z0-9_.-]+|health|nexora-(?:visitors|winter)\.js|auth\/(?:start|logout)))(?=[?"'`])/g,(m,q,path)=>{
   if(path.startsWith('/auth/'))return q+services[k]+path;
   if(allowedStudioRoute(k,path,'GET')||allowedStudioRoute(k,path,'POST')||(k==='project'&&path==='/api/generation-jobs/'))return q+prefix(k)+path;
   return m;

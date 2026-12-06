@@ -661,7 +661,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     return send(res, 400, 'Bad Request');
   }
 
-  if(['/api/visitors/ping','/nexora-visitors.js','/internal/visitors/ingest'].includes(url.pathname)&&await handleAnalytics(req,res,url.pathname,{site:'nexora-image-studio',registered:req=>Boolean(readStudioSession(req))}))return;
+  if(['/api/visitors/ping','/nexora-visitors.js','/nexora-winter.js','/internal/visitors/ingest'].includes(url.pathname)&&await handleAnalytics(req,res,url.pathname,{site:'nexora-image-studio',registered:req=>Boolean(readStudioSession(req))}))return;
   if(serveBrand(req,res,url.pathname,"NEXORA Image Studio"))return;
   if (req.method === 'GET' && url.pathname === '/health') {
     const keys = gigaChatKeys();

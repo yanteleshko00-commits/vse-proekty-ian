@@ -12,7 +12,7 @@ export function serviceConfig(env=process.env){
 export function publicHtml(input,env=process.env){
  const c=serviceConfig(env),map=new Map(Object.keys(defaults).map(k=>[defaults[k],c[k]]));map.set('https://vse-proekty-ian.onrender.com',c.project);
  const page=String(input).replace(/https:\/\/(?:ecosystem-auth-service\.onrender\.com|nexora-lobby\.onrender\.com|nexora-lobby-yan12312\.msk1\.amvera\.tech|vse-proekty-ian(?:-1)?\.onrender\.com|nexora-(?:image|math|text)-studio\.onrender\.com)(?![a-z0-9.-])/g,v=>map.get(v)||v);
- return page;
+ return /<\/head>/i.test(page)&&!page.includes('/nexora-winter.js')?page.replace(/<\/head>/i,'<script src="/nexora-winter.js" defer></script></head>'):page;
 }
 export function boundedInt(value,fallback,min,max){
  const n=Number(value);return String(value??'').trim()!==''&&Number.isSafeInteger(n)&&n>=min&&n<=max?n:fallback;
