@@ -2,7 +2,7 @@
  const root=document.documentElement,mode=window.matchMedia('(display-mode: standalone)'),reduce=window.matchMedia('(prefers-reduced-motion: reduce)');
  const systemTheme=window.matchMedia('(prefers-color-scheme: dark)');
  const installed=()=>window.top===window&&(mode.matches||navigator.standalone===true);
- function syncTheme(){if(installed()){root.dataset.theme=systemTheme.matches?'dark':'light';root.style.colorScheme=root.dataset.theme;const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=systemTheme.matches?'#151425':'#f8f7fc';}}
+ function syncTheme(){if(installed()){let chosen;try{chosen=localStorage.getItem('nexora-theme');}catch{}const theme=chosen==='dark'||chosen==='light'?chosen:(systemTheme.matches?'dark':'light');root.dataset.theme=theme;root.style.colorScheme=theme;const meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.content=theme==='dark'?'#151425':'#f8f7fc';}}
  syncTheme();
  function boot(){
  // OS overlays can interrupt touch sequences without sending a matching pointerup.

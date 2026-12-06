@@ -660,7 +660,7 @@ body :is(.formula,.math-equation,.formula-part span,.stacked-fraction,.paper-equ
  .nx-redesign .brand-mark{width:28px;height:28px;flex-basis:28px}
  .nx-redesign .brand-copy strong{font-size:11px;letter-spacing:.08em}
  .nx-redesign .actions{gap:5px;min-width:0;flex-shrink:0}
- .nx-redesign .actions #theme-toggle{display:none}
+ .nx-redesign .actions #theme-toggle{display:grid;width:34px;height:34px;flex:0 0 34px}
  .nx-redesign .actions .notification-button{width:36px;height:40px;flex-basis:36px}
  .nx-redesign .actions #login-link{min-width:60px;height:40px;padding:0 8px!important}
  .nx-redesign .actions .register-button{height:40px;padding:0 8px;font-size:10px}
@@ -1219,7 +1219,7 @@ body.nx-redesign .hero-content .nx-starters{margin-top:19px}
 .nx-search-empty p{margin:0 0 8px}
 .nx-search-empty button{font:inherit;font-weight:700;color:var(--nx-ink,#252943);background:transparent;border:0;text-decoration:underline;cursor:pointer;padding:8px 0;min-height:44px}
 @media(max-width:600px){.nx-starter-list a{min-height:44px}.nx-redesign .hero-content .hero-copy{max-width:35ch}}
-</style><style>.tile[data-tool="earn"] .tile-top{background:#59456a url("/quest-photo/hero") center/cover no-repeat!important}.tile[data-tool="earn"] .tile-top:before{display:none!important}.tile[data-tool="earn"] .tile-top:after{background:linear-gradient(180deg,transparent 15%,rgba(15,18,35,.93))!important}</style></head>
+</style><style>.tile[data-tool="earn"] .tile-top{background:#59456a url("/quest-photo/hero") center/cover no-repeat!important}.tile[data-tool="earn"] .tile-top:before{display:none!important}.tile[data-tool="earn"] .tile-top:after{background:linear-gradient(180deg,transparent 15%,rgba(15,18,35,.93))!important}</style><style id="nx-theme-control-fix">body.nx-redesign #theme-toggle{display:grid!important;place-items:center;cursor:pointer;touch-action:manipulation;flex-shrink:0}@media(max-width:600px){body.nx-redesign .actions #theme-toggle{width:32px!important;min-width:32px!important;height:34px!important;flex-basis:32px!important;padding:0!important}}</style></head>
 <body class="nx-redesign">
 <header class="topbar">
   <div class="shell topbar-inner">
@@ -1228,7 +1228,7 @@ body.nx-redesign .hero-content .nx-starters{margin-top:19px}
     </a>
     <div class="actions">
       <div class="profile" id="profile"><span class="avatar" id="avatar">N</span><span id="profile-name">Профиль</span></div>
-      <span class="icon-button" id="theme-toggle" aria-label="Тема устройства" title="Тема автоматически зависит от настроек устройства">☾</span>
+      <button class="icon-button" id="theme-toggle" type="button" aria-label="Переключить тему" title="Переключить тему">☾</button>
       <div class="notification-wrap" id="notification-wrap">
         <button class="icon-button notification-button" id="notification-toggle" type="button" aria-label="Уведомления" aria-expanded="false" aria-controls="notification-panel"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg><span class="notification-dot" id="notification-count">3</span></button>
         <section class="notification-panel" id="notification-panel" aria-label="Уведомления">
@@ -1394,13 +1394,16 @@ body.nx-redesign .hero-content .nx-starters{margin-top:19px}
   var root=document.documentElement;
   var themeButton=document.getElementById('theme-toggle');
   var themeMedia=window.matchMedia('(prefers-color-scheme: dark)');
+  var themeOverride=null;
+  try{var savedTheme=localStorage.getItem('nexora-theme');if(savedTheme==='light'||savedTheme==='dark')themeOverride=savedTheme;}catch(e){}
   function syncDeviceTheme(){
-    root.dataset.theme=themeMedia.matches?'dark':'light';
-    themeButton.textContent=themeMedia.matches?'☀':'☾';
+    var theme=themeOverride||(themeMedia.matches?'dark':'light');
+    root.dataset.theme=theme;root.style.colorScheme=theme;
+    if(themeButton){themeButton.textContent=theme==='dark'?'☀':'☾';var label=theme==='dark'?'Включить светлую тему':'Включить тёмную тему';themeButton.setAttribute('aria-label',label);themeButton.title=label;}
     var themeColor=document.querySelector('meta[name="theme-color"]');
-    if(themeColor)themeColor.setAttribute('content',themeMedia.matches?'#0a1020':'#f4f7fc');
+    if(themeColor)themeColor.setAttribute('content',theme==='dark'?'#0a1020':'#f4f7fc');
   }
-  try{localStorage.removeItem('nexora-theme')}catch(e){}
+  if(themeButton)themeButton.addEventListener('click',function(){themeOverride=root.dataset.theme==='dark'?'light':'dark';try{localStorage.setItem('nexora-theme',themeOverride);}catch(e){}syncDeviceTheme();});
   syncDeviceTheme();
   if(themeMedia.addEventListener)themeMedia.addEventListener('change',syncDeviceTheme);
   else if(themeMedia.addListener)themeMedia.addListener(syncDeviceTheme);
