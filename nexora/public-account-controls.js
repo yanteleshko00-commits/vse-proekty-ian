@@ -14,6 +14,7 @@ function renderPurchaseLinks(html) {
 export function renderAccountControls(html,enabled,billing=false) {
  if(!enabled)return html;
  return (billing?renderPurchaseLinks(html).replace('<form id="logout-form"','<a class="login-button" id="billing-link" href="/billing.html" style="display:none;text-decoration:none;align-items:center">Купить генерации</a><form id="logout-form"'):String(html))
+  .replace('<form id="logout-form"',m=>process.env.NEXORA_TELEGRAM_GENERATORS==='1'&&process.env.NEXORA_REQUIRE_ACCOUNT==='1'?'<a class="login-button" id="telegram-link-control" href="/telegram-link" style="display:none;text-decoration:none">Telegram</a><style>body.nx-account-signed-in #telegram-link-control{display:inline-flex!important;align-items:center}</style>'+m:m)
   .replace('<style id="registration-closed">#register-link,[data-auth-mode="register"],.auth-tabs{display:none!important}</style>','')
   .replace(/<button class="login-button" id="login-link"[^>]*>Войти<\/button><button class="register-button" id="register-link"[^>]*>Регистрация<\/button>/,
     '<a class="login-button" id="public-login-link" href="/auth/start">Войти</a><a class="register-button" id="register-link" href="/auth/start?mode=register">Регистрация</a>')
