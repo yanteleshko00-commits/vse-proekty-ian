@@ -24,7 +24,8 @@
   }
 
   function decode(value) {
-    const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+    const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+    const base64 = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=');
     return Uint8Array.from(atob(base64), char => char.charCodeAt(0));
   }
   function encode(value) {
@@ -32,7 +33,9 @@
       .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
   }
 
-  function publicKey(options) {
+  function publicKey(options, creating) {
+    const parse = creating ? PublicKeyCredential.parseCreationOptionsFromJSON : PublicKeyCredential.parseRequestOptionsFromJSON;
+    if (typeof parse === 'function') return parse.call(PublicKeyCredential, options);
     const descriptors = list => list.map(descriptor => ({...descriptor, id: decode(descriptor.id)}));
     const key = {...options, challenge: decode(options.challenge)};
     if (key.user) key.user = {...key.user, id: decode(key.user.id)};
@@ -46,6 +49,7 @@
     const values = {clientDataJSON: encode(response.clientDataJSON)};
     if (creating) {
       values.attestationObject = encode(response.attestationObject);
+      if (typeof response.getTransports === 'function') values.transports = response.getTransports();
     } else {
       values.authenticatorData = encode(response.authenticatorData);
       values.signature = encode(response.signature);
@@ -68,12 +72,17 @@
 
   async function ceremony(action, payload, creating) {
     const start = await api(action + '_options', payload);
-    const options = {publicKey: publicKey(start.options)};
+    const options = {publicKey: publicKey(start.options, creating)};
     const credential = creating ? await navigator.credentials.create(options) : await navigator.credentials.get(options);
     if (!credential) throw new DOMException('No credential', 'NotAllowedError');
     return api(action + '_verify', {...payload, requestId: start.requestId, credential: serialize(credential, creating)});
   }
 
+  if (login && !supported) {
+    login.hidden = false;
+    el('passkey-sign-in').disabled = true;
+    result.textContent = 'Для входа по ключу откройте защищённую страницу в Safari или другом браузере с поддержкой WebAuthn.';
+  }
   if (login && supported) {
     login.hidden = false;
     const button = el('passkey-sign-in');
