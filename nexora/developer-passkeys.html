@@ -25,6 +25,11 @@
     #passkey-result{color:var(--accent);overflow-wrap:anywhere}
   </style>
   <script src="/developer/passkeys.js" defer></script>
+<style id="nexora-visual-refresh">
+main h1 {font-size:clamp(32px,6vw,60px);line-height:1.05;letter-spacing:-.05em;text-wrap:balance}
+main :is(h2,h3) {line-height:1.17;letter-spacing:-.027em}
+:where(main,header) :is(a,button,input,textarea,select):focus-visible {outline:2px solid LinkText;outline-offset:3px}
+</style>
 </head>
 <body>
   <main id="passkey-manage">

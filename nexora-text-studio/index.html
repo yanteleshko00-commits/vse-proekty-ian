@@ -1475,16 +1475,16 @@ body *,body *::before,body *::after{animation-duration:.01ms!important;transitio
 <style id="nx-desktop-distinct-20261205">@media screen and (min-width:1000px){body.nx-redesign:not(.standalone) .workspace{display:grid;grid-template-columns:minmax(300px,.8fr) minmax(0,1.2fr)!important;gap:28px;align-items:start}body.nx-redesign:not(.standalone) .stage{min-height:360px}}</style>
 
 <style id="nx-original-editorial-v1">
-/* NEXORA original editorial system: shared rhythm, local navigation, neutral working surfaces. No Apple assets. */
-:root{--nx-a-bg:#fff;--nx-a-panel:#f5f5f7;--nx-a-ink:#1d1d1f;--nx-a-muted:#626267;--nx-a-line:#dcdce1;--nx-a-action:#0066cc;--nx-a-glass:rgba(255,255,255,.94)}
-:root[data-theme="dark"]{--nx-a-bg:#18191e;--nx-a-panel:#23242a;--nx-a-ink:#f5f5f7;--nx-a-muted:#b8b8c0;--nx-a-line:#393a42;--nx-a-action:#0066cc;--nx-a-glass:rgba(24,25,30,.94)}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--nx-a-bg:#18191e;--nx-a-panel:#23242a;--nx-a-ink:#f5f5f7;--nx-a-muted:#b8b8c0;--nx-a-line:#393a42;--nx-a-action:#0066cc;--nx-a-glass:rgba(24,25,30,.94)}}
+/* Editorial hierarchy, theme tokens and local navigation for this app. */
+:root{--nx-a-bg:#ffffff;--nx-a-panel:#f7f6f8;--nx-a-ink:#111111;--nx-a-muted:#666666;--nx-a-line:#dddddd;--nx-a-action:#111111;--nx-a-action-ink:#ffffff;--nx-a-radius:20px;--nx-a-glass:var(--nx-a-bg)}
+:root[data-theme="dark"]{--nx-a-bg:#0b0b0d;--nx-a-panel:#16161b;--nx-a-ink:#f5f5f7;--nx-a-muted:#a5a5af;--nx-a-line:#33333b;--nx-a-action:#f5f5f7;--nx-a-action-ink:#111111}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--nx-a-bg:#0b0b0d;--nx-a-panel:#16161b;--nx-a-ink:#f5f5f7;--nx-a-muted:#a5a5af;--nx-a-line:#33333b;--nx-a-action:#f5f5f7;--nx-a-action-ink:#111111}}
 html:root body.nx-redesign{--nx-ink:var(--nx-a-ink);--nx-muted:var(--nx-a-muted);--nx-surface:var(--nx-a-panel);--nx-line:var(--nx-a-line);background:var(--nx-a-bg)!important;background-image:none!important;color:var(--nx-a-ink)!important;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 html:root body.nx-redesign :is(.topbar,header.top,body>header){background:var(--nx-a-glass)!important;border-bottom:1px solid var(--nx-a-line)!important;box-shadow:none!important}
 body.nx-redesign :is(main .hero,main .intro,.nx-project-hero){background:transparent!important;box-shadow:none!important;border:0!important;padding:clamp(24px,4vw,48px) clamp(18px,3vw,40px)!important}
-body.nx-redesign :is(main .hero,main .intro,.nx-project-hero) h1{font-size:clamp(34px,5vw,60px)!important;font-weight:700!important;letter-spacing:-.045em!important;line-height:1.07!important;text-wrap:balance}
+body.nx-redesign :is(main .hero,main .intro,.nx-project-hero) h1{font-size:clamp(36px,5.6vw,72px)!important;font-weight:700!important;letter-spacing:-.052em!important;line-height:1.04!important;text-wrap:balance}
 body.nx-redesign :is(main .hero,main .intro,.nx-project-hero) p{font-size:clamp(16px,1.5vw,19px);line-height:1.5;color:var(--nx-a-muted)!important}
-body.nx-redesign :is(.hero-main,.nx-cta,.hero-cta .cta){border-radius:999px!important;background:var(--nx-a-action)!important;color:white!important;border:1px solid transparent!important;box-shadow:none!important;min-height:44px}
+body.nx-redesign :is(.hero-main,.nx-cta,.hero-cta .cta){border-radius:12px!important;background:var(--nx-a-action)!important;color:var(--nx-a-action-ink)!important;border:1px solid transparent!important;box-shadow:none!important;min-height:44px}
 body.nx-redesign .nx-local-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1200px;margin:0 auto;padding:12px 18px;border-bottom:1px solid var(--nx-a-line);color:var(--nx-a-ink);font-size:14px;box-sizing:border-box}
 body.nx-redesign .nx-local-nav strong{font-size:15px;font-weight:650;white-space:nowrap}
 body.nx-redesign .nx-local-nav .nx-local-links{display:flex;gap:clamp(10px,2vw,24px);flex-wrap:wrap;justify-content:flex-end;align-items:center;min-width:0}
@@ -1496,6 +1496,45 @@ body.nx-redesign :is(.workspace,.layout,.ai-workspace)>*{min-width:0}
 @media(prefers-reduced-motion:reduce){body.nx-redesign .nx-local-nav a{transition:none!important}}
 
 body.nx-redesign main.container .hero{min-height:0!important;display:block!important;text-align:center}body.nx-redesign main.container .hero p{margin-inline:auto;max-width:640px}body.nx-redesign main.container .hero .nx-link-row{justify-content:center}body.nx-redesign .workspace>.panel{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}body.nx-redesign .workspace{gap:24px!important}body.nx-redesign .stage{background:var(--nx-a-panel)!important;border:1px solid var(--nx-a-line)!important;border-radius:20px!important}body.nx-redesign #result-editor{font-size:16px;line-height:1.65}
+
+body.nx-redesign :is(.nx-local-nav,.topbar,header.top) a:focus-visible,
+body.nx-redesign :is(main,.generator) :is(button,input,select,textarea,a):focus-visible {
+  outline: 2px solid var(--nx-a-action);
+  outline-offset: 3px;
+}
+body.nx-redesign :is(main .hero,main .intro,.nx-project-hero,.welcome) h1 :is(em,span) {
+  color: var(--nx-a-muted) !important;
+  background: none !important;
+  -webkit-text-fill-color: currentColor;
+  font-style: normal;
+}
+body.nx-redesign :is(.panel-head,.card-head,.preview-top,.section-heading,.workspace-heading,.tools-heading,.section-head) h2 {
+  letter-spacing: -.038em;
+  line-height: 1.14;
+}
+body.nx-redesign :is(.stage,.result,.project-result) {
+  border-radius: var(--nx-a-radius) !important;
+}
+body.nx-redesign :is(.nx-local-nav,.topbar,header.top) {
+  border-color: var(--nx-a-line) !important;
+}
+body.nx-redesign :is(.nx-local-nav a, .nx-link-row a) {
+  min-height: 32px;
+  align-content: center;
+}
+
+@media (min-width: 900px) {
+  body.nx-redesign :is(.workspace,.layout,.ai-workspace) > :nth-child(2) {
+    border-inline-start: 1px solid var(--nx-a-line) !important;
+    padding-inline-start: clamp(18px,2.25vw,32px);
+  }
+}
+@media (max-width: 899px) {
+  body.nx-redesign :is(.workspace,.layout,.ai-workspace) > :nth-child(2) {
+    border-block-start: 1px solid var(--nx-a-line) !important;
+    padding-block-start: 20px;
+  }
+}
 </style>
 <style id="nx-header-signin-v1">
 body.nx-redesign header .nx-signin{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;box-sizing:border-box;min-height:44px!important;min-width:64px;width:auto!important;padding:0 15px!important;font:700 13px/1.2 system-ui,-apple-system,sans-serif!important;border-radius:12px!important;border:1px solid var(--nx-a-line,var(--nx-line,#d6d6dc))!important;background:var(--nx-a-panel,var(--nx-surface,#f5f5f7))!important;color:var(--nx-a-ink,var(--nx-ink,#17171a))!important;text-decoration:none!important;white-space:nowrap}
