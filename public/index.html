@@ -41,7 +41,56 @@
 
 <link rel="stylesheet" href="/assets/project-style-8.css" id="lobby-home-style">
 <link rel="stylesheet" href="/assets/project-style-9.css" id="nx-result-viewer-style">
-<link rel="stylesheet" href="/assets/project-style-10.css"><link rel="icon" type="image/svg+xml" href="/nexora-mark.svg?v=2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="manifest" href="/nexora.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="stylesheet" href="/assets/project-style-11.css"><link rel="stylesheet" href="/assets/nexora-design.css?v=4"><script src="/nexora-visitors.js" defer></script></head>
+<link rel="stylesheet" href="/assets/project-style-10.css"><link rel="icon" type="image/svg+xml" href="/nexora-mark.svg?v=2"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2"><link rel="manifest" href="/nexora.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="stylesheet" href="/assets/project-style-11.css"><link rel="stylesheet" href="/assets/nexora-design.css?v=4"><script src="/nexora-visitors.js" defer></script><style id="nx-original-editorial-v1">
+/* Editorial hierarchy, theme tokens and local navigation for this app. */
+:root{--nx-a-bg:#f6f5f7;--nx-a-panel:#ffffff;--nx-a-ink:#171717;--nx-a-muted:#595959;--nx-a-line:#dddddd;--nx-a-action:#1a56db;--nx-a-action-ink:#ffffff;--nx-a-radius:20px;--nx-a-glass:var(--nx-a-bg)}
+:root[data-theme="dark"]{--nx-a-bg:#0d0d0d;--nx-a-panel:#171717;--nx-a-ink:#ffffff;--nx-a-muted:#aaaaaa;--nx-a-line:#343434;--nx-a-action:#8ab4ff;--nx-a-action-ink:#0d0d0d}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--nx-a-bg:#0d0d0d;--nx-a-panel:#171717;--nx-a-ink:#ffffff;--nx-a-muted:#aaaaaa;--nx-a-line:#343434;--nx-a-action:#8ab4ff;--nx-a-action-ink:#0d0d0d}}
+html:root body.nx-redesign{--nx-ink:var(--nx-a-ink);--nx-muted:var(--nx-a-muted);--nx-surface:var(--nx-a-panel);--nx-line:var(--nx-a-line);background:var(--nx-a-bg)!important;background-image:none!important;color:var(--nx-a-ink)!important;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+html:root body.nx-redesign :is(.topbar,header.top,body>header){background:var(--nx-a-glass)!important;border-bottom:1px solid var(--nx-a-line)!important;box-shadow:none!important}
+body.nx-redesign :is(main .hero,main .intro,.nx-project-hero){background:transparent!important;box-shadow:none!important;border:0!important;padding:clamp(24px,4vw,48px) clamp(18px,3vw,40px)!important}
+body.nx-redesign :is(main .hero,main .intro,.nx-project-hero) h1{font-size:clamp(36px,5.6vw,72px)!important;font-weight:700!important;letter-spacing:-.052em!important;line-height:1.04!important;text-wrap:balance}
+body.nx-redesign :is(main .hero,main .intro,.nx-project-hero) p{font-size:clamp(16px,1.5vw,19px);line-height:1.5;color:var(--nx-a-muted)!important}
+body.nx-redesign :is(.hero-main,.nx-cta,.hero-cta .cta){border-radius:12px!important;background:var(--nx-a-action)!important;color:var(--nx-a-action-ink)!important;border:1px solid transparent!important;box-shadow:none!important;min-height:44px}
+body.nx-redesign .nx-local-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1200px;margin:0 auto;padding:12px 18px;border-bottom:1px solid var(--nx-a-line);color:var(--nx-a-ink);font-size:14px;box-sizing:border-box}
+body.nx-redesign .nx-local-nav strong{font-size:15px;font-weight:650;white-space:nowrap}
+body.nx-redesign .nx-local-nav .nx-local-links{display:flex;gap:clamp(10px,2vw,24px);flex-wrap:wrap;justify-content:flex-end;align-items:center;min-width:0}
+body.nx-redesign .nx-local-nav a{color:var(--nx-a-muted);text-decoration:none;padding:5px 0;line-height:1.35}
+body.nx-redesign .nx-local-nav a:hover{text-decoration:underline;color:var(--nx-a-ink)}
+body.nx-redesign :is(.footer,.site-footer,.nx-project-footer){background:transparent!important;color:var(--nx-a-muted)!important}
+body.nx-redesign :is(.workspace,.layout,.ai-workspace)>*{min-width:0}
+@media(max-width:760px){body.nx-redesign .nx-local-nav{align-items:flex-start;flex-direction:column;gap:6px;padding:12px 18px}body.nx-redesign .nx-local-nav .nx-local-links{justify-content:flex-start;gap:8px 20px}body.nx-redesign :is(main .hero,main .intro,.nx-project-hero) h1{font-size:clamp(32px,8vw,44px)!important;overflow-wrap:anywhere}}
+@media(prefers-reduced-motion:reduce){body.nx-redesign .nx-local-nav a{transition:none!important}}
+
+body.nx-redesign .nx-project-hero{min-height:0!important}body.nx-redesign .generator .form{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important}body.nx-redesign .project-result{border-radius:20px!important;background:var(--nx-a-panel)!important}body.nx-redesign .tariffs .tariff{border-radius:22px!important;background:var(--nx-a-panel)!important;border:1px solid var(--nx-a-line)!important;box-shadow:none!important}
+
+body.nx-redesign :is(.nx-local-nav,.topbar,header.top) a:focus-visible,
+body.nx-redesign :is(main,.generator) :is(button,input,select,textarea,a):focus-visible {
+  outline: 2px solid var(--nx-a-action);
+  outline-offset: 3px;
+}
+body.nx-redesign :is(main .hero,main .intro,.nx-project-hero,.welcome) h1 :is(em,span) {
+  color: var(--nx-a-muted) !important;
+  background: none !important;
+  -webkit-text-fill-color: currentColor;
+  font-style: normal;
+}
+body.nx-redesign :is(.panel-head,.card-head,.preview-top,.section-heading,.workspace-heading,.tools-heading,.section-head) h2 {
+  letter-spacing: -.038em;
+  line-height: 1.14;
+}
+body.nx-redesign :is(.stage,.result,.project-result) {
+  border-radius: var(--nx-a-radius) !important;
+}
+body.nx-redesign :is(.nx-local-nav,.topbar,header.top) {
+  border-color: var(--nx-a-line) !important;
+}
+body.nx-redesign :is(.nx-local-nav a, .nx-link-row a) {
+  min-height: 32px;
+  align-content: center;
+}
+</style>
+</head>
 <body class="nx-redesign">
 
 <header><div class="container hi">
