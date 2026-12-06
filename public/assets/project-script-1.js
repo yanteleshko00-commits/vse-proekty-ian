@@ -1,3 +1,19 @@
+// Safari versions without AbortSignal.timeout still need bounded requests.
+async function projectFetchJson(url,options,timeoutMs,fallback=null){
+  const controller=new AbortController();
+  let timedOut=false;
+  const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
+  try{
+    const response=await fetch(url,{...options,signal:controller.signal});
+    const data=await response.json().catch(error=>{if(timedOut)throw error;return fallback;});
+    if(timedOut)throw new Error("Request timed out");
+    return {response,data};
+  }catch(error){
+    if(timedOut){const timeoutError=new Error("Сервер долго отвечает. Попробуйте ещё раз.");timeoutError.name="TimeoutError";throw timeoutError;}
+    throw error;
+  }finally{clearTimeout(timer);}
+}
+
 let projectData=null;
 let progressTimer=null;
 let progressStarted=0;
@@ -152,8 +168,7 @@ async function pollProjectStatus(jobId){
   let lastError;
   for(let attempt=0;attempt<4;attempt++){
     try{
-      const response=await fetch("/api/generation-jobs/"+encodeURIComponent(jobId),{cache:"no-store",signal:AbortSignal.timeout(20000)});
-      const state=await response.json().catch(()=>null);
+      const {response,data:state}=await projectFetchJson("/api/generation-jobs/"+encodeURIComponent(jobId),{cache:"no-store"},20000);
       if(response.ok&&state&&["running","completed","failed","interrupted"].includes(state.status))return state;
       if([401,403,404].includes(response.status))throw Object.assign(new Error(state?.error||"Задача больше недоступна."),{terminal:true});
       throw new Error(state?.error||"Сервер временно недоступен. Повторяем проверку.");
@@ -187,8 +202,7 @@ async function suggestProjectTopics(){
   status.textContent="Искусственный интеллект подбирает тему проекта…";
   const previousTopic=topicInput.value;topicInput.placeholder="Подбираю тему…";
   try{
-    const response=await fetch("/api/suggest-topics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({interests:previousTopic.trim().slice(0,300)}),signal:AbortSignal.timeout(45000)});
-    const data=await response.json().catch(()=>({}));
+    const {response,data}=await projectFetchJson("/api/suggest-topics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({interests:previousTopic.trim().slice(0,300)})},45000,{});
     if(!response.ok)throw new Error(data.error||"Не удалось сгенерировать тему.");
     const generated=String(data.topic||"").trim();
     if(!generated)throw new Error("ИИ не вернул тему проекта.");
