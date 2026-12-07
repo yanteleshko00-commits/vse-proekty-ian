@@ -1781,7 +1781,7 @@ function publicProject(plan) {
 async function generateProject(body, onProgress = () => {}, onCheckpoint = async () => {}, onFileReady = async () => {}) {
   const topic = cleanText(body.topic, 180);
   if (!topic) { const error = new Error('Укажи тему проекта или презентации.'); error.status = 400; throw error; }
-  const count = clampInt(body.slidesCount ?? body.slides ?? body.presentationSlides, 7, MAX_SLIDES, 12);
+  const count = 12; // All new school projects include exactly twelve slides.
   const contentCount = contentSlideCount(count);
   const theme = inferTheme(topic, body.style || '');
 
@@ -1841,17 +1841,14 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
     plan = normalizePlan(raw, topic, contentCount, theme);
   } catch (error) {
     const recovered = presentationFromProject(topic, projectContent, contentCount);
-    if (!recovered) throw error;
+    if (!recovered || recovered.slides.length !== contentCount) throw error;
     console.warn('[presentation] Building slides from available project content:', error.code || error.name);
-    plan = normalizePlan(recovered, topic, recovered.slides.length, theme, true);
-    const total = plan.slides.length+1;
-    plan.presentationWarning = total===count
-      ? 'Презентация собрана из подготовленного текста проекта после сбоя ИИ.'
-      : `Презентация собрана из подготовленного текста проекта. Доступно ${total} из ${count} запрошенных слайдов.`;
+    plan = normalizePlan(recovered, topic, contentCount, theme, true);
+    plan.presentationWarning = 'Презентация собрана из подготовленного текста проекта после сбоя ИИ.';
   }
   plan.projectContent = projectContent;
   plan.product = product;
-  appendProductSlide(plan, product, plan.slides.length+1);
+  appendProductSlide(plan, product, count);
   await onCheckpoint({ stage: 'presentation-plan', project: publicProject(plan) });
 
   // Stage 4–5: the final slide order and product are fixed. Defense generation

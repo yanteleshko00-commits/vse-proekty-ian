@@ -38,10 +38,14 @@ test('provider failure after project foundation still produces a booklet and a t
   relevance:'Домашнее потребление воды зависит от повседневных действий и состояния кранов.',
   theory:[
    {heading:'Расход воды за минуту',text:'Измерьте, сколько воды набирается за минуту при одном и том же положении крана.'},
-   {heading:'Сравнение расходов',text:'Сопоставляйте расход для одной и той же процедуры и записывайте условия замера.'}
+   {heading:'Сравнение расходов',text:'Сопоставляйте расход для одной и той же процедуры и записывайте условия замера.'},
+   {heading:'Утечки воды',text:'Проверьте, капает ли вода из закрытого крана, и измерьте объём капель за одинаковый период.'},
+   {heading:'Повседневные привычки',text:'Закрывайте кран между отдельными действиями, если непрерывный поток не требуется.'}
   ],
   practice:{method:'Собрать воду в мерную ёмкость за фиксированное время и сравнить два способа.',
    steps:['Подготовить мерную ёмкость','Записать время и объём'],
+   materials:'Мерная ёмкость, часы и таблица для записи замеров.',
+   result:'После измерений можно сравнить расход воды при двух способах выполнения одной процедуры.' ,
    limitations:'Сопоставимые замеры требуют одинакового напора и длительности процедуры.'},
   conclusion:'Изменения расхода можно оценить только после сопоставимых измерений.'
  };
@@ -73,7 +77,8 @@ test('provider failure after project foundation still produces a booklet and a t
  assert.ok(photoDownloads>0,'Recovered presentation still attempts and downloads images');
  assert.ok(result.project.slides.some(slide=>slide.imageCredit?.includes('Wikimedia')));
  assert.equal(result.project.product.format,'Буклет');
- assert.match(result.project.presentationWarning,/из 40 запрошенных/);
+ assert.match(result.project.presentationWarning,/после сбоя ИИ/);
+ assert.equal(result.project.slideCount,12);
  assert.equal(result.project.slides.length,result.project.slideCount);
  assert.equal(result.project.slides.at(-1).title,topic);
  assert.equal(result.project.slides.at(-1).isProductSlide,true);

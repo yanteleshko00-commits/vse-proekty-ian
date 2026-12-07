@@ -243,8 +243,8 @@ if(!topic){alert("Введите тему проекта.");document.getElementB
 
 projectData={
  firstName:val("firstName"),lastName:val("lastName"),className:val("className"),
- school:val("school"),topic,slides:Math.max(7,Math.min(100,Math.floor(Number(val("slides"))||12))),
- productType:val("productType"),requirements:val("requirements"),ai:null,files:null,fileErrors:[]
+ school:val("school"),topic,slides:12,
+ productType:"",requirements:val("requirements"),ai:null,files:null,fileErrors:[]
 };
 
 const box=document.getElementById("progressBox"),bar=document.getElementById("progressBar"),status=document.getElementById("status"),result=document.getElementById("projectResult"),btn=document.getElementById("createButton");
@@ -475,7 +475,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  const topic=document.getElementById("topic");
  if(!topic||topic.value.trim())return;
  topic.value="Солнечная система: планеты, их отличия и интересные факты";
- document.getElementById("slides").value="8";
+ document.getElementById("slides").value="12";
  topic.dispatchEvent(new Event("input",{bubbles:true}));
  document.getElementById("generator")?.scrollIntoView({block:"start"});
 });

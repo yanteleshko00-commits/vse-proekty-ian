@@ -444,10 +444,7 @@ body.nx-redesign .nx-project-hero::before,body.nx-redesign .nx-project-hero::aft
 <section class="nx-project-hero" aria-labelledby="nx-project-title"><div><span class="nx-project-kicker">NEXORA / PROJECT STUDIO</span><h1 id="nx-project-title">От идеи до готового проекта.</h1><p>Создавайте школьные проекты, презентации и комплект материалов в одном рабочем пространстве.</p><div class="nx-link-row"><a class="nx-cta" href="#generator">Создать проект <span aria-hidden="true">→</span></a><a class="nx-cta secondary" href="#tariffs">Тарифы</a></div></div><div class="nx-project-preview" aria-label="Что входит в проект"><span><b aria-hidden="true">▤</b> Презентация</span><span><b aria-hidden="true">¶</b> Текст проекта</span><span><b aria-hidden="true">◇</b> Итоговый продукт</span><span><b aria-hidden="true">✓</b> Текст защиты</span></div></section>
 <section class="generator" id="generator"><div class="container">
 <h2 class="section-title">✨ Создать проект</h2><p class="section-subtitle">Создай школьный проект, презентацию и комплект материалов в одном месте.</p><p class="section-subtitle">Отдельная покупка полного проекта на сайте — <strong data-project-price="web">300 ₽</strong>. Прямая оплата пока недоступна; действующие пакеты генераций не изменились.</p>
-<section id="nx-product-glass" class="nx-product-glass" aria-labelledby="nx-product-glass-title" hidden>
- <h3 id="nx-product-glass-title">Что создадим?</h3>
- <div class="nx-product-track" role="group" aria-label="Итоговый продукт проекта"><span class="nx-product-lens" aria-hidden="true"></span></div>
-</section>
+
 <div class="form">
 <div class="grid">
 <div class="field"><label for="firstName">Имя</label><input id="firstName" type="text" autocomplete="given-name" placeholder="Иван"></div>
@@ -461,8 +458,8 @@ body.nx-redesign .nx-project-hero::before,body.nx-redesign .nx-project-hero::aft
   </div>
   <div id="topicAIStatus" class="topic-ai-status" aria-live="polite"></div>
 </div>
-<div class="field"><label for="slides">Количество слайдов (от 7 до 100)</label><input id="slides" type="number" min="7" max="100" step="1" value="12" inputmode="numeric" required></div>
-<div class="field"><label for="productType">Итоговый продукт проекта</label><select id="productType"><option value="">Подобрать автоматически</option><option value="Памятка">Памятка</option><option value="Буклет">Буклет</option><option value="Чек-лист">Чек-лист</option><option value="Мини-гайд">Мини-гайд</option><option value="Карточки">Карточки</option><option value="Инструкция">Инструкция</option></select></div>
+<input id="slides" type="hidden" value="12">
+<input id="productType" type="hidden" value="">
 <div class="field"><label for="requirementsFile">Требования школы</label><input id="requirementsFile" type="file" accept=".pdf,.doc,.docx"></div>
 <div class="field full"><label for="requirements">Дополнительные требования</label><textarea id="requirements" placeholder="Например: добавить практическую часть, таблицу, расчёты..."></textarea></div>
 </div>
@@ -674,8 +671,8 @@ body.nx-redesign .nx-project-hero::before,body.nx-redesign .nx-project-hero::aft
  <div class="nxqp-wrap">
   <div class="nxqp-brand"><span class="nxqp-mark"><img class="nx-brand-img" src="/nexora-mark.svg?v=2" alt="" aria-hidden="true" decoding="async"></span><span>ВСЕПРОЕКТЫ <small>ОПРОС ПЕРЕД СОЗДАНИЕМ</small></span></div>
   <div class="nxqp-card"><span>ТЕМА ПРОЕКТА</span><strong id="nxqp-preview"></strong></div>
-  <div class="nxqp-row"><button type="button" class="nxqp-back" id="nxqp-back">‹ Назад</button><span id="nxqp-number">Шаг 1 из 6</span></div>
-  <div class="nxqp-progress" id="nxqp-track" role="progressbar" aria-valuemin="0" aria-valuemax="6" aria-valuenow="1" aria-label="Прогресс"><i id="nxqp-fill"></i></div>
+  <div class="nxqp-row"><button type="button" class="nxqp-back" id="nxqp-back">‹ Назад</button><span id="nxqp-number">Шаг 1 из 4</span></div>
+  <div class="nxqp-progress" id="nxqp-track" role="progressbar" aria-valuemin="0" aria-valuemax="4" aria-valuenow="1" aria-label="Прогресс"><i id="nxqp-fill"></i></div>
   <h2 class="nxqp-question" id="nxqp-question"></h2>
   <div id="nxqp-options" class="nxqp-options" role="group" aria-label="Варианты ответа"></div>
   <div id="nxqp-extra" class="nxqp-extra" hidden><label for="nxqp-field">Ваш ответ</label><input id="nxqp-field" class="nxqp-input" type="text" autocomplete="off"></div>

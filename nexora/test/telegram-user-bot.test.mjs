@@ -133,7 +133,7 @@ test('Project progress displays actual backend values and edits one message',asy
  const messages=[],edits=[];
  const menu=createTelegramStudioMenu({
   resolveAccount:async()=>({user:{id:'u'},sessionId:'s'}),revokeAccount:async()=>{},
-  generate:async(_a,_k,p,report)=>{assert.equal(p.firstName,'Иван');assert.equal(p.lastName,'Иванов');assert.equal(p.productType,undefined);await report(projectProgress({progress:50}));await report(projectProgress({status:'completed'}));return {text:'Готово'};},
+  generate:async(_a,_k,p,report)=>{assert.equal(p.firstName,'Иван');assert.equal(p.lastName,'Иванов');assert.equal(p.productType,undefined);assert.equal(p.slidesCount,12);await report(projectProgress({progress:50}));await report(projectProgress({status:'completed'}));return {text:'Готово'};},
   status:async()=>({text:'status'}),sendText:async(_chat,t,rows)=>{messages.push({t,rows});return {message_id:messages.length};},
   editText:async(_chat,id,t)=>edits.push({id,t}),sendFile:async()=>{}
  });
@@ -141,7 +141,7 @@ test('Project progress displays actual backend values and edits one message',asy
  const press=async label=>{const b=messages.at(-1).rows.flat().find(b=>b.text===label);assert.ok(b,label);await ask({callback:b.callback_data});};
  await ask({text:'/project Космос'});
  assert.match(messages.at(-1).t,/Имя и фамилия/);
- await ask({text:'Иван Иванов'});await press('Пропустить');await press('Пропустить');await press('10');await press('На выбор ИИ');await press('Пропустить');await press('✨ Создать');
+ await ask({text:'Иван Иванов'});await press('Пропустить');await press('Пропустить');assert.match(messages.at(-1).t,/оформление/);await press('На выбор ИИ');await press('Пропустить');await press('✨ Создать');
  await new Promise(r=>setImmediate(r));
  const initial=messages.findIndex(m=>/0%/.test(m.t))+1;
  assert.ok(initial);assert.equal(edits.length,2);assert.ok(edits.every(e=>e.id===initial));
@@ -181,7 +181,7 @@ test('Telegram offers no package checkout links when project generation needs pa
  assert.ok(!JSON.stringify(messages).includes('billing.html'));
  await ask({text:'/project Космос'});
  const press=async(label)=>{const b=messages.at(-1).rows.flat().find(b=>b.text===label);assert.ok(b,label);await ask({callback:b.callback_data});};
- await ask({text:'Иван Иванов'});await press('Пропустить');await press('Пропустить');await press('10');await press('На выбор ИИ');await press('Пропустить');await press('✨ Создать');
+ await ask({text:'Иван Иванов'});await press('Пропустить');await press('Пропустить');await press('На выбор ИИ');await press('Пропустить');await press('✨ Создать');
  await new Promise(r=>setImmediate(r));
  assert.match(messages.at(-1).text,/Пакеты генераций в Telegram не продаются/);
  assert.ok(!JSON.stringify(messages).includes('billing.html'));

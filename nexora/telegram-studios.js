@@ -78,7 +78,7 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
   if(kind==='game')throw fail(410);
   if(kind==='project'||kind==='presentation'){
    const requestId=randomUUID();
-   const started=await request(account,'project','/api/generate-project/start',{topic:prompt,slidesCount:p.slidesCount||12,firstName:p.firstName||'',lastName:p.lastName||'',className:p.className||'',school:p.school||'',productType:p.productType||'',style:p.style||'',extraRequirements:p.extraRequirements||'',requestId},45000);
+   const started=await request(account,'project','/api/generate-project/start',{topic:prompt,slidesCount:12,firstName:p.firstName||'',lastName:p.lastName||'',className:p.className||'',school:p.school||'',productType:'',style:p.style||'',extraRequirements:p.extraRequirements||'',requestId},45000);
    if(!idPattern.test(started.jobId||'')||started.jobId!==requestId)throw fail(502);
    await progress(projectProgress(started,requestId,kind));
    const result=await projectResult(account,requestId,progress);
