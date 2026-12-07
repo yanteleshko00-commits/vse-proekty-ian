@@ -2148,7 +2148,8 @@ function gameGatewayTier(p){
   if(p.type==='alice'||p.type==='alice-proxy')return 3;
   return 2;
 }
-app.post(['/api/nexora-chat/internal','/api/nexora-game/internal'], asyncRoute(async (req, res) => {
+app.post('/api/nexora-game/internal', (_req,res)=>res.status(410).json({error:'game_disabled',message:'Генерация игр отключена.'}));
+app.post('/api/nexora-chat/internal', asyncRoute(async (req, res) => {
   const secret = process.env.NEXORA_CHAT_INTERNAL_TOKEN || '';
   if (!validInternalToken(req.get('x-nexora-chat-token'), secret)) {
     return res.status(403).json({ error: 'forbidden', message: 'Недоступно.' });
