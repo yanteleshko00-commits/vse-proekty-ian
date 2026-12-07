@@ -53,7 +53,7 @@ test('QR menu opens Telegram keyboard web app and scanned login requests confirm
  assert.doesNotMatch(calls.at(-1).body.text,/123456/);
 });
 
-import {createTelegramStudioClient,createTelegramStudioMenu} from '../telegram-studios.js';
+import {createTelegramStudioClient,createTelegramStudioMenu,projectProgress} from '../telegram-studios.js';
 import {handleTelegramLink} from '../telegram-link-page.js';
 
 test('Telegram native generation reuses authenticated studio routes and returns actual files',async()=>{
@@ -131,4 +131,26 @@ test('Telegram account linking API rejects a cross-origin request',async()=>{
  const args={base:'https://lobby.example',enabled:true,readAccount:()=>({id:'uid',sessionId:'sid'}),call:async()=>{called=true;},botInfo:async()=>null,readJson:async()=>({}),send:(_res,s)=>{status=s;}};
  assert.equal(await handleTelegramLink({method:'POST',headers:{origin:'https://evil.example','content-type':'application/json'}},{},new URL('https://lobby.example/api/telegram-link/start'),args),true);
  assert.equal(status,403);assert.equal(called,false);
+});
+
+test('Project progress displays actual backend values and edits one message',async()=>{
+ assert.match(projectProgress({progress:50,message:'Создаём презентацию'}),/^▓{8}░{8} 50%/);
+ assert.match(projectProgress({progress:100,status:'running'}),/99%/);
+ assert.match(projectProgress({status:'completed'}),/^▓{16} 100%/);
+ const messages=[],edits=[];
+ const menu=createTelegramStudioMenu({
+  resolveAccount:async()=>({user:{id:'u'},sessionId:'s'}),revokeAccount:async()=>{},
+  generate:async(_a,_k,p,report)=>{assert.equal(p.firstName,'Иван');assert.equal(p.lastName,'Иванов');assert.equal(p.productType,undefined);await report(projectProgress({progress:50}));await report(projectProgress({status:'completed'}));return {text:'Готово'};},
+  status:async()=>({text:'status'}),sendText:async(_chat,t,rows)=>{messages.push({t,rows});return {message_id:messages.length};},
+  editText:async(_chat,id,t)=>edits.push({id,t}),sendFile:async()=>{}
+ });
+ let updateId=0;const ask=x=>menu.handle({chatId:7,updateId:++updateId,...x});
+ const press=async label=>{const b=messages.at(-1).rows.flat().find(b=>b.text===label);assert.ok(b,label);await ask({callback:b.callback_data});};
+ await ask({text:'/project Космос'});
+ assert.match(messages.at(-1).t,/Имя и фамилия/);
+ await ask({text:'Иван Иванов'});await press('Пропустить');await press('Пропустить');await press('10');await press('На выбор ИИ');await press('Пропустить');await press('✨ Создать');
+ await new Promise(r=>setImmediate(r));
+ const initial=messages.findIndex(m=>/0%/.test(m.t))+1;
+ assert.ok(initial);assert.equal(edits.length,2);assert.ok(edits.every(e=>e.id===initial));
+ assert.match(edits.at(-1).t,/100%/);
 });
