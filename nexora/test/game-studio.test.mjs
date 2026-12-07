@@ -60,7 +60,7 @@ test('Game Studio UI has bold text, playable mobile controls and standalone expo
  assert.ok(css);
  assert.equal((css.match(/{/g)||[]).length,(css.match(/}/g)||[]).length);
 });
-test('Lobby serves Game Studio and handles generation with built-in fallback',async()=>{
+test('Lobby retires Game Studio while keeping Projects and quests available',async()=>{
  const port=22000+process.pid%20000;
  const child=spawn(process.execPath,[join(root,'server.js')],{
   env:{...process.env,NEXORA_REQUIRE_ACCOUNT:'0',PORT:String(port),OPENROUTER_API_KEY:'',GROQ_API_KEY:''},stdio:'ignore'
@@ -72,13 +72,10 @@ test('Lobby serves Game Studio and handles generation with built-in fallback',as
    await new Promise(resolve=>setTimeout(resolve,140));
   }
   assert.ok(live,'Lobby server did not start');
-  const page=await fetch('http://127.0.0.1:'+port+'/game');
-  assert.equal(page.status,200);
-  assert.match(await page.text(),/GAME STUDIO/);
-  assert.match(page.headers.get('content-security-policy')||'',/script-src 'self'/);
-  const js=await fetch('http://127.0.0.1:'+port+'/game.js');
-  assert.equal(js.status,200);
-  assert.match(js.headers.get('content-type')||'',/javascript/);
+  const page=await fetch('http://127.0.0.1:'+port+'/game',{redirect:'manual'});
+  assert.equal(page.status,302);assert.equal(page.headers.get('location'),'/');
+  const js=await fetch('http://127.0.0.1:'+port+'/game.js',{redirect:'manual'});
+  assert.equal(js.status,302);
   const tools=await fetch('http://127.0.0.1:'+port+'/api/argosha/tools').then(x=>x.json());
   assert.ok(!tools.tools.some(t=>t.id==='game')); assert.ok(tools.tools.some(t=>t.id==='earn'&&t.status==='available')); const lobby=await fetch('http://127.0.0.1:'+port+'/'); assert.equal(lobby.status,200); const lobbyHtml=await lobby.text(); assert.match(lobbyHtml,/<h3>Начать зарабатывать<\/h3>/); assert.doesNotMatch(lobbyHtml,/<h3>Сделать игру<\/h3>/); const earn=await fetch('http://127.0.0.1:'+port+'/earn'); assert.equal(earn.status,200); assert.match(await earn.text(),/Ваши квесты/);
   const guest=await fetch('http://127.0.0.1:'+port+'/api/quests'); assert.equal(guest.status,401);
@@ -92,17 +89,13 @@ test('Lobby serves Game Studio and handles generation with built-in fallback',as
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({idea:'Космическая змейка с фруктами',type:'snake',level:'easy',color:'blue'})
   });
-  assert.equal(result.status,200);
+  assert.equal(result.status,410);
   const answer=await result.json();
-  assert.equal(answer.ok,true);
-  assert.equal(answer.game.type,'snake');
-  assert.equal(answer.game.color,'blue');
-  assert.equal(answer.game.difficulty,'easy');
-  assert.equal(answer.game.aiUsed,false);
+  assert.equal(answer.error,'game_disabled');
   const invalid=await fetch('http://127.0.0.1:'+port+'/api/game/generate',{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea:'x'})
   });
-  assert.equal(invalid.status,400);
+  assert.equal(invalid.status,410);
  }finally{child.kill()}
 });
 
@@ -190,7 +183,7 @@ test('Game Studio supports genuine editable HTML code and swipe-to-arrow control
  assert.match(gameEngine,/activeGameGenerations/);
  assert.doesNotMatch(gameEngine,/if\(!authenticated\)return send\(res,401/);
 });
-test('Public game maker returns a clear provider error without silently substituting a template',async()=>{
+test('Retired game maker refuses code, repair and preview without processing',async()=>{
  const port=24000+process.pid%15000;
  const child=spawn(process.execPath,[join(root,'server.js')],{
   env:{...process.env,NEXORA_REQUIRE_ACCOUNT:'0',PORT:String(port),NEXORA_CHAT_INTERNAL_TOKEN:'',SESSION_SECRET:'',OPENROUTER_API_KEY:'',GROQ_API_KEY:'',NODE_ENV:'test'},stdio:'ignore'
@@ -203,41 +196,16 @@ test('Public game maker returns a clear provider error without silently substitu
   }
   assert.ok(ready);
   const base='http://127.0.0.1:'+port;
-  const page=await fetch(base+'/game');
-  assert.equal(page.status,200);
-  const client=await fetch(base+'/game-builder.js');
-  assert.equal(client.status,200);
-  const request=(path,data)=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-  const generated=await request('/api/game/code',{idea:'Змейка космос'});
-  assert.equal(generated.status,503);
-  const body=await generated.json();
-  assert.equal(body.ok,false);
-  assert.equal(body.error,'generation_unavailable');
-  assert.match(body.message,/ИИ|генераци/);
-  assert.equal(body.html,undefined);
-  const {fallbackGameHTML}=await import('../game-code.js');
-  const separateClassic=await fallbackGameHTML('Змейка космос');
-  const preview=await request('/api/game/preview',{html:separateClassic});
-  assert.equal(preview.status,200);
-  const p=await preview.json();
-  assert.ok(p.url.startsWith('/game/preview/'));
-  const frame=await fetch(base+p.url);
-  assert.equal(frame.status,200);
-  assert.match(frame.headers.get('content-security-policy')||'',/script-src 'unsafe-inline'/);
-  assert.match(frame.headers.get('content-security-policy')||'',/sandbox allow-scripts/);
-  assert.match(frame.headers.get('content-security-policy')||'',/connect-src 'none'/);
-  const iframeHtml=await frame.text();
-  assert.match(iframeHtml,/nexora-game-control/);
-  assert.match(iframeHtml,/const cfg=/);
-  const blocked=await request('/api/game/preview',{html:'<html>not a game</html>'});
-  assert.equal(blocked.status,400);
-  const invalid=await request('/api/game/code',{idea:'A'});
-  assert.equal(invalid.status,400);
+  const page=await fetch(base+'/game',{redirect:'manual'});assert.equal(page.status,302);
+  for(const path of ['/api/game/code','/api/game/preview','/api/game/repair','/api/game/generate']){
+   const response=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea:'Змейка космос'})});
+   assert.equal(response.status,410);assert.equal((await response.json()).error,'game_disabled');
+  }
  }finally{child.kill();}
 });
 
 
-test('Unauthenticated players can create an original game through the protected AI gateway',async()=>{
+test('Retired game API does not contact the protected AI gateway',async()=>{
  const {createServer}=await import('node:http');
  const secret='m'.repeat(48);
  const resultHtml='<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>AI Game</title><style>canvas{display:block;width:100%;background:black}body{margin:0}</style></head><body><canvas width="720" height="420"></canvas><script>const canvas=document.querySelector("canvas");const context=canvas.getContext("2d");let t=0;document.addEventListener("keydown",event=>{t+=event.key==="ArrowLeft"?1:2});function loop(){t++;context.fillRect(t%720,0,10,10);requestAnimationFrame(loop)}loop();</script></body></html>';
@@ -285,14 +253,9 @@ test('Unauthenticated players can create an original game through the protected 
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({idea:'Платформер с монетами'})
   });
-  assert.equal(response.status,200);
-  const game=await response.json();
-  assert.equal(game.source,'ai');
-  assert.equal(game.levelCount,10);
-  assert.equal(game.provider,'Alice AI LLM');
-  assert.equal(game.html,resultHtml);
-  assert.equal(game.review.status,'passed');
-  assert.equal(calls,3);
+  assert.equal(response.status,410);
+  assert.equal((await response.json()).error,'game_disabled');
+  assert.equal(calls,0);
  }finally{child.kill();await new Promise(resolve=>mock.close(resolve));}
 });
 
@@ -898,7 +861,7 @@ test('DeepSeek and Gemini generate simultaneously and a successful reviewed alte
  try{const response=await fetch('http://127.0.0.1:'+server.address().port,{method:'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':'192.0.2.175'},body:JSON.stringify({idea:'Игра с перемещением героя'})});const data=await response.json();assert.equal(response.status,200,JSON.stringify(data));assert.equal(started,2);assert.equal(data.parallel,true);assert.equal(data.designProviders.length,2);assert.equal(data.design.title,'Игровой мир');assert.equal(data.provider,'Gemini');assert.equal(data.html,second);assert.equal(data.review.status,'passed');assert.equal(data.alternative,null);}
  finally{await new Promise(r=>server.close(r));for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}}
 });
-test('existing game job polling bypasses account generation reservations',async()=>{const server=await readFile(join(root,'server.js'),'utf8');assert.match(server,/if\(typeof input\.jobId==='string'\|\|existingGameJob\(input\)\)return handler\(req,res\)/);});
+test('legacy game routes are disabled before any generation reservation',async()=>{const server=await readFile(join(root,'server.js'),'utf8');assert.match(server,/error:'game_disabled'/);assert.doesNotMatch(server,/accountGeneration\(req,res,makeGame,'game'\)/);});
 
 test('design JSON is bounded and malformed plans cannot be treated as completed designs',async()=>{const {parseGameDesign,attachGameDesign}=await import('../game-design.js');const design=parseGameDesign(designFixture);assert.ok(design);assert.equal(parseGameDesign('not JSON'),null);assert.equal(parseGameDesign('{"title":"only"}'),null);assert.equal(parseGameDesign(JSON.stringify({...design,visual:'x'.repeat(1000)})).visual.length,650);assert.match(attachGameDesign('base',[{provider:'A',design}],'B'),/NEXORA_APPROVED_DESIGN/);assert.doesNotMatch(attachGameDesign('base',[],'A'),/NEXORA_APPROVED_DESIGN/);});
 
