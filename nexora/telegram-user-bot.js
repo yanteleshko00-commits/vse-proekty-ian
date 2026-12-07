@@ -5,8 +5,8 @@ const commands=[{command:'start',description:'Главное меню'},{command
 const link=(text,path)=>({text,url:SITE+path}),button=(text,callback_data)=>({text,callback_data});
 const back=[button('🏠 Главное меню','menu')];
 const screens={
- menu:{text:'👋 Добро пожаловать в NEXORA!\n\nСоздавайте проекты, изображения и тексты, решайте задачи и общайтесь с ИИ. Выберите раздел:',rows:[[link('🚀 Открыть NEXORA','/')],[button('✨ Студии','studio'),button('💳 Тарифы','prices')],[button('🎁 Бонусы','bonus'),button('❓ Помощь','help')],[button('📢 Новости','news')],[button('📷 Сканировать QR','qr')]]},
- studio:{text:'✨ Студии NEXORA\n\nВыберите инструмент. Генерации доступны на сайте после входа в аккаунт.',rows:[[link('📚 Проекты','/studio/project/')],[link('🎨 Изображения','/studio/image/'),link('📝 Тексты','/studio/text/')],[link('🧮 Математика','/studio/math/'),link('💬 Чат с ИИ','/chat')],back]},
+ menu:{text:'👋 Добро пожаловать в NEXORA!\n\nСоздавайте проекты, изображения и общайтесь с ИИ. Выберите раздел:',rows:[[link('🚀 Открыть NEXORA','/')],[button('✨ Студии','studio'),button('💳 Тарифы','prices')],[button('🎁 Бонусы','bonus'),button('❓ Помощь','help')],[button('📢 Новости','news')],[button('📷 Сканировать QR','qr')]]},
+ studio:{text:'✨ Студии NEXORA\n\nВыберите инструмент. Генерации доступны на сайте после входа в аккаунт.',rows:[[link('📚 Проекты','/studio/project/')],[link('🎨 Изображения','/studio/image/'),link('💬 Чат с ИИ','/chat')],[link('👤 Мой профиль','/profile')],back]},
  prices:{text:'💳 Тарифы NEXORA\n\nАктуальные цены, пакеты генераций и доступный баланс можно посмотреть в личном кабинете на сайте. Оплата проводится только через официальный сайт.',rows:[[link('Посмотреть тарифы','/billing.html')],back]},
  bonus:{text:'🎁 Бонусные генерации\n\nВыполняйте доступные квесты, приглашайте друзей и получайте бонусы. Условия и статус заданий доступны на сайте.',rows:[[link('Открыть задания','/earn')],back]},
  news:{text:'📢 Новости NEXORA\n\nОбновления, анонсы и новые функции — в нашем официальном канале.',rows:[[{text:'Перейти в канал',url:CHANNEL}],back]},
@@ -49,7 +49,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   return generation.registerAccount(chat,name);
  }:undefined,now,sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}}),sendFile}):null;
  const botCommands=studioMenu?[...commands,...[
-  ['chat','Чат с ИИ'],['text','Создать текст'],['math','Решить задачу'],['image','Создать изображение'],['project','Создать проект'],['balance','Общий баланс'],['link','Объединить аккаунт'],['status','Статус проекта'],['cancel','Отмена выбора']
+  ['chat','Чат с ИИ'],['image','Создать изображение'],['project','Создать проект'],['profile','Мой профиль'],['link','Объединить аккаунт'],['status','Статус проекта'],['cancel','Отмена выбора']
  ].map(([command,description])=>({command,description}))]:commands;
  async function loginInfo(){
   if(!enabled||typeof confirmLogin!=='function')return null;
@@ -123,7 +123,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   await api('setWebhook',{url:SITE+PATH,secret_token:secret,max_connections:5,allowed_updates:['message','callback_query'],drop_pending_updates:false});
   const settings=await Promise.allSettled([
    api('setMyCommands',{commands:botCommands,scope:{type:'all_private_chats'}}),
-   api('setMyDescription',{description:studioMenu?'NEXORA — создавайте проекты, изображения, тексты и решайте задачи прямо в Telegram. Выберите генератор, ответьте на вопросы и получите результат здесь.':'NEXORA — студии ИИ для проектов, изображений, текстов и математики. Откройте меню, узнайте о тарифах и бонусах, перейдите к генерации на сайте.'}),
+   api('setMyDescription',{description:studioMenu?'NEXORA — создавайте проекты и изображения, общайтесь с ИИ прямо в Telegram. Выберите генератор, ответьте на вопросы и получите результат здесь.':'NEXORA — студии ИИ для проектов и изображений. Откройте меню, узнайте о тарифах и бонусах, перейдите к генерации на сайте.'}),
    api('setMyShortDescription',{short_description:'Ваш помощник по NEXORA: студии, тарифы, бонусы и новости.'}),
    api('setChatMenuButton',{menu_button:{type:'commands'}})
   ]);
@@ -160,7 +160,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
    if(studioMenu&&await studioMenu.handle({chatId:m.chat.id,text:m.text,callback:cb?.data,updateId:u.update_id,name:[from.first_name,from.last_name].filter(x=>typeof x==='string').join(' ').slice(0,120)}))return reply(200);
    const name=cb?(Object.hasOwn(screens,cb.data)?cb.data:'help'):route(m.text);
    const screen=screens[name];
-   await api('sendMessage',{chat_id:m.chat.id,text:studioMenu&&name==='help'?'❓ Выберите студию в меню или отправьте /chat, /text, /math, /image, /project. Войдите на сайте через тот же Telegram. Баланс общий: /balance. Не отправляйте пароли или коды входа.':screen.text,reply_markup:{inline_keyboard:screen.rows},link_preview_options:{is_disabled:true}});
+   await api('sendMessage',{chat_id:m.chat.id,text:studioMenu&&name==='help'?'❓ Выберите студию в меню или отправьте /chat, /image, /project, /profile. Войдите на сайте через тот же Telegram. Баланс общий: /balance. Не отправляйте пароли или коды входа.':screen.text,reply_markup:{inline_keyboard:screen.rows},link_preview_options:{is_disabled:true}});
    return reply(200);
   }catch{
    // Avoid re-sending a possibly delivered message after an ambiguous timeout.
