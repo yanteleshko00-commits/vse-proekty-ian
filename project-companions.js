@@ -39,3 +39,20 @@ export function companionSpecs(plan,fontPath){
  if(c.questions.length)files.push(pdf('Вопросы_комиссии.pdf','Возможные вопросы комиссии',c.questions));
  return files;
 }
+
+const htmlEscape=v=>txt(v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch]);
+export function productBlocks(product){
+ return [{heading:product.format,text:product.subtitle},{heading:'Для кого',text:product.audience},...(product.fullSections||[]).map(s=>block(s.heading,s.text))].filter(b=>b.text);
+}
+export function productHtml(product){
+ const h=htmlEscape,sections=product.fullSections||[];
+ return Buffer.from('<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; form-action \'none\'; base-uri \'none\'"><title>'+h(product.title)+'</title><style>body{font:18px/1.6 system-ui,sans-serif;max-width:780px;padding:24px;margin:auto;color:#162338;background:#f6f7fa}header,section,details{background:white;border:1px solid #dfe4ec;border-radius:16px;padding:22px;margin:16px 0}h1{font-size:clamp(26px,5vw,42px);line-height:1.15}a{color:#2154b6}summary{cursor:pointer;font-weight:bold}p{white-space:pre-wrap;overflow-wrap:anywhere}nav{display:flex;gap:12px;flex-wrap:wrap}</style></head><body><header><small>'+h(product.format)+'</small><h1>'+h(product.title)+'</h1><p>'+h(product.subtitle)+'</p><p>'+h(product.audience)+'</p></header><nav>'+sections.map((s,i)=>'<a href="#section-'+i+'">'+h(s.heading)+'</a>').join('')+'</nav><main>'+sections.map((s,i)=>product.format==='Интерактивный плакат'?'<details id="section-'+i+'" open><summary>'+h(s.heading)+'</summary><p>'+h(s.text)+'</p></details>':'<section id="section-'+i+'"><h2>'+h(s.heading)+'</h2><p>'+h(s.text)+'</p></section>').join('')+'</main></body></html>','utf8');
+}
+export function extendedProductSpecs(plan){
+ const product=plan.product||{};
+ if(!product.fullSections?.length)return [];
+ const blocks=productBlocks(product);
+ const files=[{name:'Итоговый_продукт.docx',mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',create:()=>companionDocx(product.title,blocks)}];
+ if(['Интерактивный плакат','Информационный сайт'].includes(product.format))files.push({name:'Итоговый_продукт.html',mime:'text/html',create:async()=>productHtml(product)});
+ return files;
+}
