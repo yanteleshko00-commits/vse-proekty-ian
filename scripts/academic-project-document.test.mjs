@@ -17,3 +17,20 @@ test('academic PDF and DOCX build from school project',async()=>{
  const docx=await academicDocx(plan);
  assert.equal(docx.subarray(0,2).toString(),'PK');
 });
+
+import {projectCompanions,companionSpecs} from '../project-companions.js';
+test('companion package is editable and truthful, with separate defense materials',async()=>{
+ const input={...plan,defense:'Слайд 1. Вступление.',projectContent:{...plan.projectContent,defenseQuestions:[{question:'Вопрос?',answer:'Ответ.'}]}};
+ const c=projectCompanions(input);
+ assert.match(JSON.stringify(c.review),/незаполненный шаблон/);
+ assert.match(JSON.stringify(c.passport),/Фактическая дата: __________/);
+ assert.equal(c.questions.length,1);
+ const specs=companionSpecs(input,new URL('../DejaVuSans.ttf',import.meta.url).pathname);
+ assert.equal(specs.length,7);
+ for(const spec of specs){const buffer=await spec.create();assert.ok(buffer.length>100);assert.equal(buffer.subarray(0,spec.mime==='application/pdf'?4:2).toString(),spec.mime==='application/pdf'?'%PDF':'PK');}
+ assert.equal(companionSpecs(plan,'unused').some(s=>s.name==='Текст_защиты.pdf'),false);
+});
+test('appendices are included only when present',()=>{
+ const input={...plan,projectContent:{...plan.projectContent,appendices:[{heading:'Анкета',text:'Пустая форма для заполнения'}]}};
+ const last=academicSections(input).at(-1);assert.equal(last.heading,'ПРИЛОЖЕНИЯ');assert.match(last.sub[0].heading,/Анкета/);
+});
