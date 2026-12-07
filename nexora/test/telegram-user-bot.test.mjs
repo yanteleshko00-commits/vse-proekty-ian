@@ -170,3 +170,19 @@ test('profile lists only actual paid projects and confirmed package purchases',a
  assert.ok(messages.at(-1).rows.flat().some(b=>b.callback_data==='profile_job_'+id));
  assert.match(messages.at(-1).text,/299 ₽/);
 });
+
+
+test('Telegram offers no package checkout links when project generation needs payment',async()=>{
+ const messages=[];
+ const menu=createTelegramStudioMenu({resolveAccount:async()=>({user:{id:'u'},sessionId:'s'}),revokeAccount:async()=>{},generate:async()=>{throw Object.assign(Error('payment'),{status:402});},status:async()=>{},sendText:async(_chat,text,rows)=>messages.push({text,rows}),sendFile:async()=>{}});
+ const ask=x=>menu.handle({chatId:7,updateId:1,...x});
+ await ask({text:'/start'});
+ assert.ok(messages.at(-1).rows.flat().some(b=>b.text==='💳 Стоимость проекта'));
+ assert.ok(!JSON.stringify(messages).includes('billing.html'));
+ await ask({text:'/project Космос'});
+ const press=async(label)=>{const b=messages.at(-1).rows.flat().find(b=>b.text===label);assert.ok(b,label);await ask({callback:b.callback_data});};
+ await ask({text:'Иван Иванов'});await press('Пропустить');await press('Пропустить');await press('10');await press('На выбор ИИ');await press('Пропустить');await press('✨ Создать');
+ await new Promise(r=>setImmediate(r));
+ assert.match(messages.at(-1).text,/Пакеты генераций в Telegram не продаются/);
+ assert.ok(!JSON.stringify(messages).includes('billing.html'));
+});
