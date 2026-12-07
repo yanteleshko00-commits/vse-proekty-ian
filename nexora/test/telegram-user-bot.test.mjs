@@ -88,32 +88,24 @@ test('Telegram native generation reuses authenticated studio routes and returns 
  assert.equal(calls.find(c=>c.url.includes('generate-project/start')).headers['x-nexora-user-id'],'shared-user');
  assert.equal((await client.generate(account,'project','Космос')).files.length,2);
 });
-test('Telegram wizard collects answers, confirms once, and sends actual parameters',async()=>{
- const calls=[];let finish;const held=new Promise(r=>{finish=r;});
+test('Telegram offers only projects and profile, and old generator buttons redirect to website',async()=>{
+ const messages=[];let generated=0;
  const menu=createTelegramStudioMenu({
-  resolveAccount:async(chat,updateId)=>{calls.push(['auth',chat,updateId]);return {user:{id:'uid',name:'User'},sessionId:'sid'};},
-  revokeAccount:async()=>{calls.push(['revoke']);},
-  generate:async(a,k,p)=>{calls.push(['generate',a.user.id,k,p]);await held;return {text:'Готово'};},
-  status:async()=>({text:'status'}),sendText:async(chat,t,rows)=>{calls.push(['message',chat,t,rows]);},sendFile:async()=>{}
+  resolveAccount:async()=>{throw Error('must not authenticate');},revokeAccount:async()=>{},
+  generate:async()=>{generated++;throw Error('must not generate');},status:async()=>{},
+  sendText:async(_chat,text,rows)=>messages.push({text,rows}),sendFile:async()=>{}
  });
- let id=0;const ask=(x)=>menu.handle({chatId:7,updateId:++id,...x});
- const last=()=>calls.filter(c=>c[0]==='message').at(-1);
- const press=async(label)=>{const b=last()[3].flat().find(b=>b.text===label);assert.ok(b,label);await ask({callback:b.callback_data});return b.callback_data;};
- await ask({text:'/start'});assert.match(last()[2],/Выберите/);
- await press('🎨 Создать картинку');await ask({text:'Космическая станция'});
- const old=await press('Фотореализм');await ask({callback:old});assert.match(last()[2],/предыдущему шагу/);
- // Recover a fresh choice by using the last real question, not the stale callback.
- const current=calls.filter(c=>c[0]==='message'&&Array.isArray(c[3])).at(-1)[3].flat().find(b=>b.text==='Квадрат 1:1');
- await ask({callback:current.callback_data});
- assert.match(last()[2],/Проверьте параметры/);
- assert.equal(calls.filter(c=>c[0]==='generate').length,0);
- const confirm=await press('✨ Создать');
- await ask({callback:confirm});assert.ok(calls.some(c=>c[0]==='message'&&/Предыдущая/.test(c[2])));
- await ask({text:'/math 2+2'});
- finish();await new Promise(r=>setImmediate(r));
- assert.equal(calls.filter(c=>c[0]==='generate').length,1);
- assert.deepEqual(calls.find(c=>c[0]==='generate').slice(1),['uid','image',{prompt:'Космическая станция',style:'realistic',ratio:'square'}]);
- assert.ok(calls.some(c=>c[0]==='revoke'));
+ let updateId=0;const ask=x=>menu.handle({chatId:7,updateId:++updateId,...x});
+ await ask({text:'/start'});
+ const actions=messages.at(-1).rows.flat().map(b=>b.callback_data);
+ assert.ok(actions.includes('gen_project'));assert.ok(actions.includes('gen_profile'));
+ for(const kind of ['chat','image','math','text']){
+  assert.ok(!actions.includes('gen_'+kind));
+  await ask({callback:'gen_'+kind});assert.match(messages.at(-1).text,/на сайте NEXORA/);
+  await ask({text:'/'+kind+' тест'});assert.match(messages.at(-1).text,/на сайте NEXORA/);
+ }
+ await ask({text:'🖼️ Создать картинку'});assert.match(messages.at(-1).text,/на сайте NEXORA/);
+ assert.equal(generated,0);
 });
 test('Telegram new account registration stays in chat and preserves channel requirement',async()=>{
  const calls=[];let member=false;
