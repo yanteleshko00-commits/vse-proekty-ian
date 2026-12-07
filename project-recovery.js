@@ -1,7 +1,8 @@
 const text = value => typeof value === 'string' ? value.trim() : '';
 const list = value => Array.isArray(value) ? value.map(text).filter(Boolean) : [];
 const theory = content => Array.isArray(content.theory) ? content.theory : [];
-const productFormats = ['Памятка','Буклет','Чек-лист','Мини-гайд','Карточки','Инструкция'];
+export const extendedProductFormats = Object.freeze(['Анкета','Справочник','Аналитический отчёт','Сценарий мероприятия','Бизнес-план','Экскурсионный маршрут','Сборник','Интерактивный плакат','Информационный сайт']);
+const productFormats = ['Памятка','Буклет','Чек-лист','Мини-гайд','Карточки','Инструкция',...extendedProductFormats];
 
 export function supportedProductFormat(value) {
   return productFormats.find(format => format.toLocaleLowerCase('ru') === text(value).toLocaleLowerCase('ru'));
