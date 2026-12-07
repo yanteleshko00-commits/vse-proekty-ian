@@ -29,7 +29,8 @@ export function academicSections(plan){
  {heading:title1,sub:theory},
  {heading:title2,sub:practical.map((s,i)=>({heading:'2.'+(i+1)+'. '+s.heading,text:s.text}))},
  {heading:'ЗАКЛЮЧЕНИЕ',text:c.conclusion},
- {heading:'СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ',text:sources.map((s,i)=>(i+1)+'. '+s.title+(s.url?' — '+s.url:'')).join('\n')||'Подтверждённые источники не предоставлены.'}
+ {heading:'СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ',text:sources.map((s,i)=>(i+1)+'. '+s.title+(s.url?' — '+s.url:'')).join('\n')||'Подтверждённые источники не предоставлены.'},
+ ...((c.appendices||[]).length?[{heading:'ПРИЛОЖЕНИЯ',sub:c.appendices.filter(s=>plain(s.heading)&&plain(s.text)).map((s,i)=>({heading:'Приложение '+(i+1)+'. '+s.heading,text:s.text}))}]:[])
  ];
 }
 function metadata(plan){
