@@ -82,8 +82,9 @@ test('Telegram native generation reuses authenticated studio routes and returns 
  assert.match(calls[1].headers.Cookie,/^nx_text_session=/);
  assert.match((await client.generate(account,'math','2+2=?')).text,/Ответ: 4/);
  assert.equal((await client.generate(account,'image','Кот')).files[0].name,'NEXORA.png');
- assert.equal((await client.generate(account,'game','Игра')).files[0].name,'NEXORA-game.html');
- assert.equal((await client.generate(account,'presentation','Космос')).files.length,1);
+ await assert.rejects(client.generate(account,'game','Игра'),{status:410});
+ assert.ok(!calls.some(c=>c.url.includes('/api/game/')));
+ assert.equal((await client.generate(account,'presentation','Космос')).files.length,2);
  assert.equal(calls.find(c=>c.url.includes('generate-project/start')).headers['x-nexora-user-id'],'shared-user');
  assert.equal((await client.generate(account,'project','Космос')).files.length,2);
 });
@@ -153,4 +154,15 @@ test('Project progress displays actual backend values and edits one message',asy
  const initial=messages.findIndex(m=>/0%/.test(m.t))+1;
  assert.ok(initial);assert.equal(edits.length,2);assert.ok(edits.every(e=>e.id===initial));
  assert.match(edits.at(-1).t,/100%/);
+});
+
+test('unified Projects menu and old Telegram buttons cannot start game generation',async()=>{
+ const messages=[];const menu=createTelegramStudioMenu({resolveAccount:async()=>{throw Error('must not authenticate');},revokeAccount:async()=>{},generate:async()=>{throw Error('must not generate');},status:async()=>{},sendText:async(_chat,text,rows)=>messages.push({text,rows}),sendFile:async()=>{}});
+ const ask=x=>menu.handle({chatId:7,updateId:1,...x});
+ await ask({text:'/start'});
+ const buttons=messages.at(-1).rows.flat().map(b=>b.callback_data);
+ assert.ok(buttons.includes('gen_project'));assert.ok(!buttons.includes('gen_presentation'));assert.ok(!buttons.includes('gen_game'));
+ await ask({callback:'gen_game'});assert.match(messages.at(-1).text,/Генерация игр отключена/);
+ await ask({text:'/game'});assert.match(messages.at(-1).text,/Генерация игр отключена/);
+ await ask({callback:'gen_presentation'});assert.match(messages.at(-1).text,/тема школьного проекта/);
 });
