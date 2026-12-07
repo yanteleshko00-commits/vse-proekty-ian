@@ -24,7 +24,8 @@ const telegramUserBot=createTelegramUserBot({
   resolveAccount:(telegramId,updateId)=>authSessionCall('/v1/internal/telegram/session',{telegramId,updateId}),
   registerAccount:(telegramId,name)=>authSessionCall('/v1/internal/telegram/register',{telegramId,name:name||'Пользователь Telegram'}),
   revokeAccount:a=>authSessionCall('/v1/internal/session/revoke',{userId:a.user.id,sessionId:a.sessionId}),
-  generate:telegramStudioClient.generate,status:telegramStudioClient.status
+  generate:telegramStudioClient.generate,status:telegramStudioClient.status,
+  profile:a=>authSessionCall('/v1/internal/profile',{userId:a.user.id,sessionId:a.sessionId})
  }:null
 });
 const requireAccount=process.env.NEXORA_REQUIRE_ACCOUNT==='1';
@@ -353,6 +354,10 @@ async function studioInternal(req,res){
     }
     if(body.action==='reserve'){
       await authSessionCall('/v1/internal/session/validate',{userId:body.userId,sessionId:body.sessionId});
+      if(studio==='project'){
+        const result=await authSessionCall('/v1/internal/usage/reserve',{userId:body.userId,sessionId:body.sessionId,idempotencyKey:crypto.randomUUID(),product:'project',...(body.projectJob&&body.projectTitle?{projectJob:body.projectJob,projectTitle:body.projectTitle}:{})});
+        return send(res,200,JSON.stringify(result),studioHeaders);
+      }
       const reservationId=await reserveArgoshaUsage(body.userId,crypto.randomUUID(),body.sessionId,studio);
       return send(res,200,JSON.stringify({reservationId}),studioHeaders);
     }
@@ -1150,6 +1155,13 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     return send(res, 200, JSON.stringify({ tools: ARGOSHA_TOOLS.map(({ id, name, status, description }) => ({ id, name, status, description })) }), { 'Content-Type': 'application/json; charset=utf-8' });
   }
   if (url.pathname === '/api/argosha' && req.method === 'POST') return argoshaReply(req, res);
+  if(url.pathname==='/api/profile'&&req.method==='GET'){
+    const user=readSession(req),headers={...studioHeaders,'Cache-Control':'no-store'};
+    if(!user?.sessionId)return send(res,401,JSON.stringify({error:'not_signed_in'}),headers);
+    try{const profile=await authSessionCall('/v1/internal/profile',{userId:user.id,sessionId:user.sessionId});return send(res,200,JSON.stringify(profile),headers);}
+    catch(error){return send(res,error.status===401?401:503,JSON.stringify({error:'profile_unavailable'}),headers);}
+  }
+  if(url.pathname==='/profile'&&req.method==='GET')return redirect(res,'/#profile');
   if (url.pathname === '/api/me' && req.method === 'GET') {
     const user = readSession(req);
     if (!user) return send(res, 401, JSON.stringify({ error: 'not_signed_in' }), { 'Content-Type': 'application/json; charset=utf-8' });
