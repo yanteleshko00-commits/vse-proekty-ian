@@ -103,7 +103,7 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
 export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerAccount,generate,status,profile,sendText,sendMenu,editText,sendFile,now=Date.now}){
  const active=new Set(),wizard=createTelegramWizard({sendText,now});
  const loginRows=[...(registerAccount?[[{text:'✅ Создать аккаунт в Telegram',callback_data:'gen_register'}]]:[]),[{text:'🔗 У меня уже есть аккаунт на сайте',url:'https://nexora-lobby.onrender.com/telegram-link'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
- const menuRows=[[{text:'📚 Проекты',callback_data:'gen_project'}],[{text:'👤 Мой профиль',callback_data:'gen_profile'},{text:'📈 Заработать',url:'https://nexora-lobby.onrender.com/earn'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
+ const menuRows=[[{text:'📚 Проекты',callback_data:'gen_project'}],[{text:'👤 Мой профиль',callback_data:'gen_profile'},{text:'📈 Заработать',url:'https://nexora-lobby.onrender.com/earn'}],[{text:'💳 Тарифы',callback_data:'prices'},{text:'📢 Новости',callback_data:'news'}],[{text:'❓ Помощь',callback_data:'help'},{text:'📷 Сканировать QR',callback_data:'qr'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
  const say=(chat,text,rows)=>sendText(chat,text,rows);
  const show=chat=>(sendMenu||say)(chat,'👋 NEXORA — ваш ИИ-помощник.\n\nВыберите раздел: школьные проекты, профиль или информация. Математика, русский язык, изображения и чат доступны на сайте NEXORA.',menuRows);
  async function deliver(chat,result){
@@ -181,6 +181,7 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
   if(callback==='studio'||callback==='menu'||['studio','menu','start','cancel'].includes(kind)){
    wizard.forget(chat);await show(chat);return true;
   }
+  if(['prices','bonus','news','help','qr'].includes(callback||kind)||(!callback&&['💳 Тарифы','📢 Новости','❓ Помощь','📷 Сканировать QR'].includes(t))){wizard.forget(chat);return false;}
   if(kind==='earn'){wizard.forget(chat);await say(chat,'🎁 Выполняйте задания и получайте бонусные генерации.',[[{text:'Открыть задания',url:'https://nexora-lobby.onrender.com/earn'}]]);return true;}
   if(kind==='link'){
    wizard.forget(chat);
