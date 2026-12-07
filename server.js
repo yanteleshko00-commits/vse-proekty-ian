@@ -1,3 +1,4 @@
+import {academicPdf,academicDocx} from './academic-project-document.js';
 import {createBilling,mountBilling,verifyBillingReadiness} from './nexora/yookassa-billing.js';
 import {mountLobbyBillingRelay,lobbyBillingOnly} from './nexora/lobby-billing.js';
 import {badAnswer} from './nexora/deepseek-quality.js';
@@ -176,7 +177,7 @@ function normalizeSlideType(type, index) {
   return allowed.includes(type) ? type : (index === 0 ? 'cover' : 'cards');
 }
 
-const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных проектов. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, theory [{heading,text}], practice {method,materials,steps,result,limitations}, mainPoints, conclusion, sources [{title,url}], defenseQuestions [{question,answer}]. Пиши по-русски на уровне 9 класса. Для сравнения используй конкретные данные из переданных материалов, один показатель и одинаковые единицы. Не выдумывай опросы, эксперименты, статистику, источники и ссылки. Если данных практики нет, предложи выполнимую работу и обозначь результат как планируемый.';
+const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных индивидуальных итоговых проектов. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, methods, significance, theory [{heading,text}], practice {method,materials,steps,result,limitations,sections:[{heading,text}]}, mainPoints, conclusion, sources [{title,url}], defenseQuestions [{question,answer}]. Пиши полноценный исследовательский текст на русском языке, доступный ученику указанного класса (по умолчанию 9). Введение: развёрнутая актуальность, проблема, цель, задачи, объект, предмет, гипотеза, методы, практическая значимость. Теория: ровно 4 содержательных подраздела с собственными тематическими заголовками, каждый 1800–2800 знаков, несколькими абзацами, без повторов. Практика: 4 подраздела по 1200–2000 знаков, раскрывающие назначение, целевую аудиторию, создание и применение проектного продукта, оценку и ограничения; опиши планируемое, а не выдуманные проведённые исследования. Заключение: 1200–2200 знаков, ответ на цель и задачи, выводы и ограничения. Актуальность: 1800–2500 знаков. Не вставляй конспект слайдов. Для сравнения используй реальные переданные данные. Не выдумывай опросы, эксперименты, статистику, источники или ссылки. Используй переносы строк между абзацами. Если данных практики нет, обозначь результат как планируемый.';
 const PRODUCT_INSTRUCTIONS = 'Ты — дизайнер учебных проектных продуктов. Создай самостоятельный готовый материал, который можно использовать отдельно от презентации. Верни только JSON: format, title, subtitle, audience, sections [{heading,body}], steps, checklist, takeaway. Выбери подходящий формат: памятка, буклет, чек-лист, мини-гайд, карточки, инструкция. Материал должен целиком помещаться на ОДИН лист A4 и быть красивым и читаемым: ровно 3 коротких раздела, в каждом текст не длиннее 160 символов; до 3 коротких steps и до 3 коротких checklist по 85 символов; takeaway до 125 символов. Не выдумывай факты. Всё опирай на projectContent.';
 async function generateProjectContent(topic, body) {
   const raw=await aiJson(PROJECT_CONTENT_INSTRUCTIONS,{topic,student:{className:cleanText(body.className,30),school:cleanText(body.school,100)},requirements:cleanText(body.extraRequirements||body.requirements,1200)},55000);
@@ -184,11 +185,11 @@ async function generateProjectContent(topic, body) {
   const result={
     problem:normalizeText(raw.problem||'',500),goal:normalizeText(raw.goal||'',350),
     tasks:(Array.isArray(raw.tasks)?raw.tasks:[]).map(x=>normalizeText(x,220)).filter(Boolean).slice(0,8),
-    relevance:normalizeText(raw.relevance||'',500),object:normalizeText(raw.object||'',250),subject:normalizeText(raw.subject||'',250),hypothesis:normalizeText(raw.hypothesis||'',350),
-    theory:(Array.isArray(raw.theory)?raw.theory:[]).map(x=>({heading:normalizeText(x?.heading||'',100),text:normalizeText(x?.text||'',650)})).filter(x=>x.heading&&x.text).slice(0,6),
-    practice:{method:normalizeText(practice.method||'',300),materials:normalizeText(practice.materials||'',350),steps:(Array.isArray(practice.steps)?practice.steps:[]).map(x=>normalizeText(x,240)).filter(Boolean).slice(0,8),result:normalizeText(practice.result||'',600),limitations:normalizeText(practice.limitations||'',350)},
+    relevance:cleanText(raw.relevance||'',3500),object:normalizeText(raw.object||'',400),subject:normalizeText(raw.subject||'',400),hypothesis:normalizeText(raw.hypothesis||'',500),methods:cleanText(raw.methods||'',1500),significance:cleanText(raw.significance||'',1800),
+    theory:(Array.isArray(raw.theory)?raw.theory:[]).map(x=>({heading:normalizeText(x?.heading||'',100),text:cleanText(x?.text||'',3600)})).filter(x=>x.heading&&x.text).slice(0,6),
+    practice:{method:normalizeText(practice.method||'',300),materials:normalizeText(practice.materials||'',350),steps:(Array.isArray(practice.steps)?practice.steps:[]).map(x=>normalizeText(x,240)).filter(Boolean).slice(0,8),result:normalizeText(practice.result||'',600),limitations:normalizeText(practice.limitations||'',600),sections:(Array.isArray(practice.sections)?practice.sections:[]).map(x=>({heading:normalizeText(x?.heading||'',100),text:cleanText(x?.text||'',3000)})).filter(x=>x.heading&&x.text).slice(0,4)},
     mainPoints:(Array.isArray(raw.mainPoints)?raw.mainPoints:[]).map(x=>normalizeText(x,240)).filter(Boolean).slice(0,8),
-    conclusion:normalizeText(raw.conclusion||'',700),
+    conclusion:cleanText(raw.conclusion||'',3500),
     defenseQuestions:(Array.isArray(raw.defenseQuestions)?raw.defenseQuestions:[]).map(x=>({question:normalizeText(x?.question||'',220),answer:normalizeText(x?.answer||'',420)})).filter(x=>x.question&&x.answer).slice(0,10),
     sources:(Array.isArray(raw.sources)?raw.sources:[]).map(x=>({title:normalizeText(x?.title||'',180),url:cleanText(x?.url||'',500)})).filter(x=>x.title).slice(0,12)
   };
@@ -1697,12 +1698,12 @@ async function buildFiles(plan, onFileReady = async () => {}) {
     {
       name: 'Индивидуальный_проект.docx',
       mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      create: createDocxBuffer
+      create: academicDocx
     },
     {
       name: 'Проект_текст.pdf',
       mime: 'application/pdf',
-      create: createPdfBuffer
+      create: p=>academicPdf(p,PDF_FONT_PATH)
     },
     {
       name: 'Текст_защиты.pdf',
@@ -1850,6 +1851,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
       : `Презентация собрана из подготовленного текста проекта. Доступно ${total} из ${count} запрошенных слайдов.`;
   }
   plan.projectContent = projectContent;
+  plan.student = {...payload.student,supervisor:cleanText(body.supervisor||body.teacher,100)};
   plan.product = product;
   appendProductSlide(plan, product, plan.slides.length+1);
   await onCheckpoint({ stage: 'presentation-plan', project: publicProject(plan) });
