@@ -92,12 +92,12 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
  return {generate,status};
 }
 
-export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerAccount,generate,status,profile,sendText,editText,sendFile,now=Date.now}){
+export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerAccount,generate,status,profile,sendText,sendMenu,editText,sendFile,now=Date.now}){
  const active=new Set(),wizard=createTelegramWizard({sendText,now});
  const loginRows=[...(registerAccount?[[{text:'✅ Создать аккаунт в Telegram',callback_data:'gen_register'}]]:[]),[{text:'🔗 У меня уже есть аккаунт на сайте',url:'https://nexora-lobby.onrender.com/telegram-link'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
  const menuRows=[[{text:'📚 Проекты',callback_data:'gen_project'}],[{text:'💬 ChatGPT',callback_data:'gen_chat'}],[{text:'🎨 Создать картинку',callback_data:'gen_image'}],[{text:'👤 Мой профиль',callback_data:'gen_profile'},{text:'📈 Заработать',url:'https://nexora-lobby.onrender.com/earn'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
  const say=(chat,text,rows)=>sendText(chat,text,rows);
- const show=chat=>say(chat,'👋 NEXORA — ваш ИИ-помощник.\n\nВыберите, что хотите создать. Я задам вопросы, а готовый результат отправлю прямо сюда.',menuRows);
+ const show=chat=>(sendMenu||say)(chat,'👋 NEXORA — ваш ИИ-помощник.\n\nВыберите, что хотите создать. Я задам вопросы, а готовый результат отправлю прямо сюда.',menuRows);
  async function deliver(chat,result){
   let delivered=0;
   if(result?.text)for(const chunk of splitText(result.text)){await say(chat,chunk);delivered++;}
@@ -163,7 +163,8 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
  async function handle({chatId,text,callback,updateId,name}){
   const chat=chatId,t=typeof text==='string'?text.trim():'';
   const cmd=t.match(/^\/([a-z]+)(?:@[A-Za-z0-9_]+)?(?:\s+([\s\S]*))?$/i);
-  const requested=callback?.startsWith('profile_job_')?'status':callback?.startsWith('gen_')?callback.slice(4):cmd?.[1]?.toLowerCase();
+  const keyboardActions={'🚀 Создать проект':'project','ChatGPT':'chat','🖼️ Создать картинку':'image','👤 Мой профиль':'profile','📈 Заработать':'earn'};
+  const requested=(!callback&&Object.hasOwn(keyboardActions,t))?keyboardActions[t]:callback?.startsWith('profile_job_')?'status':callback?.startsWith('gen_')?callback.slice(4):cmd?.[1]?.toLowerCase();
   const kind=requested==='presentation'?'project':requested;
   if(kind==='game'){wizard.forget(chat);await say(chat,'Генерация игр отключена. Выберите другой инструмент.',menuRows);return true;}
   const prompt=callback?.startsWith('profile_job_')?callback.slice(12):cmd?.[2]?.trim()||'';
@@ -171,6 +172,7 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
   if(callback==='studio'||callback==='menu'||['studio','menu','start','cancel'].includes(kind)){
    wizard.forget(chat);await show(chat);return true;
   }
+  if(kind==='earn'){wizard.forget(chat);await say(chat,'🎁 Выполняйте задания и получайте бонусные генерации.',[[{text:'Открыть задания',url:'https://nexora-lobby.onrender.com/earn'}]]);return true;}
   if(kind==='link'){
    wizard.forget(chat);
    await say(chat,'🔗 Если у вас уже есть аккаунт сайта, подтвердите привязку Telegram одноразовым кодом. Если аккаунт новый, создайте его прямо в боте.',loginRows);return true;
