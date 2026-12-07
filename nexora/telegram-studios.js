@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {studioAccountHeaders} from './studio-gateway.js';
 import {createTelegramWizard} from './telegram-wizard.js';
 
-const labels={chat:'💬 Чат с ИИ',text:'📝 Текст',math:'🧮 Математика',image:'🎨 Изображение',project:'📚 Проекты'};
+const labels={chat:'💬 Чат с ИИ',image:'🎨 Изображение',project:'📚 Проекты'};
 const prompts={chat:'Напишите вопрос.',text:'Опишите текст, который нужно написать.',math:'Пришлите условие задачи текстом.',image:'Опишите изображение.',project:'Напишите тему школьного проекта.'};
 const limits={chat:3000,text:1500,math:4000,image:1200,project:180};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -92,10 +92,10 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
  return {generate,status};
 }
 
-export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerAccount,generate,status,sendText,editText,sendFile,now=Date.now}){
+export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerAccount,generate,status,profile,sendText,editText,sendFile,now=Date.now}){
  const active=new Set(),wizard=createTelegramWizard({sendText,now});
  const loginRows=[...(registerAccount?[[{text:'✅ Создать аккаунт в Telegram',callback_data:'gen_register'}]]:[]),[{text:'🔗 У меня уже есть аккаунт на сайте',url:'https://nexora-lobby.onrender.com/telegram-link'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
- const menuRows=[[{text:'💬 Чат',callback_data:'gen_chat'},{text:'📝 Текст',callback_data:'gen_text'}],[{text:'🎨 Изображение',callback_data:'gen_image'},{text:'🧮 Математика',callback_data:'gen_math'}],[{text:'📚 Проекты',callback_data:'gen_project'}],[{text:'💳 Мой баланс',callback_data:'gen_balance'},{text:'🔗 Связать аккаунт',callback_data:'gen_link'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
+ const menuRows=[[{text:'📚 Проекты',callback_data:'gen_project'}],[{text:'💬 ChatGPT',callback_data:'gen_chat'}],[{text:'🎨 Создать картинку',callback_data:'gen_image'}],[{text:'👤 Мой профиль',callback_data:'gen_profile'},{text:'📈 Заработать',url:'https://nexora-lobby.onrender.com/earn'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
  const say=(chat,text,rows)=>sendText(chat,text,rows);
  const show=chat=>say(chat,'👋 NEXORA — ваш ИИ-помощник.\n\nВыберите, что хотите создать. Я задам вопросы, а готовый результат отправлю прямо сюда.',menuRows);
  async function deliver(chat,result){
@@ -116,9 +116,23 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
   try{
    account=await resolveAccount(chat,updateId);
    if(!account?.user?.id||!account.sessionId)throw fail(401);
-   if(kind==='balance'){
-    const u=account.usage||{};
-    await say(chat,'👤 '+account.user.name+'\nБесплатные генерации: '+(u.freeRequestsRemaining??0)+'\nПлатные и бонусные: '+(u.paidCredits??0)+'\nПодписка: '+(account.subscription?.active?'активна':'не активна'),menuRows);
+   if(kind==='profile'||kind==='balance'){
+    const d=profile?await profile(account):null;
+    const a=d||account,u=a.usage||{},user=a.user||{};
+    const paid=(d?.projects||[]).filter(p=>p.funding==='paid');
+    const others=(d?.projects||[]).filter(p=>p.funding!=='paid');
+    const date=v=>v?new Date(v).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'}):'—';
+    const lines=['👤 Мой профиль','',user.name||'Пользователь',user.email?'Почта: '+user.email:'Почта не указана',user.createdAt?'Регистрация: '+date(user.createdAt):'', 'Бесплатные генерации: '+(u.freeRequestsRemaining??0),'Купленные: '+(d?.purchasedCreditsRemaining??'—'),'Бонусные: '+(d?.bonusCreditsRemaining??'—'),'Подписка: '+(a.subscription?.active?'активна':'не активна'),'','📚 Проекты за купленные генерации: '+(d?.projectTotals?.paid??'—')];
+    for(const p of paid.slice(0,8))lines.push('• '+p.title+' — '+date(p.createdAt));
+    if(d?.projectTotals?.legacyPaid)lines.push('Ранее оплаченных генераций без сохранённого названия: '+d.projectTotals.legacyPaid);
+    if(d&&!paid.length&&!d.projectTotals?.legacyPaid)lines.push('Пока нет оплаченных проектов.');
+    if(others.length)lines.push('Бесплатные / бонусные / по подписке: '+others.length+' (в последних 100 проектах)');
+    if(!d)lines.push('История временно недоступна.');
+    const purchases=d?.purchases||[];
+    if(purchases.length){lines.push('','💳 Последние покупки пакетов:');for(const p of purchases.slice(0,5))lines.push('• '+p.product+' — '+p.amountRub+' ₽, '+date(p.createdAt));}
+    const rows=paid.slice(0,8).filter(p=>idPattern.test(p.jobId||'')).map((p,i)=>[{text:'📥 '+(i+1)+'. '+String(p.title).slice(0,40),callback_data:'profile_job_'+p.jobId}]);
+    rows.push([{text:'🌐 Полный профиль',url:'https://nexora-lobby.onrender.com/profile'}],[{text:'🔗 Связать аккаунт',callback_data:'gen_link'}],[{text:'🏠 Главное меню',callback_data:'menu'}]);
+    for(const chunk of splitText(lines.filter(x=>x!==undefined).join('\n')))await say(chat,chunk,rows);
     return;
    }
    let progressId=null,lastProgress='';
@@ -149,10 +163,11 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
  async function handle({chatId,text,callback,updateId,name}){
   const chat=chatId,t=typeof text==='string'?text.trim():'';
   const cmd=t.match(/^\/([a-z]+)(?:@[A-Za-z0-9_]+)?(?:\s+([\s\S]*))?$/i);
-  const requested=callback?.startsWith('gen_')?callback.slice(4):cmd?.[1]?.toLowerCase();
+  const requested=callback?.startsWith('profile_job_')?'status':callback?.startsWith('gen_')?callback.slice(4):cmd?.[1]?.toLowerCase();
   const kind=requested==='presentation'?'project':requested;
   if(kind==='game'){wizard.forget(chat);await say(chat,'Генерация игр отключена. Выберите другой инструмент.',menuRows);return true;}
-  const prompt=cmd?.[2]?.trim()||'';
+  const prompt=callback?.startsWith('profile_job_')?callback.slice(12):cmd?.[2]?.trim()||'';
+  if(['text','math'].includes(kind)){wizard.forget(chat);await say(chat,'Этот инструмент убран из меню. Выберите проекты, ChatGPT или изображения.',menuRows);return true;}
   if(callback==='studio'||callback==='menu'||['studio','menu','start','cancel'].includes(kind)){
    wizard.forget(chat);await show(chat);return true;
   }
@@ -173,12 +188,12 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
    finally{active.delete(chat);}
    return true;
   }
-  if(active.has(chat)&&((kind&&(Object.hasOwn(labels,kind)||['balance','status'].includes(kind)))||String(callback||'').startsWith('wiz_')||(!callback&&t&&!cmd))){
+  if(active.has(chat)&&((kind&&(Object.hasOwn(labels,kind)||['profile','balance','status'].includes(kind)))||String(callback||'').startsWith('wiz_')||(!callback&&t&&!cmd))){
    await say(chat,'⏳ Предыдущая генерация ещё выполняется.');return true;
   }
   if(Object.hasOwn(labels,kind)){await wizard.start(chat,kind,prompt);return true;}
   let request=null;
-  if(kind==='balance')request={kind,prompt:''};
+  if(kind==='balance'||kind==='profile')request={kind,prompt:''};
   else if(kind==='status'){
    if(!idPattern.test(prompt)){await say(chat,'Отправьте /status и номер задания, который прислал бот.');return true;}
    request={kind,prompt};
