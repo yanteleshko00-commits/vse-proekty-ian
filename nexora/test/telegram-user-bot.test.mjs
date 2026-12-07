@@ -100,11 +100,11 @@ test('Telegram wizard collects answers, confirms once, and sends actual paramete
  const last=()=>calls.filter(c=>c[0]==='message').at(-1);
  const press=async(label)=>{const b=last()[3].flat().find(b=>b.text===label);assert.ok(b,label);await ask({callback:b.callback_data});return b.callback_data;};
  await ask({text:'/start'});assert.match(last()[2],/Выберите/);
- await press('📝 Текст');await ask({text:'Создай рассказ'});
- const old=await press('Рассказ');await ask({callback:old});assert.match(last()[2],/предыдущему шагу/);
+ await press('🎨 Создать картинку');await ask({text:'Космическая станция'});
+ const old=await press('Фотореализм');await ask({callback:old});assert.match(last()[2],/предыдущему шагу/);
  // Recover a fresh choice by using the last real question, not the stale callback.
- const current=calls.filter(c=>c[0]==='message'&&Array.isArray(c[3])).at(-1)[3].flat().find(b=>b.text==='Средний');
- await ask({callback:current.callback_data});await press('Творческий');await press('Русский');await press('Пропустить');
+ const current=calls.filter(c=>c[0]==='message'&&Array.isArray(c[3])).at(-1)[3].flat().find(b=>b.text==='Квадрат 1:1');
+ await ask({callback:current.callback_data});
  assert.match(last()[2],/Проверьте параметры/);
  assert.equal(calls.filter(c=>c[0]==='generate').length,0);
  const confirm=await press('✨ Создать');
@@ -112,7 +112,7 @@ test('Telegram wizard collects answers, confirms once, and sends actual paramete
  await ask({text:'/math 2+2'});
  finish();await new Promise(r=>setImmediate(r));
  assert.equal(calls.filter(c=>c[0]==='generate').length,1);
- assert.deepEqual(calls.find(c=>c[0]==='generate').slice(1),['uid','text',{prompt:'Создай рассказ',format:'story',size:'medium',tone:'creative',language:'ru',requirements:''}]);
+ assert.deepEqual(calls.find(c=>c[0]==='generate').slice(1),['uid','image',{prompt:'Космическая станция',style:'realistic',ratio:'square'}]);
  assert.ok(calls.some(c=>c[0]==='revoke'));
 });
 test('Telegram new account registration stays in chat and preserves channel requirement',async()=>{
@@ -165,4 +165,16 @@ test('unified Projects menu and old Telegram buttons cannot start game generatio
  await ask({callback:'gen_game'});assert.match(messages.at(-1).text,/Генерация игр отключена/);
  await ask({text:'/game'});assert.match(messages.at(-1).text,/Генерация игр отключена/);
  await ask({callback:'gen_presentation'});assert.match(messages.at(-1).text,/тема школьного проекта/);
+});
+
+test('profile lists only actual paid projects and confirmed package purchases',async()=>{
+ const messages=[];const id='12345678-1234-4234-8234-123456789abc';
+ const menu=createTelegramStudioMenu({resolveAccount:async()=>({user:{id:'u'},sessionId:'s'}),revokeAccount:async()=>{},generate:async()=>{throw Error('must not generate');},profile:async()=>({user:{name:'Тест',email:'test@example.com'},usage:{freeRequestsRemaining:1},purchasedCreditsRemaining:'2',bonusCreditsRemaining:'3',projects:[{jobId:id,title:'Оплаченный космос',funding:'paid'},{title:'Бесплатная тема',funding:'free'}],purchases:[{product:'pro',amountRub:299}],projectTotals:{paid:1}}),status:async()=>{},sendText:async(_chat,text,rows)=>messages.push({text,rows}),sendFile:async()=>{}});
+ await menu.handle({chatId:7,updateId:1,text:'/start'});
+ const buttons=messages.at(-1).rows.flat().map(b=>b.callback_data);
+ assert.ok(buttons.includes('gen_profile'));assert.ok(!buttons.includes('gen_math'));assert.ok(!buttons.includes('gen_text'));
+ await menu.handle({chatId:7,updateId:2,text:'/profile'});await new Promise(r=>setImmediate(r));
+ assert.match(messages.at(-1).text,/Оплаченный космос/);assert.doesNotMatch(messages.at(-1).text,/Бесплатная тема/);
+ assert.ok(messages.at(-1).rows.flat().some(b=>b.callback_data==='profile_job_'+id));
+ assert.match(messages.at(-1).text,/299 ₽/);
 });
