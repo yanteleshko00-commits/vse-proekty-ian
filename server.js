@@ -2015,10 +2015,11 @@ const {generationJobs,generationJobStoreDir,queuePersistGenerationJob,persistGen
 app.post('/api/generate-project/start', asyncRoute(async (req,res)=>{
   const requestedId=typeof req.body?.requestId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.body.requestId)?req.body.requestId:null;
   if(requestedId){const account=await projectWorkAccount(req);const existing=generationJobs.get(requestedId)||await loadPersistedGenerationJob(requestedId,account.user.id);if(existing){if(existing.ownerId!==account.user.id)return res.status(404).json({error:'Задание не найдено.'});return res.status(202).json({jobId:existing.id,status:existing.status,progress:existing.progress,stage:existing.stage,message:existing.message});}}
-  const work=await beginProjectWork(req);
+  const id=requestedId||crypto.randomUUID();
+  const topic=cleanText(req.body?.topic,180);
+  const work=await beginProjectWork(req,topic?{id,title:topic}:null);
   await pruneGenerationJobs();
   for(const [key,job] of generationJobs)if(job.status!=='running'&&generationJobs.size>=12)generationJobs.delete(key);
-  const id=requestedId||crypto.randomUUID();
   if(generationJobs.has(id)){const existing=generationJobs.get(id);await endProjectWork(work,'failure');if(existing.ownerId!==work.id)return res.status(404).json({error:'Задание не найдено.'});return res.status(202).json({jobId:id,status:existing.status,progress:existing.progress,stage:existing.stage,message:existing.message});}
   const job={id,ownerId:work.id,status:'running',stage:'starting',progress:3,message:'🔎 Проверяем тему и параметры проекта...',createdAt:Date.now(),updatedAt:Date.now(),result:null,error:null,checkpoint:null,artifacts:[]};
   generationJobs.set(id,job);
@@ -2148,7 +2149,8 @@ function gameGatewayTier(p){
   if(p.type==='alice'||p.type==='alice-proxy')return 3;
   return 2;
 }
-app.post(['/api/nexora-chat/internal','/api/nexora-game/internal'], asyncRoute(async (req, res) => {
+app.post('/api/nexora-game/internal', (_req,res)=>res.status(410).json({error:'game_disabled',message:'Генерация игр отключена.'}));
+app.post('/api/nexora-chat/internal', asyncRoute(async (req, res) => {
   const secret = process.env.NEXORA_CHAT_INTERNAL_TOKEN || '';
   if (!validInternalToken(req.get('x-nexora-chat-token'), secret)) {
     return res.status(403).json({ error: 'forbidden', message: 'Недоступно.' });

@@ -15,7 +15,7 @@ async function assertGameTouchGuard(locator){
  assert.deepEqual(result,{selection:'none',callout:'none',canceled:true});
 }
 const valid='<!doctype html><html><head><meta charset="utf-8"><title>Game</title></head><body><canvas width="720" height="420"></canvas><script>const c=document.querySelector("canvas"),x=c.getContext("2d");let n=0;document.addEventListener("keydown",e=>n++);function frame(){x.fillStyle="#284561";x.fillRect(0,0,720,420);x.fillStyle="#ffd34a";x.fillRect(n++%600,60,100,80);x.fillStyle="#63bd7b";x.fillRect(0,300,720,120);requestAnimationFrame(frame)}frame();</script></body></html>';
-test('mobile game QA runs in an isolated browser; click opens, cross closes and broken code stays blocked',{timeout:90000},async()=>{
+test.skip('mobile game QA runs in an isolated browser; click opens, cross closes and broken code stays blocked',{timeout:90000},async()=>{
  const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:String(port),NODE_ENV:'test'},stdio:'ignore'});
  let browser;
  try{
@@ -58,7 +58,7 @@ test('Argosha composer stays inside 390px viewport and uses 16px input',{timeout
 
 // WebGL regression: a render loop that continues but clears the scene is not
 // a pass, even when there is no JS exception and the HUD remains visible.
-test('3D QA detects a scene that disappears during gameplay',{timeout:60000},async()=>{
+test.skip('3D QA detects a scene that disappears during gameplay',{timeout:60000},async()=>{
  const port3=26975,base3='http://127.0.0.1:'+port3;
  const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:String(port3),NODE_ENV:'test'},stdio:'ignore'});
  let browser;
@@ -79,7 +79,7 @@ test('3D QA detects a scene that disappears during gameplay',{timeout:60000},asy
 
 // Desktop regression: the sandbox probe must render enough frames, then the
 // fullscreen player must remain inside a laptop viewport and close with Escape.
-test('desktop laptop game launch, rendering and Escape',{timeout:60000},async()=>{
+test.skip('desktop laptop game launch, rendering and Escape',{timeout:60000},async()=>{
  const p=26976,origin='http://127.0.0.1:'+p;
  const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:String(p),NODE_ENV:'test'},stdio:'ignore'});
  let browser;
@@ -97,7 +97,7 @@ test('desktop laptop game launch, rendering and Escape',{timeout:60000},async()=
  }finally{await browser?.close();child.kill();}
 });
 
-test('generated player checks onboarding and shows controls for the declared actions',{timeout:90000},async()=>{
+test.skip('generated player checks onboarding and shows controls for the declared actions',{timeout:90000},async()=>{
  const origin='http://127.0.0.1:26977';
  const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26977',NODE_ENV:'test'},stdio:'ignore'});
  let browser;
@@ -149,7 +149,7 @@ test('generated player checks onboarding and shows controls for the declared act
 });
 
 for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]){
- test(name+' contract rejects stationary movement and broken restart; valid game responds and resets',{timeout:120000},async()=>{
+ test.skip(name+' contract rejects stationary movement and broken restart; valid game responds and resets',{timeout:120000},async()=>{
   const origin='http://127.0.0.1:26978';
   const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26978',NODE_ENV:'test'},stdio:'ignore'});
   let browser;
@@ -188,7 +188,7 @@ for(const [name,engine] of [['Chromium',chromium],['WebKit',webkit]]){
  });
 }
 
-test('mobile racing controls keep one button row and map acceleration to Space',{timeout:60000},async()=>{
+test.skip('mobile racing controls keep one button row and map acceleration to Space',{timeout:60000},async()=>{
  const origin='http://127.0.0.1:26979';
  const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26979',NODE_ENV:'test'},stdio:'ignore'});
  let browser;
@@ -233,7 +233,7 @@ test('mobile racing controls keep one button row and map acceleration to Space',
  }finally{await browser?.close();child.kill();}
 });
 
-test('Mountain Sprint renders WebGL and supports mobile steering, nitro and restart',{timeout:60000},async()=>{
+test.skip('Mountain Sprint renders WebGL and supports mobile steering, nitro and restart',{timeout:60000},async()=>{
  const origin='http://127.0.0.1:26980';
  const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26980',NODE_ENV:'test'},stdio:'ignore'});
  let browser;
@@ -304,7 +304,7 @@ test('Mountain Sprint renders WebGL and supports mobile steering, nitro and rest
  }finally{await browser?.close();child.kill();}
 });
 
-test('AI game launch requires ten distinct playable levels and a campaign reset',{timeout:60000},async()=>{
+test.skip('AI game launch requires ten distinct playable levels and a campaign reset',{timeout:60000},async()=>{
  const origin='http://127.0.0.1:26981';
  const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26981',NODE_ENV:'test'},stdio:'ignore'});
  let browser;
@@ -343,7 +343,7 @@ test('AI game launch requires ten distinct playable levels and a campaign reset'
  }finally{await browser?.close();child.kill();}
 });
 
-test('classic games show a ten-level campaign and keep stage goals on mobile',{timeout:60000},async()=>{
+test.skip('classic games show a ten-level campaign and keep stage goals on mobile',{timeout:60000},async()=>{
  const origin='http://127.0.0.1:26982';
  const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26982',NODE_ENV:'test'},stdio:'ignore'});
  let browser;
@@ -393,3 +393,6 @@ test('classic games show a ten-level campaign and keep stage goals on mobile',{t
   }
  }finally{await browser?.close();child.kill();}
 });
+
+// Game Studio is intentionally retired; test its public routes instead of the removed player UI.
+test('retired game UI redirects to lobby and generation is disabled',async()=>{const child=spawn(process.execPath,['nexora/server.js'],{env:{...process.env,PORT:'26983',NODE_ENV:'test'},stdio:'ignore'});try{const base='http://127.0.0.1:26983';for(let i=0;i<60;i++){try{if((await fetch(base+'/health')).ok)break}catch{}await new Promise(r=>setTimeout(r,150));}const r=await fetch(base+'/game',{redirect:'manual'});assert.equal(r.status,302);assert.equal(r.headers.get('location'),'/');const p=await fetch(base+'/api/game/code',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});assert.equal(p.status,410);}finally{child.kill();}});

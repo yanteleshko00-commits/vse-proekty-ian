@@ -117,7 +117,7 @@ async function projectWorkAccount(req){
 }
 let activeProjectWork=0;
 const activeProjectUsers=new Set();
-async function beginProjectWork(req){
+async function beginProjectWork(req,project=null){
   const live=await projectWorkAccount(req);
   const id=live.user.id;
   if(activeProjectWork>=1||activeProjectUsers.has(id))throw Object.assign(Error('Генератор занят. Повторите запрос позже.'),{status:429,code:'project_busy'});
@@ -126,7 +126,7 @@ async function beginProjectWork(req){
   activeProjectWork++;activeProjectUsers.add(id);
   try{
     if(live.guest)return {id,guest:true};
-    const reserved=await projectAuthCall('/v1/internal/usage/reserve',{userId:id,sessionId:live.sessionId,idempotencyKey:crypto.randomUUID(),product:'project'});
+    const reserved=await projectAuthCall('/v1/internal/usage/reserve',{userId:id,sessionId:live.sessionId,idempotencyKey:crypto.randomUUID(),product:'project',...(project?{projectJob:project.id,projectTitle:project.title}: {})});
     if(!reserved.reservationId)throw Error('Не получен резерв кредитов.');
     return {id,reservationId:reserved.reservationId};
   }catch(error){activeProjectWork--;activeProjectUsers.delete(id);throw error;}

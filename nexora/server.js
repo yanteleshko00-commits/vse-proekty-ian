@@ -24,7 +24,8 @@ const telegramUserBot=createTelegramUserBot({
   resolveAccount:(telegramId,updateId)=>authSessionCall('/v1/internal/telegram/session',{telegramId,updateId}),
   registerAccount:(telegramId,name)=>authSessionCall('/v1/internal/telegram/register',{telegramId,name:name||'Пользователь Telegram'}),
   revokeAccount:a=>authSessionCall('/v1/internal/session/revoke',{userId:a.user.id,sessionId:a.sessionId}),
-  generate:telegramStudioClient.generate,status:telegramStudioClient.status
+  generate:telegramStudioClient.generate,status:telegramStudioClient.status,
+  profile:a=>authSessionCall('/v1/internal/profile',{userId:a.user.id,sessionId:a.sessionId})
  }:null
 });
 const requireAccount=process.env.NEXORA_REQUIRE_ACCOUNT==='1';
@@ -178,7 +179,7 @@ function secureRandom(size = 32) {
   return crypto.randomBytes(size).toString('base64url');
 }
 
-function safeLoginNext(value){return ['/studio/image/','/studio/math/','/studio/text/','/studio/project/','/chat','/game','/billing.html','/earn','/telegram-link'].includes(value)?value:null;}
+function safeLoginNext(value){return ['/studio/image/','/studio/math/','/studio/text/','/studio/project/','/chat','/billing.html','/earn','/telegram-link'].includes(value)?value:null;}
 function accountRequired(res){return send(res,401,JSON.stringify({error:'not_signed_in',message:'Войдите в NEXORA ID перед генерацией.'}),{'Content-Type':'application/json; charset=utf-8'});}
 async function startLogin(req, res) {
   if (!clientSecret || clientSecret.length < 32 || !sessionSecret || sessionSecret.length < 32) {
@@ -273,7 +274,7 @@ async function finishLogin(req, res, url) {
 
 
 const ARGOSHA_TOOLS = [
-  { id: 'project', name: 'Сделать проект', status: 'available', description: 'Школьные проекты, презентации, доклады и документы.', url: requireAccount?serviceUrls.lobby+'/studio/project/':serviceUrls.project+'/' },
+  { id: 'project', name: 'Проекты', status: 'available', description: 'Полный комплект школьного проекта, включая презентацию и защиту.', url: requireAccount?serviceUrls.lobby+'/studio/project/':serviceUrls.project+'/' },
   { id: 'solve', name: 'Решить задачу', status: 'available', description: 'Математика и геометрия с оформлением Дано — Найти — Решение — Ответ.', url: requireAccount?serviceUrls.lobby+'/studio/math/':serviceUrls.math+'/' },
   { id: 'chat', name: 'NEXORA Chat', status: 'available', description: 'Удобный чат с ИИ, история диалогов и режим GPT.', url: '/chat' },
   { id: 'image', name: 'Создать картинку', status: 'available', description: 'Генерация и редактирование изображений.', url: requireAccount?serviceUrls.lobby+'/studio/image/':serviceUrls.image+'/' },
@@ -353,6 +354,10 @@ async function studioInternal(req,res){
     }
     if(body.action==='reserve'){
       await authSessionCall('/v1/internal/session/validate',{userId:body.userId,sessionId:body.sessionId});
+      if(studio==='project'){
+        const result=await authSessionCall('/v1/internal/usage/reserve',{userId:body.userId,sessionId:body.sessionId,idempotencyKey:crypto.randomUUID(),product:'project',...(body.projectJob&&body.projectTitle?{projectJob:body.projectJob,projectTitle:body.projectTitle}:{})});
+        return send(res,200,JSON.stringify(result),studioHeaders);
+      }
       const reservationId=await reserveArgoshaUsage(body.userId,crypto.randomUUID(),body.sessionId,studio);
       return send(res,200,JSON.stringify({reservationId}),studioHeaders);
     }
@@ -1012,58 +1017,13 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   if(req.method === 'POST' && url.pathname === '/api/nexora-chat')
     return requireAccount&&!readSession(req)?.sessionId?accountRequired(res):backgroundChat(req,res);
 
-  if (req.method === 'GET' && ['/game','/game/','/game.html'].includes(url.pathname)) {
-    try {
-      const html=Buffer.from(injectGenerationBalance(unifiedNavigation(injectAnalytics(publicHtml(await readPublicFile(join(publicDir, 'game.html')))),serviceUrls)));
-      return sendPublicAsset(req,res,'game.html',html,{
-        'Content-Type':'text/html; charset=utf-8',
-        'Content-Security-Policy':"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self'",
-        'Cache-Control':'public, max-age=120',
-        'X-Content-Type-Options':'nosniff'
-      });
-    }catch(e){console.error('Game Studio page error:',e.message);return send(res,500,'Не удалось открыть Game Studio.')}
+  // Retire game generation before any account reservation or provider request.
+  if(url.pathname.startsWith('/api/game/')){
+    return send(res,410,JSON.stringify({error:'game_disabled',message:'Генерация игр отключена.'}),{'Content-Type':'application/json; charset=utf-8'});
   }
-  if(req.method === 'GET' && url.pathname === '/game-builder.js'){
-    try{
-      const js=await readPublicFile(join(publicDir,'game-builder.js'));
-      return sendPublicAsset(req,res,'game-builder.js',js,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=120','X-Content-Type-Options':'nosniff'});
-    }catch(error){console.error('Game builder unavailable:',error.name);return send(res,503,'Конструктор игр временно недоступен.');}
+  if(req.method==='GET'&&(/^\/game(?:\/|\.html$|$)/.test(url.pathname)||['/game.js','/game-builder.js'].includes(url.pathname))){
+    res.writeHead(302,{Location:'/'});return res.end();
   }
-  if(req.method === 'GET' && url.pathname === '/game/ridge-race'){
-    try{
-      const html=await readPublicFile(join(publicDir,'ridge-race.html'));
-      const script=html.toString('utf8').match(/<script>([\s\S]*?)<\/script>/)?.[1];
-      if(!script)throw Error('Missing race script');
-      const hash=crypto.createHash('sha256').update(script).digest('base64');
-      return sendPublicAsset(req,res,'ridge-race.html',html,{
-        'Content-Type':'text/html; charset=utf-8',
-        'Content-Security-Policy':"default-src 'none'; script-src 'sha256-"+hash+"'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
-        'X-Content-Type-Options':'nosniff'
-      });
-    }catch(error){console.error('Ridge race unavailable:',error.name);return send(res,503,'Горный спринт временно недоступен.');}
-  }
-  if(req.method === 'GET' && url.pathname === '/game.js'){
-    try {
-      const js=await readPublicFile(join(publicDir,'game.js'));
-      return sendPublicAsset(req,res,'game.js',js,{
-        'Content-Type':'text/javascript; charset=utf-8',
-        'Cache-Control':'public, max-age=120',
-        'X-Content-Type-Options':'nosniff'
-      });
-    }catch(e){console.error('Game Studio engine error:',e.message);return send(res,500,'Движок игры недоступен.')}
-  }
-  if(req.method === 'POST' && url.pathname === '/api/game/generate')return accountGeneration(req,res,makeGame,'game');
-  if(req.method === 'POST' && url.pathname === '/api/game/code'){
-    if(requireAccount&&!readSession(req)?.sessionId)return accountRequired(res);
-    let input;try{if(!String(req.headers['content-type']||'').startsWith('application/json'))throw Error('json');input=await readJson(req,5000);if(!input||typeof input!=='object'||Array.isArray(input))throw Error('json');}catch{return send(res,400,JSON.stringify({ok:false,message:'Некорректный запрос игры.'}),{'Content-Type':'application/json; charset=utf-8'});}
-    // Polls and already accepted request IDs are reads of existing work, not new billable generations.
-    const handler=(request,response)=>makeCodeGame(request,response,{input});
-    if(typeof input.jobId==='string'||existingGameJob(input))return handler(req,res);
-    return accountGeneration(req,res,handler,'game');
-  }
-  if(req.method === 'POST' && url.pathname === '/api/game/preview')return prepareGamePreview(req,res);
-  if(req.method === 'POST' && url.pathname === '/api/game/repair')return accountGeneration(req,res,repairGameRuntime,'game');
-  if(req.method === 'GET' && url.pathname.startsWith('/game/preview/'))return serveGamePreview(res,url.pathname.slice('/game/preview/'.length));
 
   if (url.pathname === '/api/images/generate') {
     return send(res, 410, JSON.stringify({
@@ -1195,6 +1155,13 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     return send(res, 200, JSON.stringify({ tools: ARGOSHA_TOOLS.map(({ id, name, status, description }) => ({ id, name, status, description })) }), { 'Content-Type': 'application/json; charset=utf-8' });
   }
   if (url.pathname === '/api/argosha' && req.method === 'POST') return argoshaReply(req, res);
+  if(url.pathname==='/api/profile'&&req.method==='GET'){
+    const user=readSession(req),headers={...studioHeaders,'Cache-Control':'no-store'};
+    if(!user?.sessionId)return send(res,401,JSON.stringify({error:'not_signed_in'}),headers);
+    try{const profile=await authSessionCall('/v1/internal/profile',{userId:user.id,sessionId:user.sessionId});return send(res,200,JSON.stringify(profile),headers);}
+    catch(error){return send(res,error.status===401?401:503,JSON.stringify({error:'profile_unavailable'}),headers);}
+  }
+  if(url.pathname==='/profile'&&req.method==='GET')return redirect(res,'/#profile');
   if (url.pathname === '/api/me' && req.method === 'GET') {
     const user = readSession(req);
     if (!user) return send(res, 401, JSON.stringify({ error: 'not_signed_in' }), { 'Content-Type': 'application/json; charset=utf-8' });

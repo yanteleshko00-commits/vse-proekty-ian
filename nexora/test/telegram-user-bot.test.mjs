@@ -53,7 +53,7 @@ test('QR menu opens Telegram keyboard web app and scanned login requests confirm
  assert.doesNotMatch(calls.at(-1).body.text,/123456/);
 });
 
-import {createTelegramStudioClient,createTelegramStudioMenu} from '../telegram-studios.js';
+import {createTelegramStudioClient,createTelegramStudioMenu,projectProgress} from '../telegram-studios.js';
 import {handleTelegramLink} from '../telegram-link-page.js';
 
 test('Telegram native generation reuses authenticated studio routes and returns actual files',async()=>{
@@ -82,8 +82,9 @@ test('Telegram native generation reuses authenticated studio routes and returns 
  assert.match(calls[1].headers.Cookie,/^nx_text_session=/);
  assert.match((await client.generate(account,'math','2+2=?')).text,/Ответ: 4/);
  assert.equal((await client.generate(account,'image','Кот')).files[0].name,'NEXORA.png');
- assert.equal((await client.generate(account,'game','Игра')).files[0].name,'NEXORA-game.html');
- assert.equal((await client.generate(account,'presentation','Космос')).files.length,1);
+ await assert.rejects(client.generate(account,'game','Игра'),{status:410});
+ assert.ok(!calls.some(c=>c.url.includes('/api/game/')));
+ assert.equal((await client.generate(account,'presentation','Космос')).files.length,2);
  assert.equal(calls.find(c=>c.url.includes('generate-project/start')).headers['x-nexora-user-id'],'shared-user');
  assert.equal((await client.generate(account,'project','Космос')).files.length,2);
 });
@@ -99,11 +100,11 @@ test('Telegram wizard collects answers, confirms once, and sends actual paramete
  const last=()=>calls.filter(c=>c[0]==='message').at(-1);
  const press=async(label)=>{const b=last()[3].flat().find(b=>b.text===label);assert.ok(b,label);await ask({callback:b.callback_data});return b.callback_data;};
  await ask({text:'/start'});assert.match(last()[2],/Выберите/);
- await press('📝 Текст');await ask({text:'Создай рассказ'});
- const old=await press('Рассказ');await ask({callback:old});assert.match(last()[2],/предыдущему шагу/);
+ await press('🎨 Создать картинку');await ask({text:'Космическая станция'});
+ const old=await press('Фотореализм');await ask({callback:old});assert.match(last()[2],/предыдущему шагу/);
  // Recover a fresh choice by using the last real question, not the stale callback.
- const current=calls.filter(c=>c[0]==='message'&&Array.isArray(c[3])).at(-1)[3].flat().find(b=>b.text==='Средний');
- await ask({callback:current.callback_data});await press('Творческий');await press('Русский');await press('Пропустить');
+ const current=calls.filter(c=>c[0]==='message'&&Array.isArray(c[3])).at(-1)[3].flat().find(b=>b.text==='Квадрат 1:1');
+ await ask({callback:current.callback_data});
  assert.match(last()[2],/Проверьте параметры/);
  assert.equal(calls.filter(c=>c[0]==='generate').length,0);
  const confirm=await press('✨ Создать');
@@ -111,7 +112,7 @@ test('Telegram wizard collects answers, confirms once, and sends actual paramete
  await ask({text:'/math 2+2'});
  finish();await new Promise(r=>setImmediate(r));
  assert.equal(calls.filter(c=>c[0]==='generate').length,1);
- assert.deepEqual(calls.find(c=>c[0]==='generate').slice(1),['uid','text',{prompt:'Создай рассказ',format:'story',size:'medium',tone:'creative',language:'ru',requirements:''}]);
+ assert.deepEqual(calls.find(c=>c[0]==='generate').slice(1),['uid','image',{prompt:'Космическая станция',style:'realistic',ratio:'square'}]);
  assert.ok(calls.some(c=>c[0]==='revoke'));
 });
 test('Telegram new account registration stays in chat and preserves channel requirement',async()=>{
@@ -131,4 +132,49 @@ test('Telegram account linking API rejects a cross-origin request',async()=>{
  const args={base:'https://lobby.example',enabled:true,readAccount:()=>({id:'uid',sessionId:'sid'}),call:async()=>{called=true;},botInfo:async()=>null,readJson:async()=>({}),send:(_res,s)=>{status=s;}};
  assert.equal(await handleTelegramLink({method:'POST',headers:{origin:'https://evil.example','content-type':'application/json'}},{},new URL('https://lobby.example/api/telegram-link/start'),args),true);
  assert.equal(status,403);assert.equal(called,false);
+});
+
+test('Project progress displays actual backend values and edits one message',async()=>{
+ assert.match(projectProgress({progress:50,message:'Создаём презентацию'}),/^▓{8}░{8} 50%/);
+ assert.match(projectProgress({progress:100,status:'running'}),/99%/);
+ assert.match(projectProgress({status:'completed'}),/^▓{16} 100%/);
+ const messages=[],edits=[];
+ const menu=createTelegramStudioMenu({
+  resolveAccount:async()=>({user:{id:'u'},sessionId:'s'}),revokeAccount:async()=>{},
+  generate:async(_a,_k,p,report)=>{assert.equal(p.firstName,'Иван');assert.equal(p.lastName,'Иванов');assert.equal(p.productType,undefined);await report(projectProgress({progress:50}));await report(projectProgress({status:'completed'}));return {text:'Готово'};},
+  status:async()=>({text:'status'}),sendText:async(_chat,t,rows)=>{messages.push({t,rows});return {message_id:messages.length};},
+  editText:async(_chat,id,t)=>edits.push({id,t}),sendFile:async()=>{}
+ });
+ let updateId=0;const ask=x=>menu.handle({chatId:7,updateId:++updateId,...x});
+ const press=async label=>{const b=messages.at(-1).rows.flat().find(b=>b.text===label);assert.ok(b,label);await ask({callback:b.callback_data});};
+ await ask({text:'/project Космос'});
+ assert.match(messages.at(-1).t,/Имя и фамилия/);
+ await ask({text:'Иван Иванов'});await press('Пропустить');await press('Пропустить');await press('10');await press('На выбор ИИ');await press('Пропустить');await press('✨ Создать');
+ await new Promise(r=>setImmediate(r));
+ const initial=messages.findIndex(m=>/0%/.test(m.t))+1;
+ assert.ok(initial);assert.equal(edits.length,2);assert.ok(edits.every(e=>e.id===initial));
+ assert.match(edits.at(-1).t,/100%/);
+});
+
+test('unified Projects menu and old Telegram buttons cannot start game generation',async()=>{
+ const messages=[];const menu=createTelegramStudioMenu({resolveAccount:async()=>{throw Error('must not authenticate');},revokeAccount:async()=>{},generate:async()=>{throw Error('must not generate');},status:async()=>{},sendText:async(_chat,text,rows)=>messages.push({text,rows}),sendFile:async()=>{}});
+ const ask=x=>menu.handle({chatId:7,updateId:1,...x});
+ await ask({text:'/start'});
+ const buttons=messages.at(-1).rows.flat().map(b=>b.callback_data);
+ assert.ok(buttons.includes('gen_project'));assert.ok(!buttons.includes('gen_presentation'));assert.ok(!buttons.includes('gen_game'));
+ await ask({callback:'gen_game'});assert.match(messages.at(-1).text,/Генерация игр отключена/);
+ await ask({text:'/game'});assert.match(messages.at(-1).text,/Генерация игр отключена/);
+ await ask({callback:'gen_presentation'});assert.match(messages.at(-1).text,/тема школьного проекта/);
+});
+
+test('profile lists only actual paid projects and confirmed package purchases',async()=>{
+ const messages=[];const id='12345678-1234-4234-8234-123456789abc';
+ const menu=createTelegramStudioMenu({resolveAccount:async()=>({user:{id:'u'},sessionId:'s'}),revokeAccount:async()=>{},generate:async()=>{throw Error('must not generate');},profile:async()=>({user:{name:'Тест',email:'test@example.com'},usage:{freeRequestsRemaining:1},purchasedCreditsRemaining:'2',bonusCreditsRemaining:'3',projects:[{jobId:id,title:'Оплаченный космос',funding:'paid'},{title:'Бесплатная тема',funding:'free'}],purchases:[{product:'pro',amountRub:299}],projectTotals:{paid:1}}),status:async()=>{},sendText:async(_chat,text,rows)=>messages.push({text,rows}),sendFile:async()=>{}});
+ await menu.handle({chatId:7,updateId:1,text:'/start'});
+ const buttons=messages.at(-1).rows.flat().map(b=>b.callback_data);
+ assert.ok(buttons.includes('gen_profile'));assert.ok(!buttons.includes('gen_math'));assert.ok(!buttons.includes('gen_text'));
+ await menu.handle({chatId:7,updateId:2,text:'/profile'});await new Promise(r=>setImmediate(r));
+ assert.match(messages.at(-1).text,/Оплаченный космос/);assert.doesNotMatch(messages.at(-1).text,/Бесплатная тема/);
+ assert.ok(messages.at(-1).rows.flat().some(b=>b.callback_data==='profile_job_'+id));
+ assert.match(messages.at(-1).text,/299 ₽/);
 });
