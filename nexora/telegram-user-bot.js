@@ -47,7 +47,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   const member=await api('getChatMember',{chat_id:'@nexoratop',user_id:chat});
   if(!['creator','administrator','member'].includes(member?.status)&&!(member?.status==='restricted'&&member.is_member===true))return {needsSubscription:true};
   return generation.registerAccount(chat,name);
- }:undefined,now,sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}}),sendFile}):null;
+ }:undefined,now,sendMenu:(chat,text)=>api('sendMessage',{chat_id:chat,text,reply_markup:{keyboard:[[{text:'🚀 Создать проект'}],[{text:'ChatGPT'}],[{text:'🖼️ Создать картинку'}],[{text:'👤 Мой профиль'},{text:'📈 Заработать'}]],resize_keyboard:true,is_persistent:true,one_time_keyboard:false}}),sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}}),sendFile}):null;
  const botCommands=studioMenu?[...commands,...[
   ['chat','Чат с ИИ'],['image','Создать изображение'],['project','Создать проект'],['profile','Мой профиль'],['link','Объединить аккаунт'],['status','Статус проекта'],['cancel','Отмена выбора']
  ].map(([command,description])=>({command,description}))]:commands;
