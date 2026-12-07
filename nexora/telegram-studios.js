@@ -3,9 +3,9 @@ import {randomUUID} from 'node:crypto';
 import {studioAccountHeaders} from './studio-gateway.js';
 import {createTelegramWizard} from './telegram-wizard.js';
 
-const labels={chat:'💬 Чат с ИИ',text:'📝 Текст',math:'🧮 Математика',image:'🎨 Изображение',project:'📚 Проект',presentation:'📊 Презентация',game:'🎮 Игра'};
-const prompts={chat:'Напишите вопрос.',text:'Опишите текст, который нужно написать.',math:'Пришлите условие задачи текстом.',image:'Опишите изображение.',project:'Напишите тему школьного проекта.',presentation:'Напишите тему презентации.',game:'Опишите игру (2–500 символов).'};
-const limits={chat:3000,text:1500,math:4000,image:1200,project:180,presentation:180,game:500};
+const labels={chat:'💬 Чат с ИИ',text:'📝 Текст',math:'🧮 Математика',image:'🎨 Изображение',project:'📚 Проекты'};
+const prompts={chat:'Напишите вопрос.',text:'Опишите текст, который нужно написать.',math:'Пришлите условие задачи текстом.',image:'Опишите изображение.',project:'Напишите тему школьного проекта.'};
+const limits={chat:3000,text:1500,math:4000,image:1200,project:180};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const idPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const fail=(status)=>Object.assign(Error('studio request failed'),{status});
@@ -67,11 +67,7 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
    if(!m)throw fail(502);
    return {files:[{name:'NEXORA.'+(m[1]==='jpeg'?'jpg':m[1]),base64:m[2],mime:'image/'+m[1]}]};
   }
-  if(kind==='game'){
-   const d=await request(account,'lobby','/api/game/code',{idea:prompt,dimension:p.dimension||'auto'},600000);
-   if(!d.ok||typeof d.html!=='string')throw fail(502);
-   return {text:'Готовая игра в HTML. Скачайте и откройте файл в браузере. Запускайте только игры, которым доверяете.',files:[{name:'NEXORA-game.html',mime:'text/html',base64:Buffer.from(d.html).toString('base64')}]};
-  }
+  if(kind==='game')throw fail(410);
   if(kind==='project'||kind==='presentation'){
    const requestId=randomUUID();
    const started=await request(account,'project','/api/generate-project/start',{topic:prompt,slidesCount:p.slidesCount||12,firstName:p.firstName||'',lastName:p.lastName||'',className:p.className||'',school:p.school||'',productType:p.productType||'',style:p.style||'',extraRequirements:p.extraRequirements||'',requestId},45000);
@@ -79,9 +75,9 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
    await progress(projectProgress(started,requestId,kind));
    const result=await projectResult(account,requestId,progress);
    const files=Array.isArray(result.files)?result.files:[];
-   const selected=kind==='presentation'?files.filter(f=>/^Презентация.*\.(pptx|pdf)$/i.test(f.name)):files;
+   const selected=files;
    if(!selected.length)throw fail(502);
-   return {text:kind==='presentation'?'Презентация готова.':'Материалы проекта готовы.',files:selected};
+   return {text:'Материалы проекта готовы.',files:selected};
   }
   throw fail(400);
  }
@@ -99,7 +95,7 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
 export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerAccount,generate,status,sendText,editText,sendFile,now=Date.now}){
  const active=new Set(),wizard=createTelegramWizard({sendText,now});
  const loginRows=[...(registerAccount?[[{text:'✅ Создать аккаунт в Telegram',callback_data:'gen_register'}]]:[]),[{text:'🔗 У меня уже есть аккаунт на сайте',url:'https://nexora-lobby.onrender.com/telegram-link'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
- const menuRows=[[{text:'💬 Чат',callback_data:'gen_chat'},{text:'📝 Текст',callback_data:'gen_text'}],[{text:'🎨 Изображение',callback_data:'gen_image'},{text:'🧮 Математика',callback_data:'gen_math'}],[{text:'📚 Проект',callback_data:'gen_project'},{text:'📊 Презентация',callback_data:'gen_presentation'}],[{text:'🎮 Игра',callback_data:'gen_game'}],[{text:'💳 Мой баланс',callback_data:'gen_balance'},{text:'🔗 Связать аккаунт',callback_data:'gen_link'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
+ const menuRows=[[{text:'💬 Чат',callback_data:'gen_chat'},{text:'📝 Текст',callback_data:'gen_text'}],[{text:'🎨 Изображение',callback_data:'gen_image'},{text:'🧮 Математика',callback_data:'gen_math'}],[{text:'📚 Проекты',callback_data:'gen_project'}],[{text:'💳 Мой баланс',callback_data:'gen_balance'},{text:'🔗 Связать аккаунт',callback_data:'gen_link'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
  const say=(chat,text,rows)=>sendText(chat,text,rows);
  const show=chat=>say(chat,'👋 NEXORA — ваш ИИ-помощник.\n\nВыберите, что хотите создать. Я задам вопросы, а готовый результат отправлю прямо сюда.',menuRows);
  async function deliver(chat,result){
@@ -153,7 +149,9 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
  async function handle({chatId,text,callback,updateId,name}){
   const chat=chatId,t=typeof text==='string'?text.trim():'';
   const cmd=t.match(/^\/([a-z]+)(?:@[A-Za-z0-9_]+)?(?:\s+([\s\S]*))?$/i);
-  const kind=callback?.startsWith('gen_')?callback.slice(4):cmd?.[1]?.toLowerCase();
+  const requested=callback?.startsWith('gen_')?callback.slice(4):cmd?.[1]?.toLowerCase();
+  const kind=requested==='presentation'?'project':requested;
+  if(kind==='game'){wizard.forget(chat);await say(chat,'Генерация игр отключена. Выберите другой инструмент.',menuRows);return true;}
   const prompt=cmd?.[2]?.trim()||'';
   if(callback==='studio'||callback==='menu'||['studio','menu','start','cancel'].includes(kind)){
    wizard.forget(chat);await show(chat);return true;
