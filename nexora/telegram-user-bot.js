@@ -1,5 +1,6 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {createTelegramStudioMenu} from './telegram-studios.js';
+import {projectPrices} from './project-prices.js';
 const SITE='https://nexora-lobby.onrender.com',CHANNEL='https://t.me/nexoratop',PATH='/telegram-user-webhook';
 const commands=[{command:'start',description:'Главное меню'},{command:'studio',description:'Открыть студии'},{command:'prices',description:'Стоимость проекта'},{command:'bonus',description:'Получить бонусы'},{command:'news',description:'Новости NEXORA'},{command:'help',description:'Помощь'},{command:'qr',description:'Сканировать QR для входа'}];
 const link=(text,path)=>({text,url:SITE+path}),button=(text,callback_data)=>({text,callback_data});
@@ -7,7 +8,7 @@ const back=[button('🏠 Главное меню','menu')];
 const screens={
  menu:{text:'👋 Добро пожаловать в NEXORA!\n\nСоздавайте школьные проекты и управляйте аккаунтом. Все остальные инструменты доступны на сайте. Выберите раздел:',rows:[[link('🚀 Открыть NEXORA','/')],[button('✨ Студии','studio'),button('💳 Стоимость проекта','prices')],[button('🎁 Бонусы','bonus'),button('❓ Помощь','help')],[button('📢 Новости','news')],[button('📷 Сканировать QR','qr')]]},
  studio:{text:'📚 Проекты NEXORA\n\nГенерации временно доступны на сайте после входа в аккаунт.',rows:[[link('📚 Проекты','/studio/project/')],[link('👤 Мой профиль','/profile')],[link('🌐 Все инструменты сайта','/')],back]},
- prices:{text:'💳 Стоимость школьного проекта — 299 ₽.\n\nВ Telegram предусмотрена покупка только проектов. Отдельная оплата проекта пока недоступна. Пакеты генераций и подписки в боте не продаются.',rows:[back]},
+ prices:{text:'💳 Стоимость школьного проекта — '+projectPrices.telegram+' ₽.\n\nВ Telegram предусмотрена покупка только проектов. Отдельная оплата проекта пока недоступна. Пакеты генераций и подписки в боте не продаются.',rows:[back]},
  bonus:{text:'🎁 Бонусные генерации\n\nВыполняйте доступные квесты, приглашайте друзей и получайте бонусы. Условия и статус заданий доступны на сайте.',rows:[[link('Открыть задания','/earn')],back]},
  news:{text:'📢 Новости NEXORA\n\nОбновления, анонсы и новые функции — в нашем официальном канале.',rows:[[{text:'Перейти в канал',url:CHANNEL}],back]},
  help:{text:'❓ Помощь\n\nДля начала откройте NEXORA и войдите в аккаунт. Выберите студию, опишите задачу и запустите генерацию. Баланс и тарифы доступны на сайте.\n\nЯ бот-навигатор: не принимаю пароли, платежи или файлы и не запускаю генерации в Telegram. Для общения с ИИ откройте NEXORA Chat.',rows:[[link('💬 Открыть чат с ИИ','/chat')],[link('🌐 На сайт','/')],back]}

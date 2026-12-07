@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {projectPrices} from './project-prices.js';
 export const plans=Object.freeze({mini:Object.freeze({amount:'99.00',credits:5}),pro:Object.freeze({amount:'299.00',credits:20}),max:Object.freeze({amount:'499.00',credits:50})});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
@@ -89,7 +90,7 @@ export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
 }
 export function mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly=false}){
  const guard=fn=>async(req,res)=>{res.set('Cache-Control','no-store');try{await fn(req,res);}catch(e){res.status(Number.isInteger(e.status)&&e.status>=400&&e.status<=599?e.status:503).json({error:e.status?e.message:'Оплата временно недоступна.'});}};
- app.get('/api/billing/config',guard(async(_req,res)=>res.json({enabled:billing.enabled&&!lobbyOnly,test:billing.mode==='test',plans})));
+ app.get('/api/billing/config',guard(async(_req,res)=>res.json({enabled:billing.enabled&&!lobbyOnly,test:billing.mode==='test',plans,projectPrices,projectCheckoutEnabled:false})));
  app.post('/api/billing/create',guard(async(req,res)=>{
   if(lobbyOnly)throw fail(403,'Откройте оплату в NEXORA Lobby.');
   if(!billing.enabled)throw fail(503,'Оплата пока не подключена.');

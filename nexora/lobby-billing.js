@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {plans} from './yookassa-billing.js';
+import {projectPrices} from './project-prices.js';
 
 const lobbyOrigin='https://nexora-lobby.onrender.com';
 const backendOrigin='https://vse-proekty-ian.onrender.com';
@@ -16,7 +17,7 @@ export function mountLobbyBillingRelay(app,{billing,projectAuthCall,takeRate,env
   try{
    if(!lobbyBillingOnly(env)||!equal(req.get('x-nexora-billing-key'),env.NEXORA_LOBBY_BILLING_KEY)||!req.is('application/json'))throw error(403,'Запрос отклонён.');
    const {action,userId,sessionId,packageId,orderId,id}=req.body||{};
-   if(action==='config')return res.json({enabled:billing.enabled&&billing.origin===lobbyOrigin,test:billing.mode==='test',plans});
+   if(action==='config')return res.json({enabled:billing.enabled&&billing.origin===lobbyOrigin,test:billing.mode==='test',plans,projectPrices,projectCheckoutEnabled:false});
    if(!billing.enabled||billing.origin!==lobbyOrigin)throw error(503,'Оплата NEXORA ещё не готова.');
    if(action==='admin-payments'){
     return res.json(await billing.adminPayments(id,req.body?.cursor));
