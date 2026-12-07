@@ -125,6 +125,22 @@ function projectCompletionStatus(project,notice){
   return issues.filter(Boolean).join(" ")||notice||"✅ Проект готов!";
 }
 
+function renderAdditionalProjectFiles(){
+  const target=document.getElementById("additionalProjectFiles");
+  if(!target)return;
+  target.replaceChildren();
+  const existing=new Set(["Презентация_проекта.pptx","Презентация_проекта.pdf","Индивидуальный_проект.docx","Проект_текст.pdf","Текст_защиты.pdf","Итоговый_продукт.pdf","Итоговый_продукт.png","Весь_проект.zip"]);
+  const files=Array.isArray(projectData?.files)?projectData.files:[];
+  for(const file of files){
+    if(!file?.base64||typeof file.name!=="string"||existing.has(file.name))continue;
+    const row=document.createElement("div");row.className="file";
+    const content=document.createElement("div"),title=document.createElement("b");
+    title.textContent="📄 "+file.name;content.append(title);
+    const button=document.createElement("button");button.type="button";button.textContent="Скачать";
+    button.addEventListener("click",()=>downloadFile(file.name));
+    row.append(content,button);target.append(row);
+  }
+}
 function showRestoredProject(){
   if(!projectData?.ai)return;
   const result=document.getElementById("projectResult");
@@ -137,6 +153,7 @@ function showRestoredProject(){
   document.getElementById("resultClass").textContent=projectData.className||"Не указан";
   document.getElementById("resultSchool").textContent=projectData.school||"Не указана";
   document.getElementById("resultSlides").textContent=projectData.slides+" слайдов";
+  renderAdditionalProjectFiles();
   result.style.display="block";
 }
 
@@ -290,6 +307,7 @@ try{
   document.getElementById("resultClass").textContent=projectData.className||"Не указан";
   document.getElementById("resultSchool").textContent=projectData.school||"Не указана";
   document.getElementById("resultSlides").textContent=projectData.slides+" слайдов";
+  renderAdditionalProjectFiles();
   result.style.display="block";btn.disabled=false;btn.textContent="🔄 СОЗДАТЬ ЕЩЁ РАЗ";
   result.scrollIntoView({behavior:"smooth",block:"nearest"});
 }catch(error){
@@ -348,6 +366,7 @@ async function editProject() {
 
     await saveFilesToIDB(data.files);
     saveProjectState();
+    renderAdditionalProjectFiles();
 
     document.getElementById("editInstruction").value = "";
     status.textContent = projectData.fileErrors.length
@@ -393,6 +412,7 @@ function resolveDownloadFile(files, requestedName){
 
   const exact = list.find(file => (file.name || file.filename) === requestedName && file.base64);
   if(exact) return exact;
+  if(Array.isArray(files))return null; // Never download a different companion under the requested name.
 
   const extension = requestedName.split(".").pop().toLowerCase();
   const byExtension = list.filter(file => String(file.name || file.filename || "").toLowerCase().endsWith("." + extension) && file.base64);
