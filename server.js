@@ -1,4 +1,5 @@
 import {academicPdf,academicDocx} from './academic-project-document.js';
+import {companionSpecs} from './project-companions.js';
 import {createBilling,mountBilling,verifyBillingReadiness} from './nexora/yookassa-billing.js';
 import {mountLobbyBillingRelay,lobbyBillingOnly} from './nexora/lobby-billing.js';
 import {badAnswer} from './nexora/deepseek-quality.js';
@@ -177,7 +178,7 @@ function normalizeSlideType(type, index) {
   return allowed.includes(type) ? type : (index === 0 ? 'cover' : 'cards');
 }
 
-const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных индивидуальных итоговых проектов. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, methods, significance, theory [{heading,text}], practice {method,materials,steps,result,limitations,sections:[{heading,text}]}, mainPoints, conclusion, sources [{title,url}], defenseQuestions [{question,answer}]. Пиши полноценный исследовательский текст на русском языке, доступный ученику указанного класса (по умолчанию 9). Введение: развёрнутая актуальность, проблема, цель, задачи, объект, предмет, гипотеза, методы, практическая значимость. Теория: ровно 4 содержательных подраздела с собственными тематическими заголовками, каждый 1800–2800 знаков, несколькими абзацами, без повторов. Практика: 4 подраздела по 1200–2000 знаков, раскрывающие назначение, целевую аудиторию, создание и применение проектного продукта, оценку и ограничения; опиши планируемое, а не выдуманные проведённые исследования. Заключение: 1200–2200 знаков, ответ на цель и задачи, выводы и ограничения. Актуальность: 1800–2500 знаков. Не вставляй конспект слайдов. Для сравнения используй реальные переданные данные. Не выдумывай опросы, эксперименты, статистику, источники или ссылки. Используй переносы строк между абзацами. Если данных практики нет, обозначь результат как планируемый.';
+const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных проектов, включая индивидуальные итоговые проекты. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, methods, significance, theory [{heading,text}], practice {method,materials,steps,result,limitations,sections:[{heading,text}]}, mainPoints, conclusion, appendices [{heading,text}], sources [{title,url}], defenseQuestions [{question,answer}]. Пиши полноценный исследовательский текст на русском языке, доступный ученику указанного класса (по умолчанию 9). Введение: развёрнутая актуальность, проблема, цель, задачи, объект, предмет, гипотеза, методы, практическая значимость. Теория: ровно 4 содержательных подраздела с собственными тематическими заголовками, каждый 1800–2800 знаков, несколькими абзацами, без повторов. Практика: 4 подраздела по 1200–2000 знаков, раскрывающие назначение, целевую аудиторию, создание и применение проектного продукта, оценку и ограничения; опиши планируемое, а не выдуманные проведённые исследования. Заключение: 1200–2200 знаков, ответ на цель и задачи, выводы и ограничения. Актуальность: 1800–2500 знаков. Для 9 класса ориентир пояснительной записки 10–25 страниц, для 11 класса 15–30 страниц; для 11 класса добавь глубину анализа, не повторяй текст ради объёма. Учитывай требования школы. В appendices добавь только уместные приложения: пустые анкеты, формы замеров, схемы, таблицы или инструкции по проверке; обозначь незаполненные данные, не выдумывай фото, код и результаты. В заключении дай вывод по каждой задаче. Не вставляй конспект слайдов. Для сравнения используй реальные переданные данные. Не выдумывай опросы, эксперименты, статистику, источники или ссылки. Используй переносы строк между абзацами. Если данных практики нет, обозначь результат как планируемый.';
 const PRODUCT_INSTRUCTIONS = 'Ты — дизайнер учебных проектных продуктов. Создай самостоятельный готовый материал, который можно использовать отдельно от презентации. Верни только JSON: format, title, subtitle, audience, sections [{heading,body}], steps, checklist, takeaway. Выбери подходящий формат: памятка, буклет, чек-лист, мини-гайд, карточки, инструкция. Материал должен целиком помещаться на ОДИН лист A4 и быть красивым и читаемым: ровно 3 коротких раздела, в каждом текст не длиннее 160 символов; до 3 коротких steps и до 3 коротких checklist по 85 символов; takeaway до 125 символов. Не выдумывай факты. Всё опирай на projectContent.';
 async function generateProjectContent(topic, body) {
   const raw=await aiJson(PROJECT_CONTENT_INSTRUCTIONS,{topic,student:{className:cleanText(body.className,30),school:cleanText(body.school,100)},requirements:cleanText(body.extraRequirements||body.requirements,1200)},55000);
@@ -190,6 +191,7 @@ async function generateProjectContent(topic, body) {
     practice:{method:normalizeText(practice.method||'',300),materials:normalizeText(practice.materials||'',350),steps:(Array.isArray(practice.steps)?practice.steps:[]).map(x=>normalizeText(x,240)).filter(Boolean).slice(0,8),result:normalizeText(practice.result||'',600),limitations:normalizeText(practice.limitations||'',600),sections:(Array.isArray(practice.sections)?practice.sections:[]).map(x=>({heading:normalizeText(x?.heading||'',100),text:cleanText(x?.text||'',3000)})).filter(x=>x.heading&&x.text).slice(0,4)},
     mainPoints:(Array.isArray(raw.mainPoints)?raw.mainPoints:[]).map(x=>normalizeText(x,240)).filter(Boolean).slice(0,8),
     conclusion:cleanText(raw.conclusion||'',3500),
+    appendices:(Array.isArray(raw.appendices)?raw.appendices:[]).map(x=>({heading:normalizeText(x?.heading||'',100),text:cleanText(x?.text||'',2500)})).filter(x=>x.heading&&x.text).slice(0,4),
     defenseQuestions:(Array.isArray(raw.defenseQuestions)?raw.defenseQuestions:[]).map(x=>({question:normalizeText(x?.question||'',220),answer:normalizeText(x?.answer||'',420)})).filter(x=>x.question&&x.answer).slice(0,10),
     sources:(Array.isArray(raw.sources)?raw.sources:[]).map(x=>({title:normalizeText(x?.title||'',180),url:cleanText(x?.url||'',500)})).filter(x=>x.title).slice(0,12)
   };
@@ -230,7 +232,7 @@ function createProductPdfBuffer(plan) {
 }
 
 
-const DEFENSE_INSTRUCTIONS = 'Ты — методист, который готовит школьника к защите индивидуального проекта. Верни только JSON: speech (связная речь на 3-5 минут, с приветствием, проблемой, целью, задачами, кратким содержанием, практической частью, демонстрацией итогового продукта и выводом), questions [{question,answer}] (минимум 5 вероятных вопросов комиссии с точными, понятными ответами). Используй только переданные сведения. Не утверждай, что опрос или эксперимент уже проведён, если это не подтверждено. Пиши естественно, без канцелярита, от первого лица ученика.';
+const DEFENSE_INSTRUCTIONS = 'Ты — методист, который готовит школьника к защите индивидуального проекта. Верни только JSON: speech (связная речь на 5–7 минут, ориентир 1,5–2 страницы A4, 600–850 слов, с пометками номеров слайдов, с приветствием, проблемой, целью, задачами, кратким содержанием, практической частью, демонстрацией итогового продукта и выводом), questions [{question,answer}] (минимум 5 вероятных вопросов комиссии с точными, понятными ответами). Используй только переданные сведения. Не утверждай, что опрос или эксперимент уже проведён, если это не подтверждено. Пиши естественно, без канцелярита, от первого лица ученика.';
 async function generateDefenseMaterial(topic,projectContent,plan,product) {
   // Leave time for the 45-second relay attempt and for provider fallback.
   const raw=await aiJson(DEFENSE_INSTRUCTIONS,{
@@ -1705,14 +1707,7 @@ async function buildFiles(plan, onFileReady = async () => {}) {
       mime: 'application/pdf',
       create: p=>academicPdf(p,PDF_FONT_PATH)
     },
-    {
-      name: 'Текст_защиты.pdf',
-      mime: 'application/pdf',
-      create: async p => {
-        if (p.defenseWarning && !p.defense) throw new Error(p.defenseWarning);
-        return createDefensePdfBuffer(p);
-      }
-    },
+    ...companionSpecs(plan,PDF_FONT_PATH),
   ];
 
   const results = await Promise.allSettled(specs.map(async (spec) => {
@@ -1727,6 +1722,8 @@ async function buildFiles(plan, onFileReady = async () => {}) {
 
   const files = [];
   const fileErrors = [];
+  if(!cleanText(plan.defense,9000))fileErrors.push({name:'Текст_защиты.pdf',message:'Речь для защиты не создана; не подменяем её фиктивным докладом.'});
+  if(!plan.projectContent?.defenseQuestions?.length)fileErrors.push({name:'Вопросы_комиссии.pdf',message:'Вопросы комиссии не созданы.'});
   for (let i = 0; i < results.length; i++) {
     const result = results[i];
     if (result.status === 'fulfilled' && Buffer.isBuffer(result.value.buffer) && result.value.buffer.length) {
