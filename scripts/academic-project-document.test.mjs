@@ -34,3 +34,18 @@ test('appendices are included only when present',()=>{
  const input={...plan,projectContent:{...plan.projectContent,appendices:[{heading:'Анкета',text:'Пустая форма для заполнения'}]}};
  const last=academicSections(input).at(-1);assert.equal(last.heading,'ПРИЛОЖЕНИЯ');assert.match(last.sub[0].heading,/Анкета/);
 });
+
+import {extendedProductSpecs,productHtml} from '../project-companions.js';
+import {supportedProductFormat} from '../project-recovery.js';
+test('extended products have their own editable files and safe offline HTML',async()=>{
+ const product={format:'Интерактивный плакат',title:'Тест <script>alert(1)</script>',subtitle:'Плакат',audience:'Учащиеся',fullSections:[{heading:'Раздел',text:'<img src=x onerror=alert(1)>'},{heading:'Два',text:'Материал'},{heading:'Три',text:'Вывод'}]};
+ assert.equal(supportedProductFormat('аналитический отчёт'),'Аналитический отчёт');
+ const html=productHtml(product).toString('utf8');
+ assert.match(html,/<details id="section-0"/);
+ assert.match(html,/&lt;script&gt;/);
+ assert.doesNotMatch(html,/<script>|<img src=x/);
+ const files=extendedProductSpecs({product});
+ assert.equal(files.length,2);
+ for(const file of files)assert.ok((await file.create()).length>100);
+ assert.deepEqual(extendedProductSpecs({product:{format:'Буклет'}}),[]);
+});
