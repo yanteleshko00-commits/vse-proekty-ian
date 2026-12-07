@@ -1,5 +1,5 @@
 import {academicPdf,academicDocx} from './academic-project-document.js';
-import {companionSpecs} from './project-companions.js';
+import {companionSpecs,companionPdf,productBlocks,extendedProductSpecs} from './project-companions.js';
 import {createBilling,mountBilling,verifyBillingReadiness} from './nexora/yookassa-billing.js';
 import {mountLobbyBillingRelay,lobbyBillingOnly} from './nexora/lobby-billing.js';
 import {badAnswer} from './nexora/deepseek-quality.js';
@@ -25,7 +25,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
 import { productIsBooklet, productPageSize, renderProductImageFallback } from './project-product-layout.js';
-import { presentationFromProject, productFromProject, supportedProductFormat } from './project-recovery.js';
+import { presentationFromProject, productFromProject, supportedProductFormat, extendedProductFormats } from './project-recovery.js';
 import { aliceProviderFromEnv, requestAliceAIText, requestAliceTextViaImageStudio } from './alice-provider.js';
 import {playableGameHTML,isWebGLGame} from './nexora/game-code.js';
 import {parseGameDesign} from './nexora/game-design.js';
@@ -179,7 +179,7 @@ function normalizeSlideType(type, index) {
 }
 
 const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных проектов, включая индивидуальные итоговые проекты. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, methods, significance, theory [{heading,text}], practice {method,materials,steps,result,limitations,sections:[{heading,text}]}, mainPoints, conclusion, appendices [{heading,text}], sources [{title,url}], defenseQuestions [{question,answer}]. Пиши полноценный исследовательский текст на русском языке, доступный ученику указанного класса (по умолчанию 9). Введение: развёрнутая актуальность, проблема, цель, задачи, объект, предмет, гипотеза, методы, практическая значимость. Теория: ровно 4 содержательных подраздела с собственными тематическими заголовками, каждый 1800–2800 знаков, несколькими абзацами, без повторов. Практика: 4 подраздела по 1200–2000 знаков, раскрывающие назначение, целевую аудиторию, создание и применение проектного продукта, оценку и ограничения; опиши планируемое, а не выдуманные проведённые исследования. Заключение: 1200–2200 знаков, ответ на цель и задачи, выводы и ограничения. Актуальность: 1800–2500 знаков. Для 9 класса ориентир пояснительной записки 10–25 страниц, для 11 класса 15–30 страниц; для 11 класса добавь глубину анализа, не повторяй текст ради объёма. Учитывай требования школы. В appendices добавь только уместные приложения: пустые анкеты, формы замеров, схемы, таблицы или инструкции по проверке; обозначь незаполненные данные, не выдумывай фото, код и результаты. В заключении дай вывод по каждой задаче. Не вставляй конспект слайдов. Для сравнения используй реальные переданные данные. Не выдумывай опросы, эксперименты, статистику, источники или ссылки. Используй переносы строк между абзацами. Если данных практики нет, обозначь результат как планируемый.';
-const PRODUCT_INSTRUCTIONS = 'Ты — дизайнер учебных проектных продуктов. Создай самостоятельный готовый материал, который можно использовать отдельно от презентации. Верни только JSON: format, title, subtitle, audience, sections [{heading,body}], steps, checklist, takeaway. Выбери подходящий формат: памятка, буклет, чек-лист, мини-гайд, карточки, инструкция. Материал должен целиком помещаться на ОДИН лист A4 и быть красивым и читаемым: ровно 3 коротких раздела, в каждом текст не длиннее 160 символов; до 3 коротких steps и до 3 коротких checklist по 85 символов; takeaway до 125 символов. Не выдумывай факты. Всё опирай на projectContent.';
+const PRODUCT_INSTRUCTIONS = 'Ты — дизайнер учебных проектных продуктов. Создай самостоятельный готовый материал, который можно использовать отдельно от презентации. Верни только JSON: format, title, subtitle, audience, sections [{heading,body}], steps, checklist, takeaway, fullSections [{heading,text}]. Выбери подходящий формат: Памятка, Буклет, Чек-лист, Мини-гайд, Карточки, Инструкция, Анкета, Справочник, Аналитический отчёт, Сценарий мероприятия, Бизнес-план, Экскурсионный маршрут, Сборник, Интерактивный плакат, Информационный сайт. Для расширенных форматов обязательно создай полноценное самостоятельное содержимое fullSections (3–8 разделов по 500–1500 знаков), для анкеты конкретные вопросы и варианты ответов без фиктивных результатов; для аналитического отчёта только подтверждённые данные или пустые формы и метод анализа, для сценария подробный ход мероприятия, для бизнес-плана обоснованные расчёты с явно обозначенными предположениями, для сайта содержательные разделы. Короткая версия для изображения или одностраничного продукта: ровно 3 коротких раздела, в каждом текст не длиннее 160 символов; до 3 коротких steps и до 3 коротких checklist по 85 символов; takeaway до 125 символов. Не выдумывай факты. Всё опирай на projectContent.';
 async function generateProjectContent(topic, body) {
   const raw=await aiJson(PROJECT_CONTENT_INSTRUCTIONS,{topic,student:{className:cleanText(body.className,30),school:cleanText(body.school,100)},requirements:cleanText(body.extraRequirements||body.requirements,1200)},55000);
   const practice=raw.practice&&typeof raw.practice==='object'?raw.practice:{};
@@ -219,10 +219,15 @@ async function generateFinalProduct(topic, projectContent, requestedFormat='') {
     steps:material(raw.steps),checklist:material(raw.checklist),
     takeaway:normalizeText(raw.takeaway||projectContent.conclusion,125)
   };
+  if(extendedProductFormats.includes(product.format)){
+    product.fullSections=(Array.isArray(raw.fullSections)?raw.fullSections:[]).map(x=>({heading:normalizeText(x?.heading||'',100),text:cleanText(x?.text||'',3000)})).filter(x=>x.heading&&x.text).slice(0,8);
+    if(product.fullSections.length<3){if(format)throw new Error('Не удалось создать полный материал выбранного формата.');product.format='Памятка';delete product.fullSections;}
+  }
   if(product.sections.length<2||(!product.steps.length&&!product.checklist.length))throw new Error('В материалах проекта недостаточно сведений для практического продукта.');
   return product;
 }
 function createProductPdfBuffer(plan) {
+  if(plan.product.fullSections?.length)return companionPdf(plan.product.title,productBlocks(plan.product),PDF_FONT_PATH);
   return new Promise((resolve,reject)=>{
     const layout=productIsBooklet(plan.product)?'landscape':'portrait';
     const doc=new PDFDocument({size:'A4',layout,margin:0,info:{Title:plan.product.title,Author:'Все проекты #Ian'}}),chunks=[];
@@ -1708,6 +1713,7 @@ async function buildFiles(plan, onFileReady = async () => {}) {
       create: p=>academicPdf(p,PDF_FONT_PATH)
     },
     ...companionSpecs(plan,PDF_FONT_PATH),
+    ...extendedProductSpecs(plan),
   ];
 
   const results = await Promise.allSettled(specs.map(async (spec) => {
