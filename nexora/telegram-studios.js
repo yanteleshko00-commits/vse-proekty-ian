@@ -10,6 +10,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const idPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const fail=(status)=>Object.assign(Error('studio request failed'),{status});
 const safeFile=name=>String(name||'material').replace(/[\\/\x00-\x1f]/g,'_').slice(0,120)||'material';
+export function projectProgress(job={},id='',kind='project'){
+ const completed=job.status==='completed';
+ const percent=completed?100:Math.max(0,Math.min(99,Math.floor(Number(job.progress)||0)));
+ const filled=Math.floor(percent*16/100);
+ const stage=completed?'✅ Материалы готовы':String(job.message||'🧩 Формируем структуру проекта').replace(/[\r\n]+/g,' ').slice(0,180);
+ return '▓'.repeat(filled)+'░'.repeat(16-filled)+' '+percent+'%\n\n'+stage+(completed?'':'\n\n⏳ Генерация материалов')+(id?'\n\nНомер задания: '+id+'\n/status '+id:'');
+}
 function splitText(value){
  const chars=Array.from(String(value||'').trim()),out=[];
  for(let i=0;i<chars.length;i+=1700)out.push(chars.slice(i,i+1700).join(''));
@@ -32,12 +39,14 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
   return boundedJSON(r);
  }
  async function projectResult(account,id,progress){
+  let previous='';
   for(let i=0;i<240;i++){
    await sleep(5000);
    const p=await request(account,'project','/api/generation-jobs/'+id,undefined,45000);
-   if(p.status==='failed')throw fail(502);
+   if(['failed','interrupted'].includes(p.status))throw fail(502);
+   const display=projectProgress(p,id);
+   if(display!==previous){await progress(display);previous=display;}
    if(p.status==='completed'&&p.result)return p.result;
-   if(i%12===11)await progress('⏳ Проект ещё создаётся: '+Math.max(0,Math.min(99,Number(p.progress)||0))+'%.');
   }
   throw fail(504);
  }
@@ -67,7 +76,7 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
    const requestId=randomUUID();
    const started=await request(account,'project','/api/generate-project/start',{topic:prompt,slidesCount:p.slidesCount||12,firstName:p.firstName||'',lastName:p.lastName||'',className:p.className||'',school:p.school||'',productType:p.productType||'',style:p.style||'',extraRequirements:p.extraRequirements||'',requestId},45000);
    if(!idPattern.test(started.jobId||'')||started.jobId!==requestId)throw fail(502);
-   await progress('📌 Номер задания: '+requestId+'\nЕсли бот перезапустится, отправьте /status '+requestId);
+   await progress(projectProgress(started,requestId,kind));
    const result=await projectResult(account,requestId,progress);
    const files=Array.isArray(result.files)?result.files:[];
    const selected=kind==='presentation'?files.filter(f=>/^Презентация.*\.(pptx|pdf)$/i.test(f.name)):files;
@@ -81,12 +90,13 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
   const p=await request(account,'project','/api/generation-jobs/'+id,undefined,45000);
   if(p.status==='completed')return {text:'Материалы проекта готовы.',files:p.result?.files||[]};
   if(p.status==='failed')return {text:'Генерация завершилась ошибкой. Проверьте баланс перед повтором.'};
-  return {text:'⏳ Проект создаётся: '+Math.max(0,Math.min(99,Number(p.progress)||0))+'%.'};
+  if(p.status==='interrupted')return {text:'⚠️ Генерация прервалась. Проверьте баланс перед повторным запуском.'};
+  return {text:projectProgress(p,id)};
  }
  return {generate,status};
 }
 
-export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerAccount,generate,status,sendText,sendFile,now=Date.now}){
+export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerAccount,generate,status,sendText,editText,sendFile,now=Date.now}){
  const active=new Set(),wizard=createTelegramWizard({sendText,now});
  const loginRows=[...(registerAccount?[[{text:'✅ Создать аккаунт в Telegram',callback_data:'gen_register'}]]:[]),[{text:'🔗 У меня уже есть аккаунт на сайте',url:'https://nexora-lobby.onrender.com/telegram-link'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
  const menuRows=[[{text:'💬 Чат',callback_data:'gen_chat'},{text:'📝 Текст',callback_data:'gen_text'}],[{text:'🎨 Изображение',callback_data:'gen_image'},{text:'🧮 Математика',callback_data:'gen_math'}],[{text:'📚 Проект',callback_data:'gen_project'},{text:'📊 Презентация',callback_data:'gen_presentation'}],[{text:'🎮 Игра',callback_data:'gen_game'}],[{text:'💳 Мой баланс',callback_data:'gen_balance'},{text:'🔗 Связать аккаунт',callback_data:'gen_link'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
@@ -115,8 +125,19 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
     await say(chat,'👤 '+account.user.name+'\nБесплатные генерации: '+(u.freeRequestsRemaining??0)+'\nПлатные и бонусные: '+(u.paidCredits??0)+'\nПодписка: '+(account.subscription?.active?'активна':'не активна'),menuRows);
     return;
    }
-   if(kind!=='status')await say(chat,'⏳ '+labels[kind]+' — запрос принят. Подождите результат в этом чате.');
-   const result=kind==='status'?await status(account,prompt):await generate(account,kind,prompt,t=>say(chat,t).catch(()=>{}));
+   let progressId=null,lastProgress='';
+   const isProject=kind==='project'||kind==='presentation';
+   const report=async(t)=>{
+    if(t===lastProgress)return;
+    try{
+     if(isProject&&progressId&&editText){await editText(chat,progressId,t);}
+     else{const msg=await say(chat,t);if(isProject&&msg?.message_id)progressId=msg.message_id;}
+     lastProgress=t;
+    }catch{}
+   };
+   if(isProject)await report(projectProgress());
+   else if(kind!=='status')await say(chat,'⏳ '+labels[kind]+' — запрос принят. Подождите результат в этом чате.');
+   const result=kind==='status'?await status(account,prompt):await generate(account,kind,prompt,report);
    await deliver(chat,result);
    if(kind!=='status')await say(chat,'✨ Что создадим дальше?',menuRows);
   }catch(e){
