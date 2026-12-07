@@ -15,7 +15,7 @@ export function projectProgress(job={},id='',kind='project'){
  const percent=completed?100:Math.max(0,Math.min(99,Math.floor(Number(job.progress)||0)));
  const filled=Math.floor(percent*16/100);
  const stage=completed?'✅ Материалы готовы':String(job.message||'🧩 Формируем структуру проекта').replace(/[\r\n]+/g,' ').slice(0,180);
- return '▓'.repeat(filled)+'░'.repeat(16-filled)+' '+percent+'%\n\n'+stage+(completed?'':'\n\n⏳ Генерация материалов')+(id?'\n\nНомер задания: '+id+'\n/status '+id:'');
+ return '█'.repeat(filled)+'░'.repeat(16-filled)+' '+percent+'%\n\n'+stage+(completed?'':'\n\n⏱️ Это займёт несколько минут')+(id?'\n\nНомер задания: '+id+'\n/status '+id:'');
 }
 function splitText(value){
  const chars=Array.from(String(value||'').trim()),out=[];
@@ -39,16 +39,24 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
   return boundedJSON(r);
  }
  async function projectResult(account,id,progress){
-  let previous='';
+  let previous='',temporaryFailures=0;
   for(let i=0;i<240;i++){
    await sleep(5000);
-   const p=await request(account,'project','/api/generation-jobs/'+id,undefined,45000);
+   let p;
+   try{
+    p=await request(account,'project','/api/generation-jobs/'+id,undefined,45000);
+    temporaryFailures=0;
+   }catch(e){
+    if(e.status&&![408,429,500,502,503,504].includes(e.status))throw e;
+    if(++temporaryFailures>=5)throw Object.assign(fail(504),{jobId:id});
+    continue;
+   }
    if(['failed','interrupted'].includes(p.status))throw fail(502);
    const display=projectProgress(p,id);
    if(display!==previous){await progress(display);previous=display;}
    if(p.status==='completed'&&p.result)return p.result;
   }
-  throw fail(504);
+  throw Object.assign(fail(504),{jobId:id});
  }
  async function generate(account,kind,input,progress=async()=>{}){
   const p=typeof input==='string'?{prompt:input}:input||{};
@@ -154,6 +162,7 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
    const code=e.status;
    if(code===401)await say(chat,'🔐 У вас ещё нет связанного аккаунта NEXORA. Создайте его прямо здесь или привяжите уже существующий аккаунт сайта. После этого снова выберите генератор.',loginRows).catch(()=>{});
    else if(code===402)await say(chat,'💳 Генерации закончились. Пополните общий баланс на сайте.',[[{text:'Открыть тарифы',url:'https://nexora-lobby.onrender.com/billing.html'}]]).catch(()=>{});
+   else if(idPattern.test(e.jobId||''))await say(chat,'⚠️ Связь с генератором временно потеряна. Не запускайте проект повторно: проверьте статус существующего задания.',[[{text:'🔄 Проверить статус',callback_data:'profile_job_'+e.jobId}]]).catch(()=>{});
    else await say(chat,code===429?'Слишком много запросов. Попробуйте позже.':'⚠️ Не удалось получить результат. Проверьте баланс или статус задания перед повтором.',menuRows).catch(()=>{});
   }finally{
    if(account?.user?.id&&account.sessionId)await revokeAccount(account).catch(()=>{});

@@ -135,9 +135,9 @@ test('Telegram account linking API rejects a cross-origin request',async()=>{
 });
 
 test('Project progress displays actual backend values and edits one message',async()=>{
- assert.match(projectProgress({progress:50,message:'Создаём презентацию'}),/^▓{8}░{8} 50%/);
+ assert.match(projectProgress({progress:50,message:'Создаём презентацию'}),/^█{8}░{8} 50%/);
  assert.match(projectProgress({progress:100,status:'running'}),/99%/);
- assert.match(projectProgress({status:'completed'}),/^▓{16} 100%/);
+ assert.match(projectProgress({status:'completed'}),/^█{16} 100%/);
  const messages=[],edits=[];
  const menu=createTelegramStudioMenu({
   resolveAccount:async()=>({user:{id:'u'},sessionId:'s'}),revokeAccount:async()=>{},
