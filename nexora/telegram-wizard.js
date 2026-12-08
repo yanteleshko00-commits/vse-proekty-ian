@@ -13,7 +13,7 @@ const questions={
  image:[entry('prompt','Опишите изображение, которое хотите получить.',1200),pick('style','Какой стиль?',choices(['Фотореализм','realistic'],['Иллюстрация','illustration'],['Аниме','anime'],['Кино','cinematic'])),pick('ratio','Какой формат изображения?',choices(['Квадрат 1:1','square'],['Портрет 3:4','portrait'],['Альбом 4:3','landscape'],['Вертикальный 9:16','vertical'],['Широкий 16:9','wide']))],
  project:[entry('prompt','Какая тема школьного проекта?',180),...author,design,requirements]
 };
-const keyNames={prompt:'Тема / запрос',format:'Формат',size:'Объём',tone:'Стиль',language:'Язык',requirements:'Пожелания',grade:'Класс',kind:'Раздел',level:'Объяснение',style:'Оформление',ratio:'Пропорции',fullName:'Имя и фамилия',className:'Класс',school:'Школа',slidesCount:'Слайды',productType:'Продукт',extraRequirements:'Требования',dimension:'Тип игры'};
+const keyNames={prompt:'Тема / запрос',format:'Формат',size:'Объём',tone:'Стиль',language:'Язык',requirements:'Пожелания',grade:'Класс',kind:'Раздел',level:'Объяснение',style:'Оформление',ratio:'Пропорции',fullName:'Имя и фамилия',className:'Класс',school:'Школа',extraRequirements:'Требования',dimension:'Тип игры'};
 const button=(text,callback_data)=>({text,callback_data});
 const token=()=>randomBytes(6).toString('hex');
 const MAX_PENDING=5000;

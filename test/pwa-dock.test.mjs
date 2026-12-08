@@ -29,16 +29,21 @@ test('dock only in standalone, seven links, center lobby, viewport fit', {timeou
 
  if(id==='project'){
   const footer=await page.locator('.nx-project-footer .nx-footer-links').evaluate(el=>{const s=getComputedStyle(el);return {background:s.backgroundColor,filter:s.backdropFilter||s.webkitBackdropFilter};});assert.equal(footer.background,'rgba(0, 0, 0, 0)','footer must not inherit header glass');assert.ok(!footer.filter||footer.filter==='none');
-  const picker=page.locator('#nx-product-glass');assert.equal(await picker.count(),1);
-  if(!installed)assert.equal(await picker.isVisible(),false);
-  else{
-   await picker.waitFor({state:'visible'});assert.equal(await picker.locator('button').count(),7);
-   await picker.getByRole('button',{name:'Буклет',exact:true}).click();
-   assert.equal(await page.locator('#productType').inputValue(),'Буклет');
-   assert.equal(await picker.getByRole('button',{name:'Буклет',exact:true}).getAttribute('aria-pressed'),'true');
-   await page.locator('#productType').evaluate(el=>{el.value='Памятка';el.dispatchEvent(new Event('change',{bubbles:true}));});
-   assert.equal(await picker.getByRole('button',{name:'Памятка',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#nx-product-glass').count(),0,'no product picker in either mode');
+  assert.equal(await page.locator('#slides').inputValue(),'12');
+  assert.equal(await page.locator('#productType').inputValue(),'');
+  assert.equal(await page.locator('#slides').isVisible(),false);
+  assert.equal(await page.locator('#productType').isVisible(),false);
+  await page.locator('#topic').fill('Солнечная энергия');
+  await page.evaluate(()=>window.startProjectQuiz());
+  const quiz=page.locator('#nxq-project');await quiz.waitFor({state:'visible'});
+  for(const question of ['В каком ты классе?','Как тебя зовут?','В какой школе ты учишься?','Какие дополнительные требования?']){
+   assert.equal(await page.locator('#nxqp-question').textContent(),question);
+   if(question!=='Какие дополнительные требования?')await page.locator('#nxqp-skip').click();
   }
+  assert.match(await page.locator('#nxqp-next').textContent(),/Создать проект/);
+  // Do not submit a generation during browser QA.
+
  }
  console.log('PASS',engine.name(),id,installed?'installed':'browser');await page.close();}
  if(installed){
