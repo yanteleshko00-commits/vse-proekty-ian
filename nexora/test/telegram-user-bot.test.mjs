@@ -300,3 +300,28 @@ test('Private Telegram final-generation endpoint fails closed without confirmed 
  async function call(key){let status=200;const res={set(){},status(n){status=n;return this;},json(){return this;}};await handler({get:()=>key,is:()=>true,body:{action:'final-start',chat:7,id:paymentId,params:{}}},res);return status;}
  assert.equal(await call('wrong'),403);assert.equal(await call(env.NEXORA_LOBBY_BILLING_KEY),404);assert.equal(generated,0);
 });
+
+test('Quick Telegram commands are not dropped and callback acknowledgement does not block the reply',async()=>{
+ const calls=[];let webhook='',secret='',clock=1700000000000,releaseAck;
+ const ackGate=new Promise(resolve=>{releaseAck=resolve;});
+ const bot=createTelegramUserBot({env:{TELEGRAM_BOT_TOKEN:'12345:'+ 'x'.repeat(35)},now:()=>clock,fetcher:async(url,opts)=>{
+  const method=url.split('/').pop(),body=JSON.parse(opts.body);calls.push({method,body});
+  if(method==='setWebhook'){webhook=body.url;secret=body.secret_token;}
+  if(method==='answerCallbackQuery')await ackGate;
+  return {ok:true,json:async()=>({ok:true,result:method==='getMe'?{is_bot:true,username:'TestNexoraBot'}:method==='getWebhookInfo'?{url:webhook}:method==='getChatMember'?{status:'member'}:true})};
+ }});
+ await bot.setup();
+ const message={chat:{id:42,type:'private'},from:{id:42,is_bot:false}};
+ async function ask(u){let status;await bot.handle({method:'POST',headers:{'x-telegram-bot-api-secret-token':secret}},{},new URL(webhook),{readJson:async()=>u,send:(_res,s)=>{status=s}});return status;}
+ try{
+  const first=ask({update_id:1,callback_query:{id:'query1',from:message.from,message,data:'bonus'}});
+  const second=ask({update_id:2,message:{...message,text:'/news'}});
+  await new Promise(resolve=>setImmediate(resolve));
+  const replies=calls.filter(c=>c.method==='sendMessage');
+  assert.equal(replies.length,2);
+  assert.match(replies[0].body.text,/Бонусные/);
+  assert.match(replies[1].body.text,/Новости NEXORA/);
+  assert.equal(calls.filter(c=>c.method==='getChatMember'&&c.body.user_id===42).length,2);
+  assert.deepEqual(await Promise.all([first,second]),[200,200]);
+ }finally{releaseAck();}
+});

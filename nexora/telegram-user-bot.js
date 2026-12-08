@@ -31,7 +31,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
  const enabled=/^\d+:[A-Za-z0-9_-]{20,}$/.test(token);
  const secret=createHmac('sha256',token).update('nexora-user-webhook-v1').digest('hex');
  const methods=new Set(['getMe','getWebhookInfo','setWebhook','setMyCommands','setMyName','getChat','setChatTitle','setChatDescription','setMyDescription','setMyShortDescription','setChatMenuButton','sendMessage','editMessageText','answerCallbackQuery','getChatMember']);
- const seen=new Map(),visitors=new Map();let active=0,windowStart=0,windowCount=0,identity=null,identityPromise=null,identityRetry=0;
+ const seen=new Map(),chatQueues=new Map(),visitorWindows=new Map();let active=0,windowStart=0,windowCount=0,identity=null,identityPromise=null,identityRetry=0;
  async function api(method,body={}){
   if(!enabled||!methods.has(method))throw Error('bot_unavailable');
   try{
@@ -66,7 +66,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
  }
  const projectFlow=generation?.checkout?createTelegramProjectFlow({
   request:generation.checkout,now,sendPhoto,sendFile,
-  getBotUsername:async()=>{const info=await api('getMe');if(!info?.is_bot||!/^[A-Za-z0-9_]{5,32}$/.test(info.username||''))throw Error('bot_unavailable');return info.username;},
+  getBotUsername:async()=>{if(identity?.username)return identity.username;const info=await api('getMe');if(!info?.is_bot||!/^[A-Za-z0-9_]{5,32}$/.test(info.username||''))throw Error('bot_unavailable');identity={username:info.username,id:info.id};return info.username;},
   sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),
   editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}})
  }):null;
@@ -145,7 +145,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   if(bot?.is_bot!==true||!/^\w{5,32}$/.test(bot.username||''))throw Error('bot_unavailable');
   identity={username:bot.username,id:bot.id};
   if(existing?.url&&existing.url!==SITE+PATH)return {ready:false,reason:'existing_webhook_conflict'};
-  await api('setWebhook',{url:SITE+PATH,secret_token:secret,max_connections:5,allowed_updates:['message','callback_query'],drop_pending_updates:false});
+  await api('setWebhook',{url:SITE+PATH,secret_token:secret,max_connections:15,allowed_updates:['message','callback_query'],drop_pending_updates:false});
   const settings=await Promise.allSettled([
    api('setMyCommands',{commands:botCommands,scope:{type:'all_private_chats'}}),
    api('setMyDescription',{description:studioMenu?'NEXORA — школьные проекты, профиль, баланс и история покупок в Telegram. Математика, русский язык, изображения и чат доступны на сайте.':'NEXORA — студии ИИ для проектов и изображений. Откройте меню, узнайте о тарифах и бонусах, перейдите к генерации на сайте.'}),
@@ -168,17 +168,25 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   if(!Number.isSafeInteger(u?.update_id))return reply(400);
   const cb=u.callback_query,m=cb?.message||u.message,from=cb?.from||m?.from;
   if(m?.chat?.type!=='private'||!Number.isSafeInteger(m.chat.id)||from?.is_bot||from?.id!==m.chat.id)return reply(200);
-  const t=now();prune(seen,t-3600000,5000);prune(visitors,t-60000,5000);
+  const t=now();prune(seen,t-3600000,5000);
   if(seen.has(u.update_id))return reply(200);
-  if(t-windowStart>=60000){windowStart=t;windowCount=0;}
-  if(active>=5||windowCount>=120)return reply(429);
-  if(visitors.has(m.chat.id)&&t-visitors.get(m.chat.id)<900){
-   if(studioMenu||m.web_app_data||cb?.data==='qr'||(String(cb?.data||'').startsWith('nxcheck_')||String(cb?.data||'').startsWith('nxlinkcheck_'))||String(m.text||'').startsWith('/start ')||String(m.text||'').startsWith('/qr'))return reply(429);
-   seen.set(u.update_id,t);if(cb?.id)await api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});return reply(200);
-  }
-  seen.set(u.update_id,t);visitors.set(m.chat.id,t);windowCount++;active++;
+  if(t-windowStart>=60000){windowStart=t;windowCount=0;for(const [id,w] of visitorWindows)if(t-w.start>=60000)visitorWindows.delete(id);}
+  const chatId=m.chat.id;
+  let queue=chatQueues.get(chatId),visitor=visitorWindows.get(chatId);
+  if(!visitor||t-visitor.start>=60000)visitor={start:t,count:0};
+  // Keep the webhook bounded while allowing different chats to run concurrently.
+  // Never discard quick legitimate commands; serialize steps within each chat.
+  if(active>=15||windowCount>=240||visitor.count>=60||(queue?.pending||0)>=4)return reply(429);
+  if(!queue){queue={tail:Promise.resolve(),pending:0};chatQueues.set(chatId,queue);}
+  const previous=queue.tail;
+  let release;
+  queue.tail=new Promise(resolve=>{release=resolve;});
+  queue.pending++;
+  seen.set(u.update_id,t);visitor.count++;visitorWindows.set(chatId,visitor);windowCount++;active++;
+  // Dismiss Telegram's button spinner immediately, without delaying the actual reply.
+  if(cb?.id)void api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});
   try{
-   if(cb?.id)await api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});
+   await previous;
    if(await handleLink(m,from,cb))return reply(200);
    if(await handleLogin(m,from,cb))return reply(200);
    // Check every private update, including old buttons and previously registered users.
@@ -198,7 +206,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   }catch{
    // Avoid re-sending a possibly delivered message after an ambiguous timeout.
    return reply(200);
-  }finally{active--;}
+  }finally{active--;queue.pending--;release();if(queue.pending===0)chatQueues.delete(chatId);}
  }
  return {handle,setup,enabled,loginInfo};
 }
