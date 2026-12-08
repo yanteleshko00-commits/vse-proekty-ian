@@ -82,8 +82,8 @@ for(const [name,root,entry,selector] of pages){
         if(theme.tile){assert.equal(theme.tile.bg,'rgba(0, 0, 0, 0)',name+' flat list');assert.equal(theme.tile.border,'0px',name+' flat radius');}
        }
        if(name==='lobby'){
-        const cards=await page.evaluate(()=>{const grid=document.querySelector('#tools'),items=[...grid.querySelectorAll('a.tile')];return {count:items.length,columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,ratio:items.map(el=>{const b=el.getBoundingClientRect();return b.width/b.height}),radius:parseFloat(getComputedStyle(items[0]).borderRadius)};});
-        assert.equal(cards.count,7);assert.equal(cards.columns,viewport.width<=760?2:3);assert.ok(cards.ratio.every(r=>Math.abs(r-1)<.04),JSON.stringify(cards));assert.ok(cards.radius>=16);
+        const cards=await page.evaluate(()=>{const grid=document.querySelector('#tools'),items=[...grid.querySelectorAll('a.tile')];return {count:items.length,tools:items.map(el=>el.dataset.tool),columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,ratio:items.map(el=>{const b=el.getBoundingClientRect();return b.width/b.height}),radius:parseFloat(getComputedStyle(items[0]).borderRadius)};});
+        assert.equal(cards.count,6);assert.deepEqual(cards.tools.sort(),['chat','earn','image','math','project','text']);assert.equal(cards.columns,viewport.width<=760?2:3);assert.ok(cards.ratio.every(r=>Math.abs(r-1)<.04),JSON.stringify(cards));assert.ok(cards.radius>=16);
         const plans=await page.locator('.plan-grid .plan-card').evaluateAll(nodes=>nodes.map(el=>({title:el.querySelector('h3').textContent,price:el.querySelector('.plan-price').textContent,count:el.querySelector('.plan-count').textContent,bg:getComputedStyle(el).backgroundColor,radius:parseFloat(getComputedStyle(el).borderRadius)})));
         assert.deepEqual(plans.map(({title,price,count})=>[title,price,count]),[['Бесплатно','0 ₽','3'],['Mini','99 ₽','5'],['Pro','299 ₽','20'],['Max','499 ₽','50']]);
         assert.ok(plans.every(p=>p.bg!=='rgba(0, 0, 0, 0)'&&p.radius>=16),JSON.stringify(plans));

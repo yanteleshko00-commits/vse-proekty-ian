@@ -55,19 +55,21 @@ test('Lobby search, mobile geometry and tool navigation through actual gateway',
       const page=await context.newPage();
       await page.goto(lobby,{waitUntil:'domcontentloaded'});
       assert.equal(await page.locator('#greeting').innerText(),'От идеи\nк результату.');
-      assert.equal(await page.locator('#tools .tile:visible').count(),7);
+      assert.equal(await page.locator('#tools .tile:visible').count(),6);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow at '+width);
       const search=page.getByRole('searchbox');
-      for(const [query,key] of [['  ПРОФИЛЬ! ','profile'],['МАТЕМАТИКА!','math'],['квадратное уравнение','math'],['русский язык','text'],['афиша','image'],['слайды','project'],['заработок','earn']]){
+      for(const [query,key] of [['МАТЕМАТИКА!','math'],['квадратное уравнение','math'],['русский язык','text'],['афиша','image'],['слайды','project'],['заработок','earn']]){
         await search.fill(query);
         assert.deepEqual(await page.locator('#tools .tile:visible').evaluateAll(nodes=>nodes.map(el=>el.dataset.tool)),[key],query);
       }
+      await search.fill('ПРОФИЛЬ!');
+      assert.equal(await page.locator('#tools .tile:visible').count(),0,'Profile tile was removed');
       await search.fill('3d игра');
       assert.equal(await page.locator('#tools .tile:visible').count(),0,'Game Studio is temporarily hidden');
       await search.fill('несуществующий запрос');
       await page.locator('#search-empty').waitFor();
       await page.getByRole('button',{name:'Показать все инструменты'}).click();
-      assert.equal(await page.locator('#tools .tile:visible').count(),7);
+      assert.equal(await page.locator('#tools .tile:visible').count(),6);
       await search.fill('текст');
       await search.press('Escape');
       assert.equal(await search.inputValue(),'');
