@@ -273,7 +273,7 @@ test('Telegram checkout: only topic before blur, payment before questionnaire, p
  await ask('9А');assert.match(messages.at(-1).text,/имя и фамилию/);
  await ask('Иван Иванов');await ask('Школа 1');await press('tp_skip_'+paymentId);await settleTasks();
  assert.deepEqual(files,['project.pdf']);assert.deepEqual(actions.find(a=>a.action==='final-start').d.params,{firstName:'Иван',lastName:'Иванов',className:'9А',school:'Школа 1',extraRequirements:''});
- assert.ok(!messages.some(m=>/выберите дизайн|оформление предпочитаете/i.test(m.text)));
+ assert.ok(!messages.some(m=>/выберите дизайн|оформление предпочитаете|Шаг \d+ из \d+|\d+\/\d+/i.test(m.text)));
 });
 test('Telegram checkout verifies live YooKassa amount, owner and refund status before unlock',async()=>{
  const env={YOOKASSA_SHOP_ID:'123',YOOKASSA_SECRET_KEY:'live_test',PAYMENT_WEBHOOK_SECRET:'s'.repeat(32),YOOKASSA_MODE:'live',YOOKASSA_LIVE_APPROVED:'1',YOOKASSA_PUBLIC_PURCHASES:'1'};
