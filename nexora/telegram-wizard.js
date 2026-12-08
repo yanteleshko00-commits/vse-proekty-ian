@@ -3,7 +3,6 @@ import {randomBytes} from 'node:crypto';
 const pick=(key,label,options)=>({key,label,options});
 const entry=(key,label,max,optional=false)=>({key,label,max,optional});
 const choices=(...pairs)=>pairs.map(([label,value])=>({label,value}));
-const design=pick('style','Какое оформление предпочитаете?',choices(['Современное','современный минимализм'],['Учебное','строгий учебный стиль'],['Яркое','яркое оформление'],['На выбор ИИ','']));
 const requirements=entry('extraRequirements','Есть дополнительные требования? Напишите их или нажмите «Пропустить».',1200,true);
 const author=[entry('fullName','Имя и фамилия автора (необязательно).',120,true),entry('className','Класс или группа (необязательно).',30,true),entry('school','Школа / организация (необязательно).',100,true)];
 const questions={
@@ -11,7 +10,7 @@ const questions={
  text:[entry('prompt','На какую тему написать текст?',1500),pick('format','Какой текст нужен?',choices(['Сочинение','essay'],['Статья','article'],['Доклад','report'],['Пост','post'],['Рассказ','story'],['Свободный формат','free'])),pick('size','Какой объём?',choices(['Короткий','short'],['Средний','medium'],['Подробный','long'])),pick('tone','Какой стиль?',choices(['Нейтральный','neutral'],['Официальный','formal'],['Дружелюбный','friendly'],['Творческий','creative'],['Учебный','academic'])),pick('language','На каком языке?',choices(['Русский','ru'],['English','en'])),entry('requirements','Особые пожелания к тексту?',1300,true)],
  math:[entry('prompt','Напишите условие математической задачи.',4000),pick('grade','Выберите класс.',choices(...[5,6,7,8,9,10,11].map(n=>[String(n),n]))),pick('kind','Раздел математики?',choices(['Автоматически','auto'],['Алгебра','algebra'],['Геометрия','geometry'],['Вероятность и статистика','probability_statistics'])),pick('level','Уровень объяснения?',choices(['Понятно и по шагам','basic'],['Углублённо','advanced']))],
  image:[entry('prompt','Опишите изображение, которое хотите получить.',1200),pick('style','Какой стиль?',choices(['Фотореализм','realistic'],['Иллюстрация','illustration'],['Аниме','anime'],['Кино','cinematic'])),pick('ratio','Какой формат изображения?',choices(['Квадрат 1:1','square'],['Портрет 3:4','portrait'],['Альбом 4:3','landscape'],['Вертикальный 9:16','vertical'],['Широкий 16:9','wide']))],
- project:[entry('prompt','Какая тема школьного проекта?',180),...author,design,requirements]
+ project:[entry('prompt','Какая тема школьного проекта?',180),...author,requirements]
 };
 const keyNames={prompt:'Тема / запрос',format:'Формат',size:'Объём',tone:'Стиль',language:'Язык',requirements:'Пожелания',grade:'Класс',kind:'Раздел',level:'Объяснение',style:'Оформление',ratio:'Пропорции',fullName:'Имя и фамилия',className:'Класс',school:'Школа',slidesCount:'Слайды',productType:'Продукт',extraRequirements:'Требования',dimension:'Тип игры'};
 const button=(text,callback_data)=>({text,callback_data});
@@ -37,13 +36,13 @@ export function createTelegramWizard({sendText,now=Date.now}){
   const qs=questions[s.kind],q=qs[s.index];
   if(!q){
    const lines=qs.map(q=>{const value=s.answers[q.key];const name=q.options?.find(o=>o.value===value)?.label||value;return name===undefined||name===''?null:keyNames[q.key]+': '+String(name).slice(0,200);}).filter(Boolean);
-   await sendText(chat,'✅ Проверьте параметры\n\n'+lines.join('\n')+(s.kind==='project'?'\nСлайды: 12\nМатериалы: полный комплект':'')+'\n\nГенерация начнётся только после подтверждения.',[[button('✨ Создать','wiz_'+s.token+'_go')],...controls(s)]);
+   await sendText(chat,'✅ Проверьте параметры\n\n'+lines.join('\n')+(s.kind==='project'?'\nСлайды: 12\nМатериалы: полный комплект\nОформление: подберёт ИИ':'')+'\n\nГенерация начнётся только после подтверждения.',[[button('✨ Создать','wiz_'+s.token+'_go')],...controls(s)]);
    return;
   }
   const rows=[];
   if(q.options)for(let i=0;i<q.options.length;i+=2)rows.push(q.options.slice(i,i+2).map((o,j)=>button(o.label,'wiz_'+s.token+'_'+(i+j))));
   if(q.optional)rows.push([button('Пропустить','wiz_'+s.token+'_skip')]);
-  await sendText(chat,'Шаг '+(s.index+1)+' из '+qs.length+'\n\n'+q.label,[...rows,...controls(s,s.index>0)]);
+  await sendText(chat,q.label,[...rows,...controls(s,s.index>0)]);
  }
  async function start(chat,kind,prompt=''){
   if(!Object.hasOwn(questions,kind))return false;
@@ -65,7 +64,7 @@ export function createTelegramWizard({sendText,now=Date.now}){
    const action=m[2];
    if(action==='back'&&s.index>0){delete s.answers[questions[s.kind][--s.index].key];await screen(chat,s);return {handled:true};}
    if(action==='go'&&!q){
-    const params={...s.answers,...(s.kind==="project"?{slidesCount:12}:{})};
+    const params={...s.answers,...(s.kind==="project"?{slidesCount:12,style:''}:{})};
     if(Object.hasOwn(params,'fullName')){const [firstName='',...last]=String(params.fullName||'').trim().split(/\s+/);params.firstName=firstName;params.lastName=last.join(' ');delete params.fullName;}
     forget(chat);return {handled:true,request:{kind:s.kind,params}};
    }

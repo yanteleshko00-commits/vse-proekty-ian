@@ -78,7 +78,7 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
   if(kind==='game')throw fail(410);
   if(kind==='project'||kind==='presentation'){
    const requestId=randomUUID();
-   const started=await request(account,'project','/api/generate-project/start',{topic:prompt,slidesCount:12,firstName:p.firstName||'',lastName:p.lastName||'',className:p.className||'',school:p.school||'',productType:'',style:p.style||'',extraRequirements:p.extraRequirements||'',requestId},45000);
+   const started=await request(account,'project','/api/generate-project/start',{topic:prompt,slidesCount:12,firstName:p.firstName||'',lastName:p.lastName||'',className:p.className||'',school:p.school||'',productType:'',style:'',extraRequirements:p.extraRequirements||'',requestId},45000);
    if(!idPattern.test(started.jobId||'')||started.jobId!==requestId)throw fail(502);
    await progress(projectProgress(started,requestId,kind));
    const result=await projectResult(account,requestId,progress);
@@ -119,9 +119,17 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
   if(failed)await say(chat,'⚠️ Не удалось отправить '+failed+' файл(а). Для проектов можно повторно запросить /status с номером задания.');
   if(!delivered)throw fail(502);
  }
- async function run(chat,kind,prompt,updateId){
+ async function run(chat,kind,prompt,updateId,name){
   let account;
   try{
+   // Register idempotently before requesting the single-use webhook session.
+   // A failed session lookup consumes its update ID, so never retry it.
+   if(registerAccount&&kind==='project'){
+    const registered=await registerAccount(chat,name);
+    if(registered?.needsSubscription){
+     await say(chat,'Подпишитесь на канал NEXORA, затем повторите попытку.',[[{text:'📢 Подписаться',url:'https://t.me/nexoratop'}],[{text:'✅ Проверить подписку',callback_data:'subscription_check'}]]);return;
+    }
+   }
    account=await resolveAccount(chat,updateId);
    if(!account?.user?.id||!account.sessionId)throw fail(401);
    if(kind==='profile'||kind==='balance'){
@@ -217,7 +225,7 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
    request={kind:next.request.kind,prompt:next.request.params};
   }
   if(active.size>=4){await say(chat,'Все генераторы заняты. Повторите немного позже, выбрав генератор снова.',menuRows);return true;}
-  active.add(chat);void run(chat,request.kind,request.prompt,updateId);return true;
+  active.add(chat);void run(chat,request.kind,request.prompt,updateId,name);return true;
  }
  return {handle};
 }

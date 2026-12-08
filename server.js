@@ -1,4 +1,5 @@
 import {createBilling,mountBilling,verifyBillingReadiness} from './nexora/yookassa-billing.js';
+import {mountTelegramProjectCheckout} from './nexora/telegram-project-checkout.js';
 import {mountLobbyBillingRelay,lobbyBillingOnly} from './nexora/lobby-billing.js';
 import {badAnswer} from './nexora/deepseek-quality.js';
 import {enrichProjectInParallel} from './project-enrichment.js';
@@ -104,6 +105,7 @@ app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 const billing=createBilling({authOrigin:AUTH_PUBLIC_URL});
 mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly:lobbyBillingOnly()});
 mountLobbyBillingRelay(app,{billing,projectAuthCall,takeRate});
+mountTelegramProjectCheckout(app,{generateProject:(body,progress,onDraft)=>generateProject(body,progress,undefined,undefined,{telegram:true,onDraft}),personalizeDraft:personalizeTelegramDraft,sharp});
 void verifyBillingReadiness({authOrigin:AUTH_PUBLIC_URL});
 
 
@@ -1194,6 +1196,7 @@ function buildPptx(plan) {
         addText(slide, s.subtitle || s.body || plan.summary, 1.08, 4.35, 7.8, 0.9, { fontSize: 17, color: 'F0F4FC', valign: 'top' });
         addText(slide, '01  /  ' + String(plan.slides.length).padStart(2, '0'), 11.2, 6.88, 1.2, 0.22, { fontSize: 9, color: 'FFFFFF', align: 'right' });
       }
+      if(plan.telegramStudent)addText(slide,plan.telegramStudent,1.08,5.55,9.8,0.8,{fontSize:14,color:'FFFFFF',valign:'top'});
       return;
     }
 
@@ -1304,6 +1307,7 @@ async function createPptxBuffer(plan) {
 async function createDocxBuffer(plan) {
   const children = [
     new Paragraph({ text: plan.title, heading: HeadingLevel.TITLE }),
+    ...(plan.telegramStudent?[new Paragraph({text:plan.telegramStudent})]:[]),
     ...(plan.projectContent ? [new Paragraph({ text: 'Проблема', heading: HeadingLevel.HEADING_1 }), new Paragraph(plan.projectContent.problem), new Paragraph({ text: 'Цель', heading: HeadingLevel.HEADING_1 }), new Paragraph(plan.projectContent.goal), new Paragraph({ text: 'Задачи', heading: HeadingLevel.HEADING_1 }), ...plan.projectContent.tasks.map(x => new Paragraph({ text: x, bullet: { level: 0 } })), new Paragraph({ text: 'Теоретическая часть', heading: HeadingLevel.HEADING_1 }), ...plan.projectContent.theory.flatMap(x => [new Paragraph({ text: x.heading, heading: HeadingLevel.HEADING_2 }), new Paragraph(x.text)]), new Paragraph({ text: 'Практическая часть', heading: HeadingLevel.HEADING_1 }), new Paragraph(plan.projectContent.practice.method), ...plan.projectContent.practice.steps.map(x => new Paragraph({ text: x, bullet: { level: 0 } })), new Paragraph(plan.projectContent.practice.result), new Paragraph({ text: 'Заключение', heading: HeadingLevel.HEADING_1 }), new Paragraph(plan.projectContent.conclusion)] : []),
     new Paragraph({ text: plan.summary || '' }),
     new Paragraph({ text: 'Содержание презентации', heading: HeadingLevel.HEADING_1 })
@@ -1383,6 +1387,7 @@ function createPresentationPdfBuffer(plan) {
           height: 100,
           ellipsis: true
         });
+        if(plan.telegramStudent)fitText(plan.telegramStudent,52,410,820,75,15,'FFFFFF');
       } else if (slide.isProductSlide && slide.imageBytes) {
         const w = productIsBooklet(plan.product) ? 550 : 430;
         const x = 68+w;
@@ -1545,6 +1550,7 @@ function createPdfBuffer(plan) {
     // PDFKit's built-in fonts do not cover Cyrillic reliably; embed DejaVu Sans.
     if (fs.existsSync(PDF_FONT_PATH)) doc.font(PDF_FONT_PATH);
     doc.fontSize(24).fillColor('#244B83').text(plan.title);
+    if(plan.telegramStudent)doc.moveDown(0.5).fontSize(11).fillColor('#222222').text(plan.telegramStudent);
     doc.moveDown().fontSize(11).fillColor('#222222').text(plan.summary || '');
     plan.slides.forEach((s, i) => {
       doc.addPage();
@@ -1778,7 +1784,19 @@ function publicProject(plan) {
     ...(plan.imageWarning ? {imageWarning:plan.imageWarning} : {})
   };
 }
-async function generateProject(body, onProgress = () => {}, onCheckpoint = async () => {}, onFileReady = async () => {}) {
+function setTelegramStudent(plan,body){
+  const name=[cleanText(body.firstName,60),cleanText(body.lastName,60)].filter(Boolean).join(' ');
+  plan.telegramStudent=[name,cleanText(body.className,30)?'Класс: '+cleanText(body.className,30):'',cleanText(body.school,100)].filter(Boolean).join(' · ');
+}
+async function personalizeTelegramDraft(plan,body,onProgress){
+  if(!plan||plan.slides?.length!==12||!plan.product?.imageBytes||!plan.projectContent)throw Error('Draft unavailable');
+  setTelegramStudent(plan,body);
+  onProgress(85,'files','📦 Добавляем данные автора и собираем материалы...');
+  const built=await withTimeout(buildFiles(plan),55000,'Сборка файлов');
+  if(!built.files.some(f=>f.name==='Презентация_проекта.pptx'||f.name==='Презентация_проекта.pdf'))throw Error('Presentation unavailable');
+  return {project:publicProject(plan),files:built.files,fileErrors:built.fileErrors};
+}
+async function generateProject(body, onProgress = () => {}, onCheckpoint = async () => {}, onFileReady = async () => {}, options = {}) {
   const topic = cleanText(body.topic, 180);
   if (!topic) { const error = new Error('Укажи тему проекта или презентации.'); error.status = 400; throw error; }
   const count = 12; // All new school projects include exactly twelve slides.
@@ -1848,6 +1866,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   }
   plan.projectContent = projectContent;
   plan.product = product;
+  if(options.telegram)setTelegramStudent(plan,body);
   appendProductSlide(plan, product, count);
   await onCheckpoint({ stage: 'presentation-plan', project: publicProject(plan) });
 
@@ -1875,6 +1894,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   ));
   onProgress(78, 'images', '🖼️ Речь и изображения подготовлены, проверяем материалы...');
   await onCheckpoint({ stage: 'images-ready', project: publicProject(plan) });
+  if(options.onDraft)await options.onDraft(plan);
 
   // Stage 6: build deliverables independently so one broken format does not discard the others.
   onProgress(88, 'files', '📦 Собираем презентацию, документы и ZIP-архив...');

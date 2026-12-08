@@ -133,7 +133,7 @@ test('Project progress displays actual backend values and edits one message',asy
  const messages=[],edits=[];
  const menu=createTelegramStudioMenu({
   resolveAccount:async()=>({user:{id:'u'},sessionId:'s'}),revokeAccount:async()=>{},
-  generate:async(_a,_k,p,report)=>{assert.equal(p.firstName,'Иван');assert.equal(p.lastName,'Иванов');assert.equal(p.productType,undefined);assert.equal(p.slidesCount,12);await report(projectProgress({progress:50}));await report(projectProgress({status:'completed'}));return {text:'Готово'};},
+  generate:async(_a,_k,p,report)=>{assert.equal(p.firstName,'Иван');assert.equal(p.lastName,'Иванов');assert.equal(p.productType,undefined);assert.equal(p.slidesCount,12);assert.equal(p.style,'');await report(projectProgress({progress:50}));await report(projectProgress({status:'completed'}));return {text:'Готово'};},
   status:async()=>({text:'status'}),sendText:async(_chat,t,rows)=>{messages.push({t,rows});return {message_id:messages.length};},
   editText:async(_chat,id,t)=>edits.push({id,t}),sendFile:async()=>{}
  });
@@ -141,7 +141,7 @@ test('Project progress displays actual backend values and edits one message',asy
  const press=async label=>{const b=messages.at(-1).rows.flat().find(b=>b.text===label);assert.ok(b,label);await ask({callback:b.callback_data});};
  await ask({text:'/project Космос'});
  assert.match(messages.at(-1).t,/Имя и фамилия/);
- await ask({text:'Иван Иванов'});await press('Пропустить');await press('Пропустить');assert.match(messages.at(-1).t,/оформление/);await press('На выбор ИИ');await press('Пропустить');await press('✨ Создать');
+ await ask({text:'Иван Иванов'});await press('Пропустить');await press('Пропустить');await press('Пропустить');await press('✨ Создать');
  await new Promise(r=>setImmediate(r));
  const initial=messages.findIndex(m=>/0%/.test(m.t))+1;
  assert.ok(initial);assert.equal(edits.length,2);assert.ok(edits.every(e=>e.id===initial));
@@ -181,7 +181,7 @@ test('Telegram offers no package checkout links when project generation needs pa
  assert.ok(!JSON.stringify(messages).includes('billing.html'));
  await ask({text:'/project Космос'});
  const press=async(label)=>{const b=messages.at(-1).rows.flat().find(b=>b.text===label);assert.ok(b,label);await ask({callback:b.callback_data});};
- await ask({text:'Иван Иванов'});await press('Пропустить');await press('Пропустить');await press('На выбор ИИ');await press('Пропустить');await press('✨ Создать');
+ await ask({text:'Иван Иванов'});await press('Пропустить');await press('Пропустить');await press('Пропустить');await press('✨ Создать');
  await new Promise(r=>setImmediate(r));
  assert.match(messages.at(-1).text,/Пакеты генераций в Telegram не продаются/);
  assert.ok(!JSON.stringify(messages).includes('billing.html'));
@@ -222,4 +222,81 @@ test('Every private bot action requires current channel membership; failure neve
  member={status:'administrator'};assert.ok((await ask('/start')).reply_markup.keyboard);
  member={status:'creator'};assert.ok((await ask('/start')).reply_markup.keyboard);
  assert.ok(calls.filter(c=>c.method==='getChatMember').every(c=>c.body.chat_id==='@nexoratop'&&c.body.user_id===42));
+});
+
+test('Project wizard selects AI design automatically and provisions Telegram identity before the session',async()=>{
+ const messages=[],calls=[];
+ const menu=createTelegramStudioMenu({
+  registerAccount:async(id,name)=>{calls.push(['register',id,name]);return {ok:true};},
+  resolveAccount:async(id,updateId)=>{calls.push(['session',id,updateId]);return {user:{id:'u'},sessionId:'s'};},
+  revokeAccount:async()=>{},generate:async(_a,_k,p)=>{calls.push(['generate',p]);return {text:'Готово'};},status:async()=>{},
+  sendText:async(_chat,text,rows)=>{messages.push({text,rows});return {message_id:messages.length};},sendFile:async()=>{}
+ });
+ let updateId=0;const ask=x=>menu.handle({chatId:77,name:'Тест',updateId:++updateId,...x});
+ const press=async label=>{const b=messages.at(-1).rows.flat().find(b=>b.text===label);assert.ok(b,label);await ask({callback:b.callback_data});};
+ await ask({text:'/project Космос'});
+ await ask({text:'Иван Иванов'});await press('Пропустить');await press('Пропустить');await press('Пропустить');
+ assert.match(messages.at(-1).text,/Оформление: подберёт ИИ/);
+ assert.ok(!messages.some(m=>/Какое оформление предпочитаете/.test(m.text)));
+ await press('✨ Создать');await new Promise(r=>setImmediate(r));
+ assert.deepEqual(calls.map(x=>x[0]),['register','session','generate']);
+ assert.equal(calls[2][1].style,'');assert.equal(calls[2][1].slidesCount,12);
+});
+
+import {createTelegramProjectFlow} from '../telegram-project-flow.js';
+import {createTelegramProjectPayment,mountTelegramProjectCheckout} from '../telegram-project-checkout.js';
+const paymentId='12345678-1234-4234-8234-123456789abc';
+const settleTasks=async()=>{for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));};
+test('Telegram checkout: only topic before blur, payment before questionnaire, paid files after questions',async()=>{
+ const messages=[],photos=[],files=[],actions=[];let paid=false;
+ const flow=createTelegramProjectFlow({
+  request:async(action,chat,d)=>{actions.push({action,chat,d});
+   if(action==='preview-start')return {status:'completed',previews:['Текст','Слайды','Продукт'].map(name=>({name,base64:'YQ=='}))};
+   if(action==='pay')return {id:paymentId,url:'https://yookassa.ru/pay'};
+   if(action==='payment-status')return {id:paymentId,paid,status:paid?'succeeded':'pending'};
+   if(action==='final-status')throw Object.assign(Error('missing'),{status:404});
+   if(action==='final-start')return {status:'completed',files:[{name:'project.pdf',base64:'YQ=='}]};
+   throw Error(action);
+  },
+  sendText:async(_c,text,rows)=>{messages.push({text,rows});return {message_id:messages.length};},
+  sendPhoto:async(_c,name)=>photos.push(name),sendFile:async(_c,name)=>files.push(name),getBotUsername:async()=>'NexoraTestBot'
+ });
+ const ask=text=>flow.handle({chatId:7,text});const press=callback=>flow.handle({chatId:7,callback});
+ await ask('/project');assert.match(messages.at(-1).text,/тему/);
+ await ask('Космос');await settleTasks();assert.equal(photos.length,3);assert.equal(files.length,0);
+ assert.ok(!messages.some(m=>/В каком вы классе/.test(m.text)));
+ const payButton=messages.at(-1).rows[0][0];assert.match(payButton.text,/299/);
+ await press(payButton.callback_data);await settleTasks();assert.equal(files.length,0);
+ await press('tp_check_'+paymentId);await settleTasks();assert.match(messages.at(-1).text,/не подтверждён/);
+ assert.equal(await ask('9А'),false);assert.ok(!actions.some(a=>a.action==='final-start'));
+ paid=true;await press('tp_check_'+paymentId);await settleTasks();assert.match(messages.at(-1).text,/классе/);
+ await ask('9А');assert.match(messages.at(-1).text,/имя и фамилию/);
+ await ask('Иван Иванов');await ask('Школа 1');await press('tp_skip_'+paymentId);await settleTasks();
+ assert.deepEqual(files,['project.pdf']);assert.deepEqual(actions.find(a=>a.action==='final-start').d.params,{firstName:'Иван',lastName:'Иванов',className:'9А',school:'Школа 1',extraRequirements:''});
+ assert.ok(!messages.some(m=>/выберите дизайн|оформление предпочитаете|Шаг \d+ из \d+|\d+\/\d+/i.test(m.text)));
+});
+test('Telegram checkout verifies live YooKassa amount, owner and refund status before unlock',async()=>{
+ const env={YOOKASSA_SHOP_ID:'123',YOOKASSA_SECRET_KEY:'live_test',PAYMENT_WEBHOOK_SECRET:'s'.repeat(32),YOOKASSA_MODE:'live',YOOKASSA_LIVE_APPROVED:'1',YOOKASSA_PUBLIC_PURCHASES:'1'};
+ let provider;
+ const pay=createTelegramProjectPayment({env,fetcher:async(_url,opts)=>{
+  if(opts.method==='POST'){
+   const body=JSON.parse(opts.body);assert.equal(body.amount.value,'299.00');assert.equal(body.confirmation.return_url,'https://t.me/NexoraTestBot');
+   provider={id:paymentId,amount:body.amount,metadata:body.metadata,test:false,recipient:{account_id:'123'},status:'pending',paid:false,confirmation:{confirmation_url:'https://yookassa.ru/pay'}};
+  }
+  return {ok:true,json:async()=>provider};
+ }});
+ const order='22345678-1234-4234-8234-123456789abc';
+ const p=await pay.create(7,order,'Космос','NexoraTestBot');assert.equal(p.paid,false);assert.equal(p.url,'https://yookassa.ru/pay');
+ await assert.rejects(pay.status(8,paymentId),e=>e.status===404);
+ provider={...provider,status:'succeeded',paid:true};assert.equal((await pay.status(7,paymentId)).paid,true);
+ provider={...provider,refunded_amount:{currency:'RUB',value:'299.00'}};assert.equal((await pay.status(7,paymentId)).paid,false);
+ provider={...provider,test:true};await assert.rejects(pay.status(7,paymentId),e=>e.status===404);
+ provider={...provider,test:false,amount:{value:'1.00',currency:'RUB'}};await assert.rejects(pay.status(7,paymentId),e=>e.status===404);
+});
+test('Private Telegram final-generation endpoint fails closed without confirmed payment',async()=>{
+ const env={NEXORA_TELEGRAM_PROJECT_CHECKOUT:'1',NEXORA_LOBBY_BILLING_ONLY:'1',NEXORA_LOBBY_BILLING_KEY:'k'.repeat(32),YOOKASSA_SHOP_ID:'123',YOOKASSA_SECRET_KEY:'live_test',PAYMENT_WEBHOOK_SECRET:'s'.repeat(32),YOOKASSA_MODE:'live',YOOKASSA_LIVE_APPROVED:'1',YOOKASSA_PUBLIC_PURCHASES:'1'};
+ let handler,generated=0;
+ mountTelegramProjectCheckout({post:(_p,h)=>{handler=h;}},{env,generateProject:async()=>{generated++;},sharp:null,fetcher:async()=>({ok:true,json:async()=>({id:paymentId,status:'succeeded',paid:true})})});
+ async function call(key){let status=200;const res={set(){},status(n){status=n;return this;},json(){return this;}};await handler({get:()=>key,is:()=>true,body:{action:'final-start',chat:7,id:paymentId,params:{}}},res);return status;}
+ assert.equal(await call('wrong'),403);assert.equal(await call(env.NEXORA_LOBBY_BILLING_KEY),404);assert.equal(generated,0);
 });

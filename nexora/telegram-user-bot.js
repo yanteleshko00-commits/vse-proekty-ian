@@ -1,5 +1,6 @@
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {createTelegramStudioMenu} from './telegram-studios.js';
+import {createTelegramProjectFlow} from './telegram-project-flow.js';
 import {projectPrices} from './project-prices.js';
 const SITE='https://nexora-lobby.onrender.com',CHANNEL='https://t.me/nexoratop',PATH='/telegram-user-webhook';
 const commands=[{command:'start',description:'Главное меню'},{command:'studio',description:'Открыть студии'},{command:'prices',description:'Стоимость проекта'},{command:'bonus',description:'Получить бонусы'},{command:'news',description:'Новости NEXORA'},{command:'help',description:'Помощь'},{command:'qr',description:'Сканировать QR для входа'}];
@@ -57,6 +58,18 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   const r=await fetcher('https://api.telegram.org/bot'+token+'/sendDocument',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(90000)});
   const j=await r.json();if(!r.ok||j?.ok!==true)throw Error('telegram_error');
  }
+ async function sendPhoto(chatId,caption,bytes){
+  if(!enabled)throw Error('bot_unavailable');
+  const body=new FormData();body.set('chat_id',String(chatId));body.set('caption',caption+' — предпросмотр');body.set('photo',new Blob([bytes],{type:'image/jpeg'}),'preview.jpg');
+  const r=await fetcher('https://api.telegram.org/bot'+token+'/sendPhoto',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(45000)});
+  const j=await r.json();if(!r.ok||j?.ok!==true)throw Error('telegram_error');
+ }
+ const projectFlow=generation?.checkout?createTelegramProjectFlow({
+  request:generation.checkout,now,sendPhoto,sendFile,
+  getBotUsername:async()=>{const info=await api('getMe');if(!info?.is_bot||!/^[A-Za-z0-9_]{5,32}$/.test(info.username||''))throw Error('bot_unavailable');return info.username;},
+  sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),
+  editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}})
+ }):null;
  const studioMenu=generation?createTelegramStudioMenu({...generation,registerAccount:typeof generation.registerAccount==='function'?async(chat,name)=>{
   if(!await isSubscribed(chat))return {needsSubscription:true};
   return generation.registerAccount(chat,name);
@@ -176,10 +189,11 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
     return reply(200);
    }
    if(cb?.data==='qr'||(!cb&&route(m.text)==='qr')){await api('sendMessage',{chat_id:m.chat.id,text:'📷 Откройте сканер и наведите камеру на QR-код входа NEXORA. Подтверждайте только свой вход. После сканирования нажмите «Подтвердить мой вход» — браузер войдёт автоматически.',reply_markup:{keyboard:[[{text:'📷 Сканировать QR',web_app:{url:SITE+'/telegram-qr'}}]],resize_keyboard:true,one_time_keyboard:false}});return reply(200);}
+   if(projectFlow&&await projectFlow.handle({chatId:m.chat.id,text:m.text,callback:cb?.data}))return reply(200);
    if(studioMenu&&await studioMenu.handle({chatId:m.chat.id,text:m.text,callback:cb?.data,updateId:u.update_id,name:[from.first_name,from.last_name].filter(x=>typeof x==='string').join(' ').slice(0,120)}))return reply(200);
    const name=cb?(Object.hasOwn(screens,cb.data)?cb.data:'help'):route(m.text);
    const screen=screens[name];
-   await api('sendMessage',{chat_id:m.chat.id,text:studioMenu&&name==='help'?'❓ Создайте проект через /project или откройте профиль через /profile. Баланс общий: /balance. Другие генераторы доступны на сайте. Не отправляйте пароли или коды входа.':screen.text,reply_markup:{inline_keyboard:screen.rows},link_preview_options:{is_disabled:true}});
+   await api('sendMessage',{chat_id:m.chat.id,text:projectFlow&&name==='prices'?'💳 Полный школьный проект — 299 ₽. Сначала вводите тему, смотрите предварительные материалы, затем оплачиваете и заполняете данные.':projectFlow&&name==='help'?'❓ Отправьте /project, чтобы создать проект. Регистрация на сайте не нужна. После предпросмотра оплатите проект и укажите данные автора.':studioMenu&&name==='help'?'❓ Создайте проект через /project или откройте профиль через /profile. Баланс общий: /balance. Другие генераторы доступны на сайте. Не отправляйте пароли или коды входа.':screen.text,reply_markup:{inline_keyboard:screen.rows},link_preview_options:{is_disabled:true}});
    return reply(200);
   }catch{
    // Avoid re-sending a possibly delivered message after an ambiguous timeout.
