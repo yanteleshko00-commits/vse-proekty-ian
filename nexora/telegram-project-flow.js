@@ -1,0 +1,135 @@
+// All project questions other than the topic are gated by a server-verified payment.
+import {randomUUID} from 'node:crypto';
+import {projectProgress} from './telegram-studios.js';
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const fail=status=>Object.assign(Error('telegram_project_unavailable'),{status});
+const btn=(text,callback_data)=>({text,callback_data});
+const payRows=id=>[[btn('✅ Проверить оплату','tp_check_'+id)]];
+const fields=[['className','В каком вы классе?',30],['fullName','Введите имя и фамилию автора.',120],['school','Введите название школы.',100],['extraRequirements','Есть дополнительные требования?',1200]];
+export function createTelegramProjectClient({env=process.env,fetcher=fetch}={}){
+ const key=env.NEXORA_LOBBY_BILLING_KEY||'';
+ const endpoint='https://vse-proekty-ian.onrender.com/internal/telegram-project';
+ return async(action,chat,data={})=>{
+  if(env.NEXORA_TELEGRAM_PROJECT_CHECKOUT!=='1'||key.length<32)throw fail(503);
+  const r=await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-nexora-billing-key':key},body:JSON.stringify({action,chat,...data}),redirect:'error',signal:AbortSignal.timeout(45000)});
+  if(!r.ok)throw fail(r.status);
+  const d=await r.json();if(!d||typeof d!=='object')throw fail(502);return d;
+ };
+}
+export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,sendFile,getBotUsername,sleep=wait,now=Date.now}){
+ const states=new Map(),busy=new Set();
+ const say=(chat,text,rows)=>sendText(chat,text,rows);
+ function set(chat,s){s.at=now();states.set(chat,s);return s;}
+ function get(chat){const s=states.get(chat);if(s&&now()-s.at>3600000){states.delete(chat);return null;}return s;}
+ function run(chat,task,retryRows){
+  if(busy.has(chat))return false;
+  busy.add(chat);
+  void Promise.resolve().then(task).catch(async e=>{
+   await say(chat,e.status===429?'Сервис занят. Повторите попытку позже.':'⚠️ Не удалось завершить действие. Если вы уже оплатили, повторите проверку — повторно платить не нужно.',retryRows).catch(()=>{});
+  }).finally(()=>busy.delete(chat));return true;
+ }
+ async function poll(chat,action,key,start){
+  let j=start,id=null,previous='',errors=0;
+  for(let i=0;i<240;i++){
+   const msg=projectProgress(j);
+   if(previous!==msg){try{if(id&&editText)await editText(chat,id,msg);else{id=(await say(chat,msg))?.message_id;}previous=msg;}catch{}}
+   if(j.status==='completed')return j;
+   if(j.status==='failed')throw fail(502);
+   await sleep(5000);
+   try{j=await request(action,chat,key);errors=0;}catch(e){if(++errors>=5||[400,401,403,404].includes(e.status))throw e;}
+  }
+  throw fail(504);
+ }
+ async function preview(chat,topic){
+  const order=randomUUID();set(chat,{step:'preview',order});
+  await say(chat,'⏳ Создаём предварительную версию проекта по теме «'+topic+'».');
+  const started=await request('preview-start',chat,{order,topic});
+  const result=await poll(chat,'preview-status',{order},started);
+  if(!Array.isArray(result.previews)||result.previews.length!==3)throw fail(502);
+  for(const p of result.previews){
+   if(typeof p.base64!=='string'||p.base64.length>4_000_000)throw fail(502);
+   await sendPhoto(chat,p.name,Buffer.from(p.base64,'base64'));
+  }
+  set(chat,{step:'ready',order});
+  await say(chat,'🔒 Предварительная версия готова. После оплаты заполните данные автора и получите все файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
+ }
+ async function question(chat,s){
+  const f=fields[s.index];
+  await say(chat,'Шаг '+(s.index+1)+' из '+fields.length+'\n\n'+f[1],s.index===3?[[btn('Пропустить','tp_skip_'+s.id)]]:undefined);
+ }
+ async function deliver(chat,files,id){
+  if(!Array.isArray(files)||!files.length)throw fail(502);
+  let failed=0,sent=0;
+  for(const f of files.slice(0,20)){
+   if(typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64)){failed++;continue;}
+   const b=Buffer.from(f.base64,'base64');if(!b.length||b.length>40*1024*1024){failed++;continue;}
+   try{await sendFile(chat,String(f.name||'project').replace(/[\\/\x00-\x1f]/g,'_').slice(0,120),b);sent++;}catch{failed++;}
+  }
+  if(!sent)throw fail(502);
+  await say(chat,failed?'⚠️ Часть файлов не отправилась. Нажмите проверку оплаты для повторной доставки.':'✅ Ваш полный комплект готов! Все файлы без блюра.',payRows(id));
+ }
+ async function finish(chat,s){
+  const [firstName='',...last]=s.answers.fullName.split(/\s+/);
+  const params={firstName,lastName:last.join(' '),className:s.answers.className,school:s.answers.school,extraRequirements:s.answers.extraRequirements||''};
+  set(chat,{step:'final',id:s.id});
+  const started=await request('final-start',chat,{id:s.id,params});
+  const j=await poll(chat,'final-status',{id:s.id},started);
+  await deliver(chat,j.files,s.id);set(chat,{step:'done',id:s.id});
+ }
+ async function check(chat,id){
+  const p=await request('payment-status',chat,{id});
+  if(p.paid!==true){await say(chat,p.status==='canceled'?'Платёж отменён. Создайте новый проект.':'Платёж ещё не подтверждён ЮKassa. После оплаты нажмите проверку.',payRows(id));return;}
+  // Existing completed jobs can be delivered again; after a restart the paid
+  // payment ID still lets the user recover the questionnaire without a new charge.
+  let existing=null;
+  try{existing=await request('final-status',chat,{id});}catch(e){if(e.status!==404)throw e;}
+  if(existing?.status==='completed'){await deliver(chat,existing.files,id);set(chat,{step:'done',id});return;}
+  if(existing?.status==='running'){const j=await poll(chat,'final-status',{id},existing);await deliver(chat,j.files,id);set(chat,{step:'done',id});return;}
+  const old=get(chat);
+  const s=old?.step==='questions'&&old.id===id?old:set(chat,{step:'questions',id,index:0,answers:{}});
+  await say(chat,'✅ Оплата 299 ₽ подтверждена. Теперь уточним данные для оформления проекта.');
+  await question(chat,s);
+ }
+ async function handle({chatId:chat,text='',callback}){
+  const t=typeof text==='string'?text.trim():'',s=get(chat),project=/^\/(?:project|presentation)(?:@[A-Za-z0-9_]+)?(?:\s+([\s\S]*))?$/i.exec(t);
+  const start=callback==='gen_project'||callback==='gen_presentation'||(!callback&&(project||t==='🚀 Создать проект'));
+  const ours=typeof callback==='string'&&callback.startsWith('tp_');
+  if(busy.has(chat)&&(start||ours||(!callback&&t&&!t.startsWith('/')))){await say(chat,'⏳ Предыдущий этап ещё выполняется.');return true;}
+  if(start){
+   const topic=project?.[1]?.trim();
+   if(topic&&topic.length>=2&&topic.length<=180){run(chat,()=>preview(chat,topic));return true;}
+   set(chat,{step:'topic'});await say(chat,'📚 Напишите тему школьного проекта.');return true;
+  }
+  if(ours){
+   const m=/^tp_(pay|check|skip)_([a-f0-9-]{36})$/i.exec(callback);
+   if(!m||!uuid.test(m[2]))return true;
+   const [,action,id]=m;
+   if(action==='pay'){
+    if(s?.step!=='ready'||s.order!==id){await say(chat,'Предварительная версия устарела. Начните новый проект.');return true;}
+    run(chat,async()=>{
+     const bot=await getBotUsername();const p=await request('pay',chat,{order:id,bot});
+     if(!uuid.test(p.id||''))throw fail(502);
+     set(chat,{step:'payment',id:p.id,order:id});
+     await say(chat,'💳 Стоимость полного проекта — 299 ₽. После оплаты вернитесь в бот и нажмите «Проверить оплату».',[...(p.url?[[{text:'Оплатить 299 ₽ через ЮKassa',url:p.url}]]:[]),...payRows(p.id)]);
+    },[[btn('Повторить','tp_pay_'+id)]]);return true;
+   }
+   if(action==='check'){run(chat,()=>check(chat,id),payRows(id));return true;}
+   if(action==='skip'&&s?.step==='questions'&&s.id===id&&s.index===3){s.answers.extraRequirements='';run(chat,()=>finish(chat,s),payRows(id));return true;}
+   return true;
+  }
+  if(callback||!t||t.startsWith('/')||['👤 Мой профиль','📈 Заработать','💳 Стоимость проекта','📢 Новости','❓ Помощь','📷 Сканировать QR'].includes(t))return false;
+  if(s?.step==='topic'){
+   if(t.length<2||t.length>180){await say(chat,'Тема должна содержать от 2 до 180 символов.');return true;}
+   run(chat,()=>preview(chat,t));return true;
+  }
+  if(s?.step==='questions'){
+   const f=fields[s.index];if(!f||t.length>f[2]||t.length<2){await say(chat,'Введите корректный ответ.');return true;}
+   s.answers[f[0]]=t;s.index++;set(chat,s);
+   if(s.index===fields.length)run(chat,()=>finish(chat,s),payRows(s.id));else await question(chat,s);
+   return true;
+  }
+  return false;
+ }
+ return {handle};
+}
