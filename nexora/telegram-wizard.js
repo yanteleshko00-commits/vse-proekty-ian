@@ -42,7 +42,7 @@ export function createTelegramWizard({sendText,now=Date.now}){
   const rows=[];
   if(q.options)for(let i=0;i<q.options.length;i+=2)rows.push(q.options.slice(i,i+2).map((o,j)=>button(o.label,'wiz_'+s.token+'_'+(i+j))));
   if(q.optional)rows.push([button('Пропустить','wiz_'+s.token+'_skip')]);
-  await sendText(chat,'Шаг '+(s.index+1)+' из '+qs.length+'\n\n'+q.label,[...rows,...controls(s,s.index>0)]);
+  await sendText(chat,q.label,[...rows,...controls(s,s.index>0)]);
  }
  async function start(chat,kind,prompt=''){
   if(!Object.hasOwn(questions,kind))return false;
