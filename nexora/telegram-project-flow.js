@@ -1,5 +1,7 @@
 // All project questions other than the topic are gated by a server-verified payment.
 import {randomUUID} from 'node:crypto';
+import {readFileSync,mkdirSync,writeFileSync,renameSync} from 'node:fs';
+import {dirname} from 'node:path';
 import {projectProgress} from './telegram-studios.js';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -17,8 +19,27 @@ export function createTelegramProjectClient({env=process.env,fetcher=fetch}={}){
   const d=await r.json();if(!d||typeof d!=='object')throw fail(502);return d;
  };
 }
-export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,sendFile,getBotUsername,sleep=wait,now=Date.now}){
- const states=new Map(),busy=new Set();
+export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,sendFile,getBotUsername,sleep=wait,now=Date.now,reminderFile=null,reminderIntervalMs=60000}){
+ const states=new Map(),busy=new Set(),reminders=new Map();
+ const reminderDelay=3*60*60*1000,orderTtl=24*60*60*1000;
+ let scanning=false;
+ if(reminderFile){try{for(const r of JSON.parse(readFileSync(reminderFile,'utf8'))){if(uuid.test(r.order||'')&&Number.isSafeInteger(r.chat)&&r.chat>0&&Number.isFinite(r.created)&&now()-r.created<orderTtl)reminders.set(r.order,r);}}catch{}}
+ function persist(){if(!reminderFile)return;try{mkdirSync(dirname(reminderFile),{recursive:true,mode:0o700});writeFileSync(reminderFile+'.tmp',JSON.stringify([...reminders.values()]),{mode:0o600});renameSync(reminderFile+'.tmp',reminderFile);}catch{console.warn('Telegram project reminder storage unavailable');}}
+ function remember(chat,order){const r={chat,order,created:now(),due:now()+reminderDelay,sent:false,paid:false};reminders.set(order,r);persist();return r;}
+ function markPaid(chat,id){let changed=false;for(const r of reminders.values()){if(r.chat===chat&&r.paymentId===id&&!r.paid){r.paid=true;changed=true;}}if(changed)persist();}
+ async function runReminders(){
+  if(scanning)return;scanning=true;
+  try{let processed=0;for(const [order,r] of reminders){
+   if(now()-r.created>=orderTtl){reminders.delete(order);persist();continue;}
+   if(r.sent||r.paid||now()<r.due||busy.has(r.chat)||processed>=20)continue;
+   processed++;busy.add(r.chat);
+   try{
+    if(r.paymentId){const p=await request('payment-status',r.chat,{id:r.paymentId});if(p.paid===true||p.status==='succeeded'){r.paid=true;persist();continue;}if(!['pending','canceled'].includes(p.status))continue;}
+    await say(r.chat,'📚 Ваш проект уже ждёт вас! Оплатите 299 ₽, чтобы получить полный комплект без блюра.',[[btn('💳 Оплатить 299 ₽','tp_pay_'+order)]]);r.sent=true;persist();
+   }catch{/* Retry later if Telegram or payment verification is unavailable. */}finally{busy.delete(r.chat);}
+  }}finally{scanning=false;}
+ }
+ if(reminderIntervalMs>0){const timer=setInterval(()=>void runReminders(),reminderIntervalMs);timer.unref?.();}
  const say=(chat,text,rows)=>sendText(chat,text,rows);
  function set(chat,s){s.at=now();states.set(chat,s);return s;}
  function get(chat){const s=states.get(chat);if(s&&now()-s.at>3600000){states.delete(chat);return null;}return s;}
@@ -59,6 +80,7 @@ export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,s
    await sendPhoto(chat,p.name,Buffer.from(p.base64,'base64'));
   }
   set(chat,{step:'ready',order,topic});
+  remember(chat,order);
   await say(chat,'🔒 Проект готов! После оплаты заполните данные автора и получите все файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
  }
  async function question(chat,s){
@@ -86,7 +108,8 @@ export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,s
  }
  async function check(chat,id){
   const p=await request('payment-status',chat,{id});
-  if(p.paid!==true){await say(chat,p.status==='canceled'?'Платёж отменён. Создайте новый проект.':'Платёж ещё не подтверждён ЮKassa. После оплаты нажмите проверку.',payRows(id));return;}
+  if(p.paid!==true){const record=[...reminders.values()].find(r=>r.chat===chat&&r.paymentId===id&&now()-r.created<orderTtl);await say(chat,p.status==='canceled'?'Платёж отменён. '+(record?'Нажмите «Оплатить», чтобы открыть новую оплату.':'Создайте новый проект.'):'Платёж ещё не подтверждён ЮKassa. После оплаты нажмите проверку.',p.status==='canceled'&&record?[[btn('💳 Оплатить 299 ₽','tp_pay_'+record.order)]]:payRows(id));return;}
+  markPaid(chat,id);
   // Existing completed jobs can be delivered again; after a restart the paid
   // payment ID still lets the user recover the questionnaire without a new charge.
   let existing=null;
@@ -114,10 +137,22 @@ export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,s
    const [,action,id]=m;
    if(action==='retry'){if(s?.order===id&&s.topic&&s.step==='preview')run(chat,()=>preview(chat,s.topic,id));else await say(chat,'Начните новый проект командой /project.');return true;}
    if(action==='pay'){
-    if(s?.step!=='ready'||s.order!==id){await say(chat,'Срок хранения проекта истёк. Начните новый проект.');return true;}
+    const saved=reminders.get(id);
+    if((!saved||saved.chat!==chat||now()-saved.created>=orderTtl)&&(s?.step!=='ready'||s.order!==id)){await say(chat,'Проект устарел. Начните новый проект.');return true;}
+    const record=saved||remember(chat,id);
     run(chat,async()=>{
-     const bot=await getBotUsername();const p=await request('pay',chat,{order:id,bot});
+     let p,previous;
+     if(record.paymentId){
+      const status=await request('payment-status',chat,{id:record.paymentId});
+      if(status.paid===true){await check(chat,record.paymentId);return;}
+      if(status.status==='pending'&&record.url)p={...status,url:record.url};
+      else if(status.status==='canceled')previous=record.paymentId;
+      else {await check(chat,record.paymentId);return;}
+     }
+     if(!p){const bot=await getBotUsername();p=await request('pay',chat,{order:id,bot,...(previous?{previous}:{})});}
      if(!uuid.test(p.id||''))throw fail(502);
+     record.paymentId=p.id;record.url=p.url||null;persist();
+     if(p.paid===true){await check(chat,p.id);return;}
      set(chat,{step:'payment',id:p.id,order:id});
      await say(chat,'💳 Стоимость полного проекта — 299 ₽. После оплаты вернитесь в бот и нажмите «Проверить оплату».',[...(p.url?[[{text:'Оплатить 299 ₽ через ЮKassa',url:p.url}]]:[]),...payRows(p.id)]);
     },[[btn('Повторить','tp_pay_'+id)]]);return true;
@@ -139,5 +174,5 @@ export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,s
   }
   return false;
  }
- return {handle};
+ return {handle,runReminders};
 }
