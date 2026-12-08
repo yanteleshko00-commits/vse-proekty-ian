@@ -25,10 +25,12 @@ export function createTelegramProjectPayment({env=process.env,fetcher=fetch}={})
   const paid=p.status==='succeeded'&&p.paid===true&&(!p.refunded_amount||(p.refunded_amount.currency==='RUB'&&Number(p.refunded_amount.value)===0));
   return {id:p.id,order:m.order,topic:m.topic,status:p.status,paid};
  }
- async function create(chat,order,topic,bot){
+ async function create(chat,order,topic,bot,previous){
   if(!tg(chat)||!uuid.test(order)||topicOf(topic)!==topic||topic.length<2||!/^[A-Za-z0-9_]{5,32}$/.test(bot||''))throw err(400);
   const sig=sign(chat,order,topic);
-  const p=await request('',{method:'POST',headers:{'Idempotence-Key':sig},body:JSON.stringify({amount:{value:amt,currency:'RUB'},capture:true,confirmation:{type:'redirect',return_url:'https://t.me/'+bot},description:'NEXORA: школьный проект в Telegram',metadata:{source,chat:String(chat),order,topic,sig}})});
+  let idempotenceKey=sig;
+  if(previous){const old=await status(chat,previous);if(old.order!==order||old.topic!==topic||old.status!=='canceled')throw err(409);idempotenceKey=createHmac('sha256',secret).update(sig+':'+previous).digest('hex');}
+  const p=await request('',{method:'POST',headers:{'Idempotence-Key':idempotenceKey},body:JSON.stringify({amount:{value:amt,currency:'RUB'},capture:true,confirmation:{type:'redirect',return_url:'https://t.me/'+bot},description:'NEXORA: школьный проект в Telegram',metadata:{source,chat:String(chat),order,topic,sig}})});
   const info=verify(p,chat);if(info.order!==order||info.topic!==topic)throw err(502);
   let url=null;if(p.status==='pending'){try{const u=new URL(p.confirmation?.confirmation_url);if(u.protocol!=='https:'||u.username||u.password||!['yoomoney.ru','yookassa.ru'].some(h=>u.hostname===h||u.hostname.endsWith('.'+h)))throw Error();url=u.href;}catch{throw err(502);}}
   return {...info,url};
@@ -56,11 +58,15 @@ export async function makeLockedPreviews(result,sharp){
 }
 // No public/gateway routes: trusted lobby only, with existing server-to-server billing key.
 export function mountTelegramProjectCheckout(app,{generateProject,personalizeDraft,sharp,env=process.env,fetcher=fetch,now=Date.now}){
- const payment=createTelegramProjectPayment({env,fetcher}),jobs=new Map(),rates=new Map();let running=0;
+ const payment=createTelegramProjectPayment({env,fetcher}),jobs=new Map(),rates=new Map(),readyOrders=new Map();let running=0;
  const secret=env.NEXORA_LOBBY_BILLING_KEY||'';
  const directory=env.NEXORA_TELEGRAM_ORDER_DIR||join(tmpdir(),'nexora-telegram-paid-projects');
  const fileFor=id=>join(directory,id+'.json');
  const draftFor=id=>join(directory,id+'.draft');
+ const readyFor=id=>join(directory,id+'.ready.json');
+ const orderTtl=24*60*60*1000;
+ async function saveReady(id,j){const record={chat:j.chat,topic:j.topic,created:now()};await mkdir(directory,{recursive:true,mode:0o700});const target=readyFor(id);await writeFile(target+'.tmp',JSON.stringify(record),{mode:0o600});await rename(target+'.tmp',target);readyOrders.set(id,record);}
+ async function readyTopic(id,chat){let r=readyOrders.get(id);if(!r){try{r=JSON.parse(await readFile(readyFor(id),'utf8'));}catch{throw err(404);}}if(!r||r.chat!==chat||!Number.isFinite(r.created)||now()-r.created>=orderTtl||topicOf(r.topic)!==r.topic)throw err(404);readyOrders.set(id,r);return r.topic;}
  async function saveDraft(id,j,plan){
   const data=serialize({chat:j.chat,topic:j.topic,plan});if(data.length>48*1024*1024)throw err(502);
   await mkdir(directory,{recursive:true,mode:0o700});
@@ -75,7 +81,7 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
  async function cachedFinal(id,chat){
   try{const data=JSON.parse(await readFile(fileFor(id),'utf8'));if(data.chat!==chat||!Array.isArray(data.files)||!data.files.length)return null;return data.files;}catch{return null;}
  }
- function prune(){for(const [k,v] of jobs)if(v.status!=='running'&&now()-v.updated>3600000){jobs.delete(k);if(v.file&&!env.NEXORA_TELEGRAM_ORDER_DIR)void rm(v.file,{force:true}).catch(()=>{});if(v.draftFile&&!env.NEXORA_TELEGRAM_ORDER_DIR)void rm(v.draftFile,{force:true}).catch(()=>{});}for(const [k,v] of rates)if(now()-v.at>3600000)rates.delete(k);}
+ function prune(){for(const [k,v] of jobs)if(v.status!=='running'&&now()-v.updated>3600000){jobs.delete(k);if(v.file&&!env.NEXORA_TELEGRAM_ORDER_DIR)void rm(v.file,{force:true}).catch(()=>{});if(v.draftFile&&v.status!=='completed'&&!env.NEXORA_TELEGRAM_ORDER_DIR)void rm(v.draftFile,{force:true}).catch(()=>{});}for(const [k,v] of rates)if(now()-v.at>3600000)rates.delete(k);for(const [id,r] of readyOrders)if(now()-r.created>=orderTtl){readyOrders.delete(id);void rm(readyFor(id),{force:true}).catch(()=>{});if(!env.NEXORA_TELEGRAM_ORDER_DIR)void rm(draftFor(id),{force:true}).catch(()=>{});}}
  function rate(chat){const r=rates.get(chat)||{at:now(),n:0};if(++r.n>2)throw err(429);rates.set(chat,r);}
  function start(key,chat,topic,params,preview,order){
   const existing=jobs.get(key);if(existing){if(existing.chat!==chat||existing.topic!==topic)throw err(404);if(existing.status!=='failed')return existing;}
@@ -89,7 +95,7 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
    if(draft)return personalizeDraft(draft,body,progress);
    return generateProject(body,progress,preview?plan=>saveDraft(key.slice(2),j,plan):undefined);
   })
-   .then(async r=>{if(preview)j.previews=await makeLockedPreviews(r,sharp);else{if(!r.files?.length)throw err(502);await saveFinal(key.slice(2),j,r.files);}j.status='completed';j.progress=100;j.message='Материалы готовы';})
+   .then(async r=>{if(preview){j.previews=await makeLockedPreviews(r,sharp);await saveReady(key.slice(2),j);}else{if(!r.files?.length)throw err(502);await saveFinal(key.slice(2),j,r.files);}j.status='completed';j.progress=100;j.message='Материалы готовы';})
    .catch(()=>{j.status='failed';j.message='Не удалось завершить генерацию';}).finally(()=>{j.updated=now();running--;});
   return j;
  }
@@ -100,10 +106,10 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
   try{
    if(env.NEXORA_TELEGRAM_PROJECT_CHECKOUT!=='1'||env.NEXORA_LOBBY_BILLING_ONLY!=='1'||secret.length<32||!equal(req.get('x-nexora-billing-key'),secret)||!req.is('application/json'))throw err(403);
    if(!payment.enabled)throw err(503);prune();
-   const {action,chat,order,id,bot}=req.body||{};if(!tg(chat))throw err(400);
+   const {action,chat,order,id,bot,previous}=req.body||{};if(!tg(chat))throw err(400);
    if(action==='preview-start'){const topic=topicOf(req.body.topic);if(!uuid.test(order||'')||topic.length<2)throw err(400);return res.json(await statusOf(start('p:'+order,chat,topic,{},true),true));}
    if(action==='preview-status'){if(!uuid.test(order||''))throw err(400);return res.json(await statusOf(lookup('p:'+order,chat),true));}
-   if(action==='pay'){if(!uuid.test(order||''))throw err(400);const j=lookup('p:'+order,chat);if(j.status!=='completed')throw err(409);return res.json(await payment.create(chat,order,j.topic,bot));}
+   if(action==='pay'){if(!uuid.test(order||''))throw err(400);const topic=await readyTopic(order,chat);return res.json(await payment.create(chat,order,topic,bot,previous));}
    if(action==='payment-status')return res.json(await payment.status(chat,id));
    if(action==='final-start'){
     const p=await payment.status(chat,id);if(!p.paid)throw err(402);
