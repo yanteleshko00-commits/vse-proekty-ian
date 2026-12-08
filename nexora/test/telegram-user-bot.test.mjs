@@ -6,7 +6,7 @@ test('Telegram interactive bot configures protected webhook and responds only to
  const bot=createTelegramUserBot({env:{TELEGRAM_BOT_TOKEN:'12345:'+ 'x'.repeat(35)},now:()=>clock,fetcher:async(url,opts)=>{
   const method=url.split('/').pop(),body=JSON.parse(opts.body);calls.push({method,body});
   if(method==='setWebhook'){webhook=body.url;secret=body.secret_token;}
-  return {ok:true,json:async()=>({ok:true,result:method==='getMe'?{is_bot:true,username:'TestNexoraBot'}:method==='getWebhookInfo'?{url:webhook,pending_update_count:0}:true})};
+  return {ok:true,json:async()=>({ok:true,result:method==='getMe'?{is_bot:true,username:'TestNexoraBot'}:method==='getWebhookInfo'?{url:webhook,pending_update_count:0}:method==='getChatMember'?{status:'member'}:true})};
  }});
  const setup=await bot.setup();assert.equal(setup.ready,true);assert.equal(setup.branding.name,true);assert.equal(calls.find(c=>c.method==='setMyName').body.name,'NEXORA');assert.equal(setup.menuReady,true);assert.equal(secret.length,64);
  const msg=(id,text,chatType='private')=>({update_id:id,message:{text,chat:{type:chatType,id:42},from:{id:42,is_bot:false}}});
@@ -16,10 +16,10 @@ test('Telegram interactive bot configures protected webhook and responds only to
  assert.equal(await request(msg(1,'/start','group')),200);assert.equal(calls.length,startCount);
  assert.equal(await request(msg(1,'/start')),200);
  assert.equal(calls.at(-1).method,'sendMessage');assert.equal(calls.at(-1).body.chat_id,42);assert.match(calls.at(-1).body.text,/NEXORA/);
- assert.equal(await request(msg(1,'/start')),200);assert.equal(calls.length,startCount+1);
+ assert.equal(await request(msg(1,'/start')),200);assert.equal(calls.length,startCount+2);
  clock+=1000;
  assert.equal(await request({update_id:2,callback_query:{id:'query1',from:{id:42},message:{chat:{id:42,type:'private'}},data:'bonus'}}),200);
- assert.equal(calls.at(-2).method,'answerCallbackQuery');assert.match(calls.at(-1).body.text,/Бонусные/);
+ assert.equal(calls.at(-3).method,'answerCallbackQuery');assert.match(calls.at(-1).body.text,/Бонусные/);
  clock+=1000;
  assert.equal(await request(msg(3,'/publish')),200);assert.match(calls.at(-1).body.text,/бот-навигатор/);assert.equal(calls.at(-1).body.chat_id,42);
  assert.equal(calls.filter(c=>c.method==='sendMessage').every(c=>c.body.chat_id===42),true);
@@ -185,4 +185,41 @@ test('Telegram offers no package checkout links when project generation needs pa
  await new Promise(r=>setImmediate(r));
  assert.match(messages.at(-1).text,/Пакеты генераций в Telegram не продаются/);
  assert.ok(!JSON.stringify(messages).includes('billing.html'));
+});
+
+test('Every private bot action requires current channel membership; failure never unlocks the bot',async()=>{
+ const calls=[];let clock=1700000000000,secret='',webhook='',member={status:'left'},resolved=0,linked=0;
+ const bot=createTelegramUserBot({env:{TELEGRAM_BOT_TOKEN:'12345:'+ 'x'.repeat(35)},now:()=>clock,confirmLink:async()=>{linked++;return {code:'123456'};},generation:{
+  resolveAccount:async()=>{resolved++;return {user:{id:'u'},sessionId:'s'};},revokeAccount:async()=>{},generate:async()=>{throw Error('must not generate');},status:async()=>{}
+ },fetcher:async(url,opts)=>{
+  const method=url.split('/').pop(),body=JSON.parse(opts.body);calls.push({method,body});
+  if(method==='setWebhook'){webhook=body.url;secret=body.secret_token;}
+  if(method==='getChatMember'&&member===null)throw Error('unavailable');
+  return {ok:true,json:async()=>({ok:true,result:method==='getMe'?{is_bot:true,username:'TestNexoraBot'}:method==='getWebhookInfo'?{url:webhook}:method==='getChatMember'?member:true})};
+ }});
+ await bot.setup();
+ const message={chat:{id:42,type:'private'},from:{id:42,is_bot:false}};
+ let updateId=0;
+ async function ask(value,callback=false){
+  const u={update_id:++updateId,...(callback?{callback_query:{id:'q'+updateId,from:message.from,message,data:value}}:{message:{...message,text:value}})};
+  let status;await bot.handle({method:'POST',headers:{'x-telegram-bot-api-secret-token':secret}},{},new URL(webhook),{readJson:async()=>u,send:(_res,s)=>{status=s}});assert.equal(status,200);clock+=1000;
+  return calls.at(-1).body;
+ }
+ for(const [value,callback] of [['/start',false],['/project Космос',false],['gen_profile',true],['subscription_check',true]]){
+  const body=await ask(value,callback);assert.match(body.text,/подпишитесь/i);assert.equal(body.reply_markup.inline_keyboard[0][0].url,'https://t.me/nexoratop');
+  assert.equal(body.reply_markup.inline_keyboard[1][0].callback_data,'subscription_check');
+ }
+ assert.equal(resolved,0);
+ const link='nxlinkcheck_'+'a'.repeat(32);
+ assert.equal((await ask(link,true)).reply_markup.inline_keyboard[1][0].callback_data,link);assert.equal(linked,0);
+ member=null;assert.match((await ask('subscription_check',true)).text,/Не удалось проверить/);
+ member={status:'member'};
+ assert.ok((await ask('subscription_check',true)).reply_markup.keyboard);
+ await ask(link,true);assert.equal(linked,1);
+ member={status:'restricted',is_member:false};assert.match((await ask('/profile')).text,/подпишитесь/i);
+ member={status:'kicked'};assert.match((await ask('gen_project',true)).text,/подпишитесь/i);
+ member={status:'restricted',is_member:true};assert.ok((await ask('subscription_check',true)).reply_markup.keyboard);
+ member={status:'administrator'};assert.ok((await ask('/start')).reply_markup.keyboard);
+ member={status:'creator'};assert.ok((await ask('/start')).reply_markup.keyboard);
+ assert.ok(calls.filter(c=>c.method==='getChatMember').every(c=>c.body.chat_id==='@nexoratop'&&c.body.user_id===42));
 });

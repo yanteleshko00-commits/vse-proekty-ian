@@ -39,6 +39,18 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
    return j.result;
   }catch{throw Error('telegram_error');}
  }
+ async function isSubscribed(userId){
+  const member=await api('getChatMember',{chat_id:'@nexoratop',user_id:userId});
+  return ['creator','administrator','member'].includes(member?.status)||(member?.status==='restricted'&&member.is_member===true);
+ }
+ async function requireSubscription(chatId,userId,retry='subscription_check'){
+  let subscribed;
+  try{subscribed=await isSubscribed(userId);}catch{subscribed=null;}
+  if(subscribed===true)return true;
+  const text=subscribed===null?'⚠️ Не удалось проверить подписку. Попробуйте ещё раз.':'🔒 Для доступа к боту NEXORA подпишитесь на наш официальный Telegram-канал.\n\nПосле подписки нажмите «Проверить подписку».';
+  await loginScreen(chatId,text,[[{text:'📢 Подписаться на NEXORA',url:CHANNEL}],[button('✅ Проверить подписку',retry)]]);
+  return false;
+ }
  async function sendFile(chatId,name,bytes){
   if(!enabled)throw Error('bot_unavailable');
   const body=new FormData();body.set('chat_id',String(chatId));body.set('document',new Blob([bytes]),name);
@@ -46,8 +58,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   const j=await r.json();if(!r.ok||j?.ok!==true)throw Error('telegram_error');
  }
  const studioMenu=generation?createTelegramStudioMenu({...generation,registerAccount:typeof generation.registerAccount==='function'?async(chat,name)=>{
-  const member=await api('getChatMember',{chat_id:'@nexoratop',user_id:chat});
-  if(!['creator','administrator','member'].includes(member?.status)&&!(member?.status==='restricted'&&member.is_member===true))return {needsSubscription:true};
+  if(!await isSubscribed(chat))return {needsSubscription:true};
   return generation.registerAccount(chat,name);
  }:undefined,now,sendMenu:(chat,text)=>api('sendMessage',{chat_id:chat,text,reply_markup:{keyboard:[[{text:'🚀 Создать проект'}],[{text:'👤 Мой профиль'},{text:'📈 Заработать'}],[{text:'💳 Стоимость проекта'},{text:'📢 Новости'}],[{text:'❓ Помощь'},{text:'📷 Сканировать QR'}]],resize_keyboard:true,is_persistent:true,one_time_keyboard:false}}),sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}}),sendFile}):null;
  const botCommands=studioMenu?[...commands,...[
@@ -70,6 +81,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   const challenge=cmd?cmd[1]:check;
   if(typeof confirmLink!=='function'){await loginScreen(m.chat.id,'Привязка Telegram временно недоступна.');return true;}
   if(cmd){await loginScreen(m.chat.id,'🔗 Привязка Telegram к NEXORA\n\nПодтвердите только если вы сами нажали «Начать привязку» в своём аккаунте на сайте. Это не создаст новый аккаунт.',[[button('✅ Подтвердить привязку','nxlinkcheck_'+challenge)]]);return true;}
+  if(!await requireSubscription(m.chat.id,from.id,'nxlinkcheck_'+challenge))return true;
   try{
    const proof=await confirmLink({challenge,telegramId:from.id});
    if(!/^\d{6}$/.test(proof?.code||''))throw Error('invalid proof');
@@ -86,9 +98,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   if(typeof confirmLogin!=='function'){await loginScreen(m.chat.id,'Вход через Telegram временно недоступен.');return true;}
   const rows=[[{text:'📢 Подписаться на канал',url:CHANNEL}],[button('✅ Подтвердить мой вход','nxcheck_'+challenge)]];
   if(cmd||scanned){await loginScreen(m.chat.id,'🔐 Вход в NEXORA\n\nЕсли вы сами начали вход на сайте, подпишитесь на официальный канал NEXORA, затем нажмите «Подтвердить мой вход». Подтверждайте только вход, начатый вами на своём устройстве.',rows);return true;}
-  let member;
-  try{member=await api('getChatMember',{chat_id:'@nexoratop',user_id:from.id});}catch{await loginScreen(m.chat.id,'Не удалось проверить подписку. Попробуйте ещё раз позже.',rows);return true;}
-  if(!['creator','administrator','member'].includes(member?.status)&&!(member?.status==='restricted'&&member.is_member===true)){await loginScreen(m.chat.id,'Сначала подпишитесь на канал NEXORA, затем повторите проверку.',rows);return true;}
+  if(!await requireSubscription(m.chat.id,from.id,'nxcheck_'+challenge))return true;
   try{
    const proof=await confirmLogin({challenge,telegramId:from.id,name:[from.first_name,from.last_name].filter(x=>typeof x==='string').join(' ').slice(0,60)});
    if(proof?.automatic===true){await loginScreen(m.chat.id,'✅ Вход подтверждён!\n\nСайт автоматически откроет ваш аккаунт. Вводить код не нужно.'.replace(/\n/g,'\n'));return true;}
@@ -158,6 +168,13 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
    if(cb?.id)await api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});
    if(await handleLink(m,from,cb))return reply(200);
    if(await handleLogin(m,from,cb))return reply(200);
+   // Check every private update, including old buttons and previously registered users.
+   if(!await requireSubscription(m.chat.id,from.id))return reply(200);
+   if(cb?.data==='subscription_check'){
+    if(studioMenu){await studioMenu.handle({chatId:m.chat.id,text:'/start',updateId:u.update_id,name:[from.first_name,from.last_name].filter(x=>typeof x==='string').join(' ').slice(0,120)});}
+    else await loginScreen(m.chat.id,screens.menu.text,screens.menu.rows);
+    return reply(200);
+   }
    if(cb?.data==='qr'||(!cb&&route(m.text)==='qr')){await api('sendMessage',{chat_id:m.chat.id,text:'📷 Откройте сканер и наведите камеру на QR-код входа NEXORA. Подтверждайте только свой вход. После сканирования нажмите «Подтвердить мой вход» — браузер войдёт автоматически.',reply_markup:{keyboard:[[{text:'📷 Сканировать QR',web_app:{url:SITE+'/telegram-qr'}}]],resize_keyboard:true,one_time_keyboard:false}});return reply(200);}
    if(studioMenu&&await studioMenu.handle({chatId:m.chat.id,text:m.text,callback:cb?.data,updateId:u.update_id,name:[from.first_name,from.last_name].filter(x=>typeof x==='string').join(' ').slice(0,120)}))return reply(200);
    const name=cb?(Object.hasOwn(screens,cb.data)?cb.data:'help'):route(m.text);
