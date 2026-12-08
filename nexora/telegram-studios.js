@@ -122,14 +122,15 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
  async function run(chat,kind,prompt,updateId,name){
   let account;
   try{
-   try{account=await resolveAccount(chat,updateId);}catch(e){if(e.status!==401||!registerAccount||kind!=='project')throw e;}
-   if((!account?.user?.id||!account.sessionId)&&registerAccount&&kind==='project'){
+   // Register idempotently before requesting the single-use webhook session.
+   // A failed session lookup consumes its update ID, so never retry it.
+   if(registerAccount&&kind==='project'){
     const registered=await registerAccount(chat,name);
     if(registered?.needsSubscription){
      await say(chat,'Подпишитесь на канал NEXORA, затем повторите попытку.',[[{text:'📢 Подписаться',url:'https://t.me/nexoratop'}],[{text:'✅ Проверить подписку',callback_data:'subscription_check'}]]);return;
     }
-    account=await resolveAccount(chat,updateId);
    }
+   account=await resolveAccount(chat,updateId);
    if(!account?.user?.id||!account.sessionId)throw fail(401);
    if(kind==='profile'||kind==='balance'){
     const d=profile?await profile(account):null;
