@@ -56,7 +56,7 @@ export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,s
  }
  async function question(chat,s){
   const f=fields[s.index];
-  await say(chat,'Шаг '+(s.index+1)+' из '+fields.length+'\n\n'+f[1],s.index===3?[[btn('Пропустить','tp_skip_'+s.id)]]:undefined);
+  await say(chat,f[1],s.index===3?[[btn('Пропустить','tp_skip_'+s.id)]]:undefined);
  }
  async function deliver(chat,files,id){
   if(!Array.isArray(files)||!files.length)throw fail(502);
