@@ -66,6 +66,8 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
  }
  const projectFlow=generation?.checkout?createTelegramProjectFlow({
   request:generation.checkout,now,sendPhoto,sendFile,
+  reminderFile:enabled?(env.NEXORA_TELEGRAM_REMINDER_FILE||(env.RENDER==='true'?'/tmp/nexora-telegram-project-reminders.json':null)):null,
+  reminderIntervalMs:enabled?60000:0,
   getBotUsername:async()=>{if(identity?.username)return identity.username;const info=await api('getMe');if(!info?.is_bot||!/^[A-Za-z0-9_]{5,32}$/.test(info.username||''))throw Error('bot_unavailable');identity={username:info.username,id:info.id};return info.username;},
   sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),
   editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}})
