@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {serialize,deserialize} from 'node:v8';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const tg=x=>Number.isSafeInteger(x)&&x>0;
-const err=(status)=>Object.assign(Error('telegram_project_error'),{status});
+const err=(status,code='telegram_project_error')=>Object.assign(Error(code),{status,code});
 const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length>0&&Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const topicOf=x=>typeof x==='string'?x.trim().slice(0,180):'';
 const amt='299.00',source='nexora-telegram-project-v1';
@@ -59,6 +59,8 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
  const payment=createTelegramProjectPayment({env,fetcher}),jobs=new Map(),rates=new Map();let running=0;
  const secret=env.NEXORA_LOBBY_BILLING_KEY||'';
  const directory=env.NEXORA_TELEGRAM_ORDER_DIR||join(tmpdir(),'nexora-telegram-paid-projects');
+ const configured=env.NEXORA_TELEGRAM_PROJECT_CHECKOUT==='1'&&env.NEXORA_LOBBY_BILLING_ONLY==='1'&&secret.length>=32;
+ if(env.NEXORA_TELEGRAM_PROJECT_CHECKOUT==='1')console.info('[telegram-project-readiness] endpoint='+configured+' checkout='+payment.enabled);
  const fileFor=id=>join(directory,id+'.json');
  const draftFor=id=>join(directory,id+'.draft');
  async function saveDraft(id,j,plan){
@@ -80,7 +82,7 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
  function start(key,chat,topic,params,preview,order){
   const existing=jobs.get(key);if(existing){if(existing.chat!==chat||existing.topic!==topic)throw err(404);if(existing.status!=='failed')return existing;}
   if(running>=1||jobs.size>=20)throw err(429);
-  if(preview)rate(chat);
+  if(preview&&!existing)rate(chat);
   const j={chat,topic,status:'running',progress:0,message:'Готовим проект',updated:now()};jobs.set(key,j);running++;
   const progress=(n,_s,m)=>{j.progress=n;j.message=m;j.updated=now();};
   void Promise.resolve().then(async()=>{
@@ -90,7 +92,7 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
    return generateProject(body,progress,preview?plan=>saveDraft(key.slice(2),j,plan):undefined);
   })
    .then(async r=>{if(preview)j.previews=await makeLockedPreviews(r,sharp);else{if(!r.files?.length)throw err(502);await saveFinal(key.slice(2),j,r.files);}j.status='completed';j.progress=100;j.message='Материалы готовы';})
-   .catch(()=>{j.status='failed';j.message='Не удалось завершить генерацию';}).finally(()=>{j.updated=now();running--;});
+   .catch(e=>{console.warn('[telegram-project-generation]',preview?'preview':'final',Number(e?.status)||500,e?.name||'Error');j.status='failed';j.message='Не удалось завершить генерацию';}).finally(()=>{j.updated=now();running--;});
   return j;
  }
  const statusOf=async(j,preview)=>({status:j.status,progress:j.progress,message:j.message,...(j.status==='completed'?(preview?{previews:j.previews}:{files:JSON.parse(await readFile(j.file,'utf8')).files}):{})});
@@ -98,9 +100,13 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
  app.post('/internal/telegram-project',async(req,res)=>{
   res.set('Cache-Control','no-store');
   try{
-   if(env.NEXORA_TELEGRAM_PROJECT_CHECKOUT!=='1'||env.NEXORA_LOBBY_BILLING_ONLY!=='1'||secret.length<32||!equal(req.get('x-nexora-billing-key'),secret)||!req.is('application/json'))throw err(403);
-   if(!payment.enabled)throw err(503);prune();
-   const {action,chat,order,id,bot}=req.body||{};if(!tg(chat))throw err(400);
+   if(!configured)throw err(503,'checkout_endpoint_disabled');
+   if(!equal(req.get('x-nexora-billing-key'),secret)||!req.is('application/json'))throw err(403,'checkout_auth_failed');
+   const {action,chat,order,id,bot}=req.body||{};
+   if(action==='health')return res.json({ok:true,paymentEnabled:payment.enabled});
+   if(!tg(chat))throw err(400);
+   if(!action?.startsWith('preview-')&&!payment.enabled)throw err(503,'payment_not_configured');
+   prune();
    if(action==='preview-start'){const topic=topicOf(req.body.topic);if(!uuid.test(order||'')||topic.length<2)throw err(400);return res.json(await statusOf(start('p:'+order,chat,topic,{},true),true));}
    if(action==='preview-status'){if(!uuid.test(order||''))throw err(400);return res.json(await statusOf(lookup('p:'+order,chat),true));}
    if(action==='pay'){if(!uuid.test(order||''))throw err(400);const j=lookup('p:'+order,chat);if(j.status!=='completed')throw err(409);return res.json(await payment.create(chat,order,j.topic,bot));}
@@ -121,6 +127,6 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
     throw err(404);
    }
    throw err(400);
-  }catch(e){return res.status(e.status||503).json({error:'telegram_project_unavailable'});}
+  }catch(e){const status=Number.isInteger(e.status)&&e.status>=400&&e.status<=599?e.status:503;const code=typeof e.code==='string'&&/^[a-z_]{1,60}$/.test(e.code)?e.code:'telegram_project_unavailable';console.warn('[telegram-project-endpoint]',status,code);return res.status(status).json({error:code});}
  });
 }
