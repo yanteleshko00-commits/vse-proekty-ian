@@ -29,16 +29,11 @@ test('dock only in standalone, seven links, center lobby, viewport fit', {timeou
 
  if(id==='project'){
   const footer=await page.locator('.nx-project-footer .nx-footer-links').evaluate(el=>{const s=getComputedStyle(el);return {background:s.backgroundColor,filter:s.backdropFilter||s.webkitBackdropFilter};});assert.equal(footer.background,'rgba(0, 0, 0, 0)','footer must not inherit header glass');assert.ok(!footer.filter||footer.filter==='none');
-  const picker=page.locator('#nx-product-glass');assert.equal(await picker.count(),1);
-  if(!installed)assert.equal(await picker.isVisible(),false);
-  else{
-   await picker.waitFor({state:'visible'});assert.equal(await picker.locator('button').count(),7);
-   await picker.getByRole('button',{name:'Буклет',exact:true}).click();
-   assert.equal(await page.locator('#productType').inputValue(),'Буклет');
-   assert.equal(await picker.getByRole('button',{name:'Буклет',exact:true}).getAttribute('aria-pressed'),'true');
-   await page.locator('#productType').evaluate(el=>{el.value='Памятка';el.dispatchEvent(new Event('change',{bubbles:true}));});
-   assert.equal(await picker.getByRole('button',{name:'Памятка',exact:true}).getAttribute('aria-pressed'),'true');
-  }
+  assert.equal(await page.locator('#nx-product-glass').count(),0,'Product selection was removed');
+  assert.equal(await page.locator('#productType').getAttribute('type'),'hidden');
+  assert.equal(await page.locator('#productType').inputValue(),'','AI selects the project product');
+  assert.equal(await page.locator('#slides').getAttribute('type'),'hidden');
+  assert.equal(await page.locator('#slides').inputValue(),'12','All projects have twelve slides');
  }
  console.log('PASS',engine.name(),id,installed?'installed':'browser');await page.close();}
  if(installed){
