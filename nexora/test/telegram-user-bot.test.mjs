@@ -223,3 +223,22 @@ test('Every private bot action requires current channel membership; failure neve
  member={status:'creator'};assert.ok((await ask('/start')).reply_markup.keyboard);
  assert.ok(calls.filter(c=>c.method==='getChatMember').every(c=>c.body.chat_id==='@nexoratop'&&c.body.user_id===42));
 });
+
+test('Project wizard selects AI design automatically and provisions Telegram identity before the session',async()=>{
+ const messages=[],calls=[];
+ const menu=createTelegramStudioMenu({
+  registerAccount:async(id,name)=>{calls.push(['register',id,name]);return {ok:true};},
+  resolveAccount:async(id,updateId)=>{calls.push(['session',id,updateId]);return {user:{id:'u'},sessionId:'s'};},
+  revokeAccount:async()=>{},generate:async(_a,_k,p)=>{calls.push(['generate',p]);return {text:'Готово'};},status:async()=>{},
+  sendText:async(_chat,text,rows)=>{messages.push({text,rows});return {message_id:messages.length};},sendFile:async()=>{}
+ });
+ let updateId=0;const ask=x=>menu.handle({chatId:77,name:'Тест',updateId:++updateId,...x});
+ const press=async label=>{const b=messages.at(-1).rows.flat().find(b=>b.text===label);assert.ok(b,label);await ask({callback:b.callback_data});};
+ await ask({text:'/project Космос'});
+ await ask({text:'Иван Иванов'});await press('Пропустить');await press('Пропустить');await press('Пропустить');
+ assert.match(messages.at(-1).text,/Оформление: подберёт ИИ/);
+ assert.ok(!messages.some(m=>/Какое оформление предпочитаете/.test(m.text)));
+ await press('✨ Создать');await new Promise(r=>setImmediate(r));
+ assert.deepEqual(calls.map(x=>x[0]),['register','session','generate']);
+ assert.equal(calls[2][1].style,'');assert.equal(calls[2][1].slidesCount,12);
+});
