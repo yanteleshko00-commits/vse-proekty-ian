@@ -1101,7 +1101,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
       const upstream = await fetch(PROJECT_GENERATOR_BASE + '/api/generate-project/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json','x-nexora-chat-token':secret,...bridgeIdentity(req,res,account) },
-        body: JSON.stringify({ topic, slidesCount: Math.min(30, Math.max(7, Number(body.slidesCount) || 12)) }),
+        body: JSON.stringify({ topic, slidesCount: 12 }),
         signal: AbortSignal.timeout(30000)
       });
       const data = await upstream.json().catch(() => ({}));

@@ -1799,7 +1799,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
 
   // Stage 2: create and render the actual project product BEFORE planning the slides.
   onProgress(22, 'product', '🧩 Создаём итоговый продукт проекта...');
-  const product = await timed('productContent', () => generateFinalProduct(topic, projectContent, body.productType));
+  const product = await timed('productContent', () => generateFinalProduct(topic, projectContent));
   product.imageBytes = await timed('productRender', () => renderProductImageFallback(product, theme));
   if (!Buffer.isBuffer(product.imageBytes) || !product.imageBytes.length) {
     throw new Error('Не удалось сохранить изображение итогового продукта. Презентация не будет собрана без него.');

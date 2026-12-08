@@ -23,6 +23,7 @@
   const q=questions[step];
   get("nxqp-question").textContent=q.question;
   get("nxqp-number").textContent="Шаг "+(step+1)+" из "+questions.length;
+  get("nxqp-track").setAttribute("aria-valuemax",String(questions.length));
   get("nxqp-track").setAttribute("aria-valuenow",String(step+1));
   get("nxqp-fill").style.width=((step+1)*100/questions.length)+"%";
   const list=get("nxqp-options");list.replaceChildren();
