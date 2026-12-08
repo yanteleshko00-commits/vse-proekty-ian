@@ -14,13 +14,15 @@ import {createTelegramPublisher} from './telegram-publisher.js';
 const telegramPublisher=createTelegramPublisher();
 import {createTelegramUserBot} from './telegram-user-bot.js';
 import {createTelegramStudioClient} from './telegram-studios.js';
+import {createTelegramProjectClient} from './telegram-project-flow.js';
 import {handleTelegramLink} from './telegram-link-page.js';
-const telegramGeneratorsEnabled=process.env.NEXORA_TELEGRAM_GENERATORS==='1'&&process.env.NEXORA_REQUIRE_ACCOUNT==='1';
+const telegramGeneratorsEnabled=process.env.NEXORA_TELEGRAM_GENERATORS==='1';
 const telegramStudioClient=createTelegramStudioClient({services:serviceUrls,localOrigin:()=> 'http://127.0.0.1:'+port,makeCookie:a=>{if(sessionSecret.length<32)throw Error('session not configured');return makeSessionCookie(a.user,a.usage,null,a.sessionId);}});
 const telegramUserBot=createTelegramUserBot({
  confirmLogin:body=>authSessionCall('/v1/internal/telegram-login/confirm',body),
  confirmLink:telegramGeneratorsEnabled?body=>authSessionCall('/v1/internal/telegram-link/confirm',body):null,
  generation:telegramGeneratorsEnabled?{
+  checkout:createTelegramProjectClient(),
   resolveAccount:(telegramId,updateId)=>authSessionCall('/v1/internal/telegram/session',{telegramId,updateId}),
   registerAccount:(telegramId,name)=>authSessionCall('/v1/internal/telegram/register',{telegramId,name:name||'Пользователь Telegram'}),
   revokeAccount:a=>authSessionCall('/v1/internal/session/revoke',{userId:a.user.id,sessionId:a.sessionId}),
