@@ -1,4 +1,5 @@
 import {createBilling,mountBilling,verifyBillingReadiness} from './nexora/yookassa-billing.js';
+import {mountTelegramProjectCheckout} from './nexora/telegram-project-checkout.js';
 import {mountLobbyBillingRelay,lobbyBillingOnly} from './nexora/lobby-billing.js';
 import {badAnswer} from './nexora/deepseek-quality.js';
 import {enrichProjectInParallel} from './project-enrichment.js';
@@ -104,6 +105,7 @@ app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 const billing=createBilling({authOrigin:AUTH_PUBLIC_URL});
 mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly:lobbyBillingOnly()});
 mountLobbyBillingRelay(app,{billing,projectAuthCall,takeRate});
+mountTelegramProjectCheckout(app,{generateProject,sharp});
 void verifyBillingReadiness({authOrigin:AUTH_PUBLIC_URL});
 
 
