@@ -105,7 +105,7 @@ app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 const billing=createBilling({authOrigin:AUTH_PUBLIC_URL});
 mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly:lobbyBillingOnly()});
 mountLobbyBillingRelay(app,{billing,projectAuthCall,takeRate});
-mountTelegramProjectCheckout(app,{generateProject:(body,progress)=>generateProject(body,progress,undefined,undefined,{telegram:true}),sharp});
+mountTelegramProjectCheckout(app,{generateProject:(body,progress,onDraft)=>generateProject(body,progress,undefined,undefined,{telegram:true,onDraft}),personalizeDraft:personalizeTelegramDraft,sharp});
 void verifyBillingReadiness({authOrigin:AUTH_PUBLIC_URL});
 
 
@@ -1784,6 +1784,18 @@ function publicProject(plan) {
     ...(plan.imageWarning ? {imageWarning:plan.imageWarning} : {})
   };
 }
+function setTelegramStudent(plan,body){
+  const name=[cleanText(body.firstName,60),cleanText(body.lastName,60)].filter(Boolean).join(' ');
+  plan.telegramStudent=[name,cleanText(body.className,30)?'Класс: '+cleanText(body.className,30):'',cleanText(body.school,100)].filter(Boolean).join(' · ');
+}
+async function personalizeTelegramDraft(plan,body,onProgress){
+  if(!plan||plan.slides?.length!==12||!plan.product?.imageBytes||!plan.projectContent)throw Error('Draft unavailable');
+  setTelegramStudent(plan,body);
+  onProgress(85,'files','📦 Добавляем данные автора и собираем материалы...');
+  const built=await withTimeout(buildFiles(plan),55000,'Сборка файлов');
+  if(!built.files.some(f=>f.name==='Презентация_проекта.pptx'||f.name==='Презентация_проекта.pdf'))throw Error('Presentation unavailable');
+  return {project:publicProject(plan),files:built.files,fileErrors:built.fileErrors};
+}
 async function generateProject(body, onProgress = () => {}, onCheckpoint = async () => {}, onFileReady = async () => {}, options = {}) {
   const topic = cleanText(body.topic, 180);
   if (!topic) { const error = new Error('Укажи тему проекта или презентации.'); error.status = 400; throw error; }
@@ -1854,10 +1866,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   }
   plan.projectContent = projectContent;
   plan.product = product;
-  if(options.telegram){
-    const name=[cleanText(body.firstName,60),cleanText(body.lastName,60)].filter(Boolean).join(' ');
-    plan.telegramStudent=[name,cleanText(body.className,30)?'Класс: '+cleanText(body.className,30):'',cleanText(body.school,100)].filter(Boolean).join(' · ');
-  }
+  if(options.telegram)setTelegramStudent(plan,body);
   appendProductSlide(plan, product, count);
   await onCheckpoint({ stage: 'presentation-plan', project: publicProject(plan) });
 
@@ -1885,6 +1894,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   ));
   onProgress(78, 'images', '🖼️ Речь и изображения подготовлены, проверяем материалы...');
   await onCheckpoint({ stage: 'images-ready', project: publicProject(plan) });
+  if(options.onDraft)await options.onDraft(plan);
 
   // Stage 6: build deliverables independently so one broken format does not discard the others.
   onProgress(88, 'files', '📦 Собираем презентацию, документы и ZIP-архив...');
