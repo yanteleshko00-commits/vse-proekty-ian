@@ -349,6 +349,6 @@ test('Telegram checkout health and blurred generation do not require payment cre
  assert.equal((await call({action:'health'},'wrong')).status,403);
  assert.deepEqual((await call({action:'health'})).data,{ok:true,paymentEnabled:false});
  const start=await call({action:'preview-start',chat:7,order,topic:'Деньги'});assert.equal(start.status,200);await settleTasks();
- const ready=await call({action:'preview-status',chat:7,order});assert.equal(ready.data.status,'completed');assert.equal(ready.data.previews.length,3);assert.equal(ready.data.files,undefined);assert.equal(generated,1);
+ let ready;for(let i=0;i<100;i++){ready=await call({action:'preview-status',chat:7,order});if(ready.data.status!=='running')break;await new Promise(r=>setTimeout(r,10));}assert.equal(ready.data.status,'completed');assert.equal(ready.data.previews.length,3);assert.equal(ready.data.files,undefined);assert.equal(generated,1);
  assert.equal((await call({action:'final-start',chat:7,id:paymentId})).status,503);assert.equal(generated,1);
 });
