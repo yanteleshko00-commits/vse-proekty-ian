@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {projectProgress} from './telegram-studios.js';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-const fail=status=>Object.assign(Error('telegram_project_unavailable'),{status});
+const fail=(status,code='telegram_project_unavailable')=>Object.assign(Error(code),{status,code});
 const btn=(text,callback_data)=>({text,callback_data});
 const payRows=id=>[[btn('✅ Проверить оплату','tp_check_'+id)]];
 const fields=[['className','В каком вы классе?',30],['fullName','Введите имя и фамилию автора.',120],['school','Введите название школы.',100],['extraRequirements','Есть дополнительные требования?',1200]];
@@ -12,8 +12,8 @@ export function createTelegramProjectClient({env=process.env,fetcher=fetch}={}){
  const endpoint='https://vse-proekty-ian.onrender.com/internal/telegram-project';
  return async(action,chat,data={})=>{
   if(env.NEXORA_TELEGRAM_PROJECT_CHECKOUT!=='1'||key.length<32)throw fail(503);
-  const r=await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-nexora-billing-key':key},body:JSON.stringify({action,chat,...data}),redirect:'error',signal:AbortSignal.timeout(45000)});
-  if(!r.ok)throw fail(r.status);
+  let r;try{r=await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'application/json','x-nexora-billing-key':key},body:JSON.stringify({action,chat,...data}),redirect:'error',signal:AbortSignal.timeout(45000)});}catch{throw fail(503,'network_error');}
+  if(!r.ok){const data=await r.json().catch(()=>({}));const code=typeof data.error==='string'&&/^[a-z_]{1,60}$/.test(data.error)?data.error:'http_error';console.warn('[telegram-project-client]',action,r.status,code);throw fail(r.status,code);}
   const d=await r.json();if(!d||typeof d!=='object')throw fail(502);return d;
  };
 }
@@ -26,11 +26,14 @@ export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,s
   if(busy.has(chat))return false;
   busy.add(chat);
   void Promise.resolve().then(task).catch(async e=>{
-   await say(chat,e.status===429?'Сервис занят. Повторите попытку позже.':'⚠️ Не удалось завершить действие. Если вы уже оплатили, повторите проверку — повторно платить не нужно.',retryRows).catch(()=>{});
+   const s=get(chat),beforePayment=s?.step==='preview'||s?.step==='ready';
+   console.warn('[telegram-project-flow]',s?.step||'unknown',Number(e.status)||500,e.code||e.name);
+   const msg=e.status===429?'⏳ Генератор занят. Попробуйте чуть позже.':beforePayment?'⚠️ Не удалось завершить генерацию. Ничего не списано. Нажмите «Повторить».':'⚠️ Не удалось завершить действие. Если вы уже оплатили, повторите проверку — повторно платить не нужно.';
+   await say(chat,msg,retryRows||(beforePayment&&s?.topic?[[btn('🔄 Повторить','tp_retry_'+s.order)]]:undefined)).catch(()=>{});
   }).finally(()=>busy.delete(chat));return true;
  }
- async function poll(chat,action,key,start){
-  let j=start,id=null,previous='',errors=0;
+ async function poll(chat,action,key,start,messageId=null){
+  let j=start,id=messageId,previous='',errors=0;
   for(let i=0;i<240;i++){
    const msg=projectProgress(j);
    if(previous!==msg){try{if(id&&editText)await editText(chat,id,msg);else{id=(await say(chat,msg))?.message_id;}previous=msg;}catch{}}
@@ -41,18 +44,22 @@ export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,s
   }
   throw fail(504);
  }
- async function preview(chat,topic){
-  const order=randomUUID();set(chat,{step:'preview',order});
-  await say(chat,'⏳ Создаём предварительную версию проекта по теме «'+topic+'».');
-  const started=await request('preview-start',chat,{order,topic});
-  const result=await poll(chat,'preview-status',{order},started);
+ async function preview(chat,topic,order=randomUUID()){
+  set(chat,{step:'preview',order,topic});
+  const message=await say(chat,projectProgress({status:'running',progress:0,message:'⏳ Генерируем проект по теме «'+topic+'»'}));
+  let started;
+  for(let n=0;n<3;n++){
+   try{started=await request('preview-start',chat,{order,topic});break;}
+   catch(e){if(![502,503,504].includes(e.status)||n===2)throw e;await sleep(3000*(n+1));}
+  }
+  const result=await poll(chat,'preview-status',{order},started,message?.message_id);
   if(!Array.isArray(result.previews)||result.previews.length!==3)throw fail(502);
   for(const p of result.previews){
    if(typeof p.base64!=='string'||p.base64.length>4_000_000)throw fail(502);
    await sendPhoto(chat,p.name,Buffer.from(p.base64,'base64'));
   }
-  set(chat,{step:'ready',order});
-  await say(chat,'🔒 Предварительная версия готова. После оплаты заполните данные автора и получите все файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
+  set(chat,{step:'ready',order,topic});
+  await say(chat,'🔒 Проект готов! После оплаты заполните данные автора и получите все файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
  }
  async function question(chat,s){
   const f=fields[s.index];
@@ -102,11 +109,12 @@ export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,s
    set(chat,{step:'topic'});await say(chat,'📚 Напишите тему школьного проекта.');return true;
   }
   if(ours){
-   const m=/^tp_(pay|check|skip)_([a-f0-9-]{36})$/i.exec(callback);
+   const m=/^tp_(pay|check|skip|retry)_([a-f0-9-]{36})$/i.exec(callback);
    if(!m||!uuid.test(m[2]))return true;
    const [,action,id]=m;
+   if(action==='retry'){if(s?.order===id&&s.topic&&s.step==='preview')run(chat,()=>preview(chat,s.topic,id));else await say(chat,'Начните новый проект командой /project.');return true;}
    if(action==='pay'){
-    if(s?.step!=='ready'||s.order!==id){await say(chat,'Предварительная версия устарела. Начните новый проект.');return true;}
+    if(s?.step!=='ready'||s.order!==id){await say(chat,'Срок хранения проекта истёк. Начните новый проект.');return true;}
     run(chat,async()=>{
      const bot=await getBotUsername();const p=await request('pay',chat,{order:id,bot});
      if(!uuid.test(p.id||''))throw fail(502);

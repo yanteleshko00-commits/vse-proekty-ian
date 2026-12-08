@@ -1894,7 +1894,13 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   ));
   onProgress(78, 'images', '🖼️ Речь и изображения подготовлены, проверяем материалы...');
   await onCheckpoint({ stage: 'images-ready', project: publicProject(plan) });
-  if(options.onDraft)await options.onDraft(plan);
+  if(options.onDraft){
+    // Telegram has not collected payment yet. Save the complete content/visual plan
+    // and render only the blurred images; export the personalized documents after payment.
+    await options.onDraft(plan);
+    onProgress(98,'final-check','🔍 Проверяем материалы проекта...');
+    return {project:publicProject(plan),files:[toFile('Итоговый_продукт.png','image/png',product.imageBytes)],fileErrors:[]};
+  }
 
   // Stage 6: build deliverables independently so one broken format does not discard the others.
   onProgress(88, 'files', '📦 Собираем презентацию, документы и ZIP-архив...');

@@ -17,12 +17,13 @@ import {createTelegramStudioClient} from './telegram-studios.js';
 import {createTelegramProjectClient} from './telegram-project-flow.js';
 import {handleTelegramLink} from './telegram-link-page.js';
 const telegramGeneratorsEnabled=process.env.NEXORA_TELEGRAM_GENERATORS==='1';
+const telegramProjectClient=createTelegramProjectClient();
 const telegramStudioClient=createTelegramStudioClient({services:serviceUrls,localOrigin:()=> 'http://127.0.0.1:'+port,makeCookie:a=>{if(sessionSecret.length<32)throw Error('session not configured');return makeSessionCookie(a.user,a.usage,null,a.sessionId);}});
 const telegramUserBot=createTelegramUserBot({
  confirmLogin:body=>authSessionCall('/v1/internal/telegram-login/confirm',body),
  confirmLink:telegramGeneratorsEnabled?body=>authSessionCall('/v1/internal/telegram-link/confirm',body):null,
  generation:telegramGeneratorsEnabled?{
-  checkout:createTelegramProjectClient(),
+  checkout:telegramProjectClient,
   resolveAccount:(telegramId,updateId)=>authSessionCall('/v1/internal/telegram/session',{telegramId,updateId}),
   registerAccount:(telegramId,name)=>authSessionCall('/v1/internal/telegram/register',{telegramId,name:name||'Пользователь Telegram'}),
   revokeAccount:a=>authSessionCall('/v1/internal/session/revoke',{userId:a.user.id,sessionId:a.sessionId}),
@@ -1278,6 +1279,7 @@ server.headersTimeout=15000;
 server.keepAliveTimeout=5000;
 server.maxHeadersCount=80;
 server.listen(port, () => {
+  if(telegramGeneratorsEnabled&&process.env.NEXORA_TELEGRAM_PROJECT_CHECKOUT==='1'&&process.env.RENDER==='true')void telegramProjectClient('health',0).then(r=>console.info('[telegram-project-link] endpoint='+Boolean(r.ok)+' checkout='+Boolean(r.paymentEnabled))).catch(e=>console.warn('[telegram-project-link] unavailable',Number(e.status)||503,e.code||e.name));
   console.log('NEXORA lobby listening on port ' + port);
   if(telegramUserBot.enabled&&process.env.RENDER==='true')void telegramUserBot.setup().then(s=>console.info('Telegram user bot:',s.ready?'webhook ready @'+s.username+'; menu '+(s.menuReady?'ready':'partial')+'; brand bot '+(s.branding?.name?'updated':'unconfirmed')+'; channel '+(s.branding?.channel?'updated':'unconfirmed'):'not ready '+s.reason)).catch(()=>console.warn('Telegram user bot: setup failed'));
   if(telegramPublisher.configured())void telegramPublisher.status().then(s=>console.info('Telegram publisher permission:',s.canPost?'ready':'missing_post_permission')).catch(()=>console.warn('Telegram publisher permission: unavailable'));
