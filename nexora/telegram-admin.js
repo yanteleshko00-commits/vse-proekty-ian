@@ -26,10 +26,11 @@ export function createTelegramAdmin({env=process.env,resolveAccount,revokeAccoun
   catch{await send(chatId,'⛔ Доступ закрыт или NEXORA ID недоступен.');return true;}
   try{
    if(String(account?.user?.email||'').trim().toLowerCase()!==owner){await send(chatId,'⛔ Доступ закрыт.');return true;}
-   let action=cmd?'menu':callback.slice(6);
+   let action=cmd?'menu':callback.slice(6),approved=false;
    for(const [key,value] of approvals)if(value.expires<Date.now())approvals.delete(key);
-   if(action.startsWith('approve:')){const key=action.slice(8),a=approvals.get(key);if(!a||a.chatId!==chatId){await send(chatId,'Подтверждение устарело.',back);return true;}approvals.delete(key);action='confirm'+a.op+':'+a.id;}
-   else if(action.startsWith('confirm')){await send(chatId,'Требуется новое подтверждение.',back);return true;}
+   if(action.startsWith('approve:')){const key=action.slice(8),a=approvals.get(key);if(!a||a.chatId!==chatId){await send(chatId,'Подтверждение устарело.',back);return true;}approvals.delete(key);approved=true;action='confirm'+a.op+':'+a.id;}
+   else {for(const [key,value] of approvals)if(value.chatId===chatId)approvals.delete(key);}
+   if(action.startsWith('confirm')&&!approved){await send(chatId,'Требуется новое подтверждение.',back);return true;}
    if(action==='menu'){await send(chatId,'🛡 NEXORA • Администратор\nВыберите раздел.',menu);return true;}
    if(action==='online'){
     const v=visitors(),t=v.totals||{};await send(chatId,'🟢 Посещаемость\nАктивных браузеров: '+(t.online??0)+'\nГостей: '+(t.guests??0)+'\nС аккаунтом: '+(t.registered??0)+'\nПросмотров за 24 часа: '+(t.views24h??0)+'\n\n'+(v.sites||[]).map(s=>clean(s.name)+': '+s.online).join('\n')+'\n\nДанные текущего процесса, не уникальные люди.',back);return true;
