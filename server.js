@@ -1,4 +1,5 @@
 import {createBilling,mountBilling,verifyBillingReadiness} from './nexora/yookassa-billing.js';
+import {completeTelegramFiles, telegramProjectSections} from './nexora/telegram-project-standard.js';
 import {mountTelegramProjectCheckout} from './nexora/telegram-project-checkout.js';
 import {lockedDeckPlan,lockedRaster,lockedSlideSvg,lockedName} from './nexora/telegram-blur-files.js';
 import {mountLobbyBillingRelay,lobbyBillingOnly} from './nexora/lobby-billing.js';
@@ -179,8 +180,8 @@ function normalizeSlideType(type, index) {
   return allowed.includes(type) ? type : (index === 0 ? 'cover' : 'cards');
 }
 
-const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных проектов. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, theory [{heading,text}], practice {method,materials,steps,result,limitations}, mainPoints, conclusion, sources [{title,url}], defenseQuestions [{question,answer}]. Пиши по-русски на уровне 9 класса. Для сравнения используй конкретные данные из переданных материалов, один показатель и одинаковые единицы. Не выдумывай опросы, эксперименты, статистику, источники и ссылки. Если данных практики нет, предложи выполнимую работу и обозначь результат как планируемый.';
-const PRODUCT_INSTRUCTIONS = 'Ты — дизайнер учебных проектных продуктов. Создай самостоятельный готовый материал, который можно использовать отдельно от презентации. Верни только JSON: format, title, subtitle, audience, sections [{heading,body}], steps, checklist, takeaway. Выбери подходящий формат: памятка, буклет, чек-лист, мини-гайд, карточки, инструкция. Материал должен целиком помещаться на ОДИН лист A4 и быть красивым и читаемым: ровно 3 коротких раздела, в каждом текст не длиннее 160 символов; до 3 коротких steps и до 3 коротких checklist по 85 символов; takeaway до 125 символов. Не выдумывай факты. Всё опирай на projectContent.';
+const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных проектов. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, theory [{heading,text}], practice {method,materials,steps,result,limitations}, mainPoints, conclusion, sources [{title,url}], defenseQuestions [{question,answer}]. Пиши по-русски на уровне указанного класса (если неизвестен — 9 класса). Введение раскрывает актуальность, проблему, цель, задачи, объект, предмет, гипотезу; теория объясняет тему, практика включает методику, материалы, шаги, результат и ограничения; заключение отвечает на цель, список источников содержит только известные достоверные материалы. Для сравнения используй конкретные данные из переданных материалов, один показатель и одинаковые единицы. Не выдумывай опросы, эксперименты, статистику, источники и ссылки. Если данных практики нет, предложи выполнимую работу и обозначь результат как планируемый.';
+const PRODUCT_INSTRUCTIONS = 'Ты — дизайнер учебных проектных продуктов. Создай самостоятельный готовый материал, который можно использовать отдельно от презентации. Верни только JSON: format, title, subtitle, audience, sections [{heading,body}], steps, checklist, takeaway. Выбери подходящий по практической части формат: памятка, буклет, чек-лист, мини-гайд, карточки, инструкция, анкета, квиз, сценарий, аналитический отчёт. Создавай реальные вопросы, задания, рекомендации или анализ в соответствии с выбранным форматом, а не описание будущего продукта. Материал должен целиком помещаться на ОДИН лист A4 и быть красивым и читаемым: ровно 3 коротких раздела, в каждом текст не длиннее 160 символов; до 3 коротких steps и до 3 коротких checklist по 85 символов; takeaway до 125 символов. Не выдумывай факты. Всё опирай на projectContent.';
 async function generateProjectContent(topic, body) {
   const raw=await aiJson(PROJECT_CONTENT_INSTRUCTIONS,{topic,student:{className:cleanText(body.className,30),school:cleanText(body.school,100)},requirements:cleanText(body.extraRequirements||body.requirements,1200)},55000);
   const practice=raw.practice&&typeof raw.practice==='object'?raw.practice:{};
@@ -232,7 +233,7 @@ function createProductPdfBuffer(plan) {
 }
 
 
-const DEFENSE_INSTRUCTIONS = 'Ты — методист, который готовит школьника к защите индивидуального проекта. Верни только JSON: speech (связная речь на 3-5 минут, с приветствием, проблемой, целью, задачами, кратким содержанием, практической частью, демонстрацией итогового продукта и выводом), questions [{question,answer}] (минимум 5 вероятных вопросов комиссии с точными, понятными ответами). Используй только переданные сведения. Не утверждай, что опрос или эксперимент уже проведён, если это не подтверждено. Пиши естественно, без канцелярита, от первого лица ученика.';
+const DEFENSE_INSTRUCTIONS = 'Ты — методист, который готовит школьника к защите индивидуального проекта. Верни только JSON: speech (связная речь на 3-5 минут, с приветствием, кратким описанием темы, причинами выбора и актуальностью, целью, задачами, объяснением проделанной работы, результатом, демонстрацией реального итогового продукта и содержательным выводом), questions [{question,answer}] (минимум 5 вероятных вопросов комиссии с точными, понятными ответами). Используй только переданные сведения. Не утверждай, что опрос или эксперимент уже проведён, если это не подтверждено. Пиши естественно, без канцелярита, от первого лица ученика.';
 async function generateDefenseMaterial(topic,projectContent,plan,product) {
   // Leave time for the 45-second relay attempt and for provider fallback.
   const raw=await aiJson(DEFENSE_INSTRUCTIONS,{
@@ -1307,6 +1308,14 @@ async function createPptxBuffer(plan) {
   return Buffer.from(await pptx.write({ outputType: 'nodebuffer' }));
 }
 async function createDocxBuffer(plan) {
+  if(plan.telegramProject){
+    const children=[new Paragraph({text:plan.title,heading:HeadingLevel.TITLE}),...(plan.telegramStudent?[new Paragraph(plan.telegramStudent)]:[])];
+    for(const section of telegramProjectSections(plan)){
+      children.push(new Paragraph({text:section.title,heading:HeadingLevel.HEADING_1}));
+      for(const item of section.rows)children.push(new Paragraph({text:item}));
+    }
+    return Packer.toBuffer(new Document({sections:[{children}]}));
+  }
   const children = [
     new Paragraph({ text: plan.title, heading: HeadingLevel.TITLE }),
     ...(plan.telegramStudent?[new Paragraph({text:plan.telegramStudent})]:[]),
@@ -1554,6 +1563,13 @@ function createPdfBuffer(plan) {
     if (fs.existsSync(PDF_FONT_PATH)) doc.font(PDF_FONT_PATH);
     doc.fontSize(24).fillColor('#244B83').text(plan.title);
     if(plan.telegramStudent)doc.moveDown(0.5).fontSize(11).fillColor('#222222').text(plan.telegramStudent);
+    if(plan.telegramProject){
+      for(const section of telegramProjectSections(plan)){
+        doc.moveDown().fontSize(16).fillColor('#244B83').text(section.title);
+        for(const item of section.rows)doc.moveDown(0.4).fontSize(11).fillColor('#222222').text(item,{lineGap:3});
+      }
+      doc.end();return;
+    }
     doc.moveDown().fontSize(11).fillColor('#222222').text(plan.summary || '');
     plan.slides.forEach((s, i) => {
       doc.addPage();
@@ -1789,18 +1805,14 @@ function publicProject(plan) {
 }
 function setTelegramStudent(plan,body){
   const name=[cleanText(body.firstName,60),cleanText(body.lastName,60)].filter(Boolean).join(' ');
+  plan.telegramProject=true;
   plan.telegramStudent=[name,cleanText(body.className,30)?'Класс: '+cleanText(body.className,30):'',cleanText(body.school,100)].filter(Boolean).join(' · ');
 }
 async function buildTelegramLockedFiles(plan,productBuffer){
   if(!plan?.projectContent||!Buffer.isBuffer(productBuffer))throw Error('Missing locked project source');
   const deck=await lockedDeckPlan(plan,sharp);
   const p=plan.projectContent;
-  const textPages=[
-    {title:plan.title,body:[p.problem,p.relevance,p.goal,...(p.tasks||[])].filter(Boolean).join(' ')},
-    ...(p.theory||[]).map(t=>({title:t.heading,body:t.text})),
-    {title:'Практическая часть',body:[p.practice?.method,...(p.practice?.steps||[]),p.practice?.result].filter(Boolean).join(' ')},
-    {title:'Заключение',body:p.conclusion}
-  ];
+  const textPages=telegramProjectSections(plan).map(s=>({title:s.title,body:s.rows.join(' ')}));
   const rasterPages=[];
   for(const [i,page] of textPages.entries())rasterPages.push(await lockedRaster(sharp,Buffer.from(lockedSlideSvg(page,{bg:'FFFFFF',ink:'18243A',accent:'315EDB'},i)),960,540));
   const meta=await sharp(productBuffer).metadata();
@@ -1813,7 +1825,12 @@ async function buildTelegramLockedFiles(plan,productBuffer){
     for(const image of images){doc.addPage({size:'A4',margin:0});doc.image(image,24,24,{fit:[547,794],align:'center',valign:'center'});}doc.end();
   });
   const docx=await Packer.toBuffer(new Document({sections:[{children:rasterPages.map(image=>new Paragraph({children:[new ImageRun({data:image,type:'png',transformation:{width:520,height:293}})],pageBreakBefore: image!==rasterPages[0]}))}]}));
+  if(typeof plan.defense!=='string'||plan.defense.length<500)throw Error('Missing defense speech');
+  const speechPages=[];
+  const words=plan.defense.split(/\s+/);
+  for(let i=0;i<words.length;i+=100)speechPages.push(await lockedRaster(sharp,Buffer.from(lockedSlideSvg({title:'Текст защиты',body:words.slice(i,i+100).join(' ')},{bg:'FFFFFF',ink:'18243A',accent:'315EDB'},i/100)),960,540));
   const parts=[
+    {name:'Текст_защиты_blur.pdf',mime:'application/pdf',buffer:await rasterPdf(speechPages)},
     {name:'Проект_текст_blur.pdf',mime:'application/pdf',buffer:await rasterPdf(rasterPages)},
     {name:'Индивидуальный_проект_blur.docx',mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:docx},
     {name:'Презентация_проекта_blur.pdf',mime:'application/pdf',buffer:await createPresentationPdfBuffer(deck)},
@@ -1829,7 +1846,7 @@ async function personalizeTelegramDraft(plan,body,onProgress){
   setTelegramStudent(plan,body);
   onProgress(85,'files','📦 Добавляем данные автора и собираем материалы...');
   const built=await withTimeout(buildFiles(plan,undefined,true),55000,'Сборка файлов');
-  if(!built.files.some(f=>f.name==='Презентация_проекта_no_blur.pptx'||f.name==='Презентация_проекта_no_blur.pdf'))throw Error('Presentation unavailable');
+  if(typeof plan.defense!=='string'||plan.defense.length<500||!completeTelegramFiles(built.files,'no_blur'))throw Error('Incomplete project package');
   return {project:publicProject(plan),files:built.files,fileErrors:built.fileErrors};
 }
 async function generateProject(body, onProgress = () => {}, onCheckpoint = async () => {}, onFileReady = async () => {}, options = {}) {
@@ -1883,14 +1900,14 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
       school: cleanText(body.school, 100)
     },
     extraRequirements: cleanText(body.extraRequirements || body.requirements, 1200),
-    requiredStructure: ['обложка и введение', 'исследовательский вопрос или проблема', 'факты и объяснения', 'практическая часть', 'содержательное раскрытие темы на последнем слайде'],
+    requiredStructure: options.telegram?['тема и актуальность','цель и задачи','основные идеи и теория','метод и практическая работа','результаты','содержательный вывод по цели']:['обложка и введение', 'исследовательский вопрос или проблема', 'факты и объяснения', 'практическая часть', 'содержательное раскрытие темы на последнем слайде'],
     outputRules: 'Верни ровно requestedSlides слайдов, каждый с конкретным содержанием и собственным imageQuery. Свяжи практическую часть с finalProduct. Не добавляй фиктивную статистику, результаты, шаблоны или вымышленные ссылки.'
   };
   let plan;
   try {
     const raw = await timed('presentation', () => generateValidatedPresentation(
       topic, contentCount, payload,
-      PLANNER_INSTRUCTIONS + '\nОБЯЗАТЕЛЬНО опирайся на projectContent и finalProduct. Не добавляй отдельный слайд с продуктом: генератор вставит его сам. Не выдумывай результаты практики.'
+      PLANNER_INSTRUCTIONS + '\nОБЯЗАТЕЛЬНО опирайся на projectContent и finalProduct. Не добавляй отдельный слайд с продуктом: генератор вставит его сам. Не выдумывай результаты практики.' + (options.telegram?' Для Telegram обязательно: тема и актуальность, цель и задачи, основные идеи, практическая часть; предпоследний содержательный слайд — результаты (без вымышленных данных), последний — конкретный вывод по цели с тематическим заголовком. Не копируй текст проекта дословно.':'')
     ));
     plan = normalizePlan(raw, topic, contentCount, theme);
   } catch (error) {
@@ -1904,6 +1921,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   plan.product = product;
   if(options.telegram)setTelegramStudent(plan,body);
   appendProductSlide(plan, product, count);
+  if(options.telegram){const productSlide=plan.slides.pop();plan.slides.splice(plan.slides.length-2,0,productSlide);}
   await onCheckpoint({ stage: 'presentation-plan', project: publicProject(plan) });
 
   // Stage 4–5: the final slide order and product are fixed. Defense generation
@@ -1918,6 +1936,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
         plan.projectContent.defenseQuestions = defenseMaterial.questions;
       } catch (error) {
         console.warn('[defense] Дополнительная генерация речи не удалась:', cleanText(error?.message || error, 180));
+        if(options.telegram)throw error;
         if (cleanText(plan.defense, 9000).length < 500) plan.defense = '';
         plan.defenseWarning = 'Не удалось подготовить полную речь для защиты. Презентация и остальные материалы сохранены.';
       }
@@ -1948,6 +1967,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   if (!built.files.some(file => file.name === (options.telegram?'Презентация_проекта_no_blur.pptx':'Презентация_проекта.pptx') || file.name === (options.telegram?'Презентация_проекта_no_blur.pdf':'Презентация_проекта.pdf'))) {
     throw new Error('Не удалось создать ни PPTX, ни PDF презентации. Остальные файлы не будут выданы как полноценный готовый проект.');
   }
+  if(options.telegram&&!completeTelegramFiles(built.files,'no_blur'))throw Error('Incomplete project package');
   const generationMetrics = { pipeline: PROJECT_PIPELINE_VERSION, ...timings, totalMs: Math.round(performance.now()-generationStarted) };
   console.info('[project-timing]', JSON.stringify(generationMetrics));
   return { project: publicProject(plan), files: built.files, fileErrors: built.fileErrors, generationMetrics };

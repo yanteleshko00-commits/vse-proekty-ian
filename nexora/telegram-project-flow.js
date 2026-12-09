@@ -1,6 +1,7 @@
 // All project questions other than the topic are gated by a server-verified payment.
 import {randomUUID} from 'node:crypto';
 import {projectProgress} from './telegram-studios.js';
+import {completeTelegramFiles} from './telegram-project-standard.js';
 import {lockedName} from './telegram-blur-files.js';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -55,10 +56,10 @@ export function createTelegramProjectFlow({request,sendText,editText,sendFile,ge
   const [message,started]=await Promise.all([initial,startRequest()]);
   const result=await poll(chat,'preview-status',{order},started,message?.message_id);
   const files=result.lockedFiles;
-  if(!Array.isArray(files)||files.length!==7||files.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64)))throw fail(502);
+  if(!Array.isArray(files)||!completeTelegramFiles(files,'blur')||files.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64)))throw fail(502);
   for(const f of files){const b=Buffer.from(f.base64,'base64');if(!b.length||b.length>40*1024*1024)throw fail(502);await sendFile(chat,lockedName(f.name,'blur'),b);}
   set(chat,{step:'ready',order,topic});
-  await say(chat,'🔒 Проект готов! После оплаты заполните данные автора и получите все файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
+  await say(chat,'🔒 Проект готов! В комплекте: текст проекта, проектный продукт, презентация (12 слайдов), текст защиты и ZIP. После оплаты заполните данные автора и получите файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
  }
  async function question(chat,s){
   const f=fields[s.index];
@@ -73,7 +74,7 @@ export function createTelegramProjectFlow({request,sendText,editText,sendFile,ge
    try{await sendFile(chat,lockedName(f.name,'no_blur'),b);sent++;}catch{failed++;}
   }
   if(!sent)throw fail(502);
-  await say(chat,failed?'⚠️ Часть файлов не отправилась. Нажмите проверку оплаты для повторной доставки.':'✅ Ваш полный комплект готов! Все файлы без блюра.',payRows(id));
+  await say(chat,failed?'⚠️ Часть файлов не отправилась. Нажмите проверку оплаты для повторной доставки.':'✅ Ваш полный комплект готов! Текст проекта, проектный продукт, презентация и текст защиты — без блюра.',payRows(id));
  }
  async function finish(chat,s){
   const [firstName='',...last]=s.answers.fullName.split(/\s+/);

@@ -1,7 +1,7 @@
 const text = value => typeof value === 'string' ? value.trim() : '';
 const list = value => Array.isArray(value) ? value.map(text).filter(Boolean) : [];
 const theory = content => Array.isArray(content.theory) ? content.theory : [];
-const productFormats = ['Памятка','Буклет','Чек-лист','Мини-гайд','Карточки','Инструкция'];
+const productFormats = ['Памятка','Буклет','Чек-лист','Мини-гайд','Карточки','Инструкция','Анкета','Квиз','Сценарий','Аналитический отчёт'];
 
 export function supportedProductFormat(value) {
   return productFormats.find(format => format.toLocaleLowerCase('ru') === text(value).toLocaleLowerCase('ru'));
