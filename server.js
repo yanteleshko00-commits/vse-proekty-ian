@@ -106,7 +106,7 @@ app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 const billing=createBilling({authOrigin:AUTH_PUBLIC_URL});
 mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly:lobbyBillingOnly()});
 mountLobbyBillingRelay(app,{billing,projectAuthCall,takeRate});
-mountTelegramProjectCheckout(app,{generateProject:(body,progress,onDraft)=>generateProject(body,progress,undefined,undefined,{telegram:true,onDraft}),personalizeDraft:personalizeTelegramDraft,makeLockedFiles:buildTelegramLockedFiles,sharp});
+mountTelegramProjectCheckout(app,{generateProject:(body,progress,onDraft)=>generateProject(body,progress,undefined,undefined,{telegram:true,onDraft}),personalizeDraft:personalizeTelegramDraft,sharp});
 void verifyBillingReadiness({authOrigin:AUTH_PUBLIC_URL});
 
 
@@ -2445,4 +2445,4 @@ if (process.env.NODE_ENV !== 'test') {
     if (!process.env.OPENAI_API_KEY) console.warn('OPENAI_API_KEY is not configured.');
   });
 }
-export { buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject, presentationText, generatePresentationAliceImage, presentationAliceConfig };
+export { buildTelegramLockedFiles, buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject, presentationText, generatePresentationAliceImage, presentationAliceConfig };
