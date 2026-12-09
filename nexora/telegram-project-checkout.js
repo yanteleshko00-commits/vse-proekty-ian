@@ -73,7 +73,7 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
    if(draft)return personalizeDraft(draft,body,progress);
    return generateProject(body,progress,preview?plan=>saveDraft(key.slice(2),j,plan):undefined);
   })
-   .then(async r=>{if(preview){if(!Array.isArray(r.lockedFiles)||r.lockedFiles.length!==7||r.lockedFiles.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||!f.base64))throw err(502);j.lockedFiles=r.lockedFiles;}else{if(!r.files?.length)throw err(502);await saveFinal(key.slice(2),j,r.files);}j.status='completed';j.progress=100;j.message='Материалы готовы';})
+   .then(async r=>{if(preview){if(!Array.isArray(r.lockedFiles)||r.lockedFiles.length!==8||!r.lockedFiles.some(f=>f.name==='Текст_защиты_blur.pdf')||r.lockedFiles.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||!f.base64))throw err(502);j.lockedFiles=r.lockedFiles;}else{if(!r.files?.length)throw err(502);await saveFinal(key.slice(2),j,r.files);}j.status='completed';j.progress=100;j.message='Материалы готовы';})
    .catch(e=>{console.warn('[telegram-project-generation]',preview?'preview':'final',Number(e?.status)||500,e?.name||'Error');j.status='failed';j.message='Не удалось завершить генерацию';}).finally(()=>{j.updated=now();running--;});
   return j;
  }
