@@ -382,3 +382,24 @@ test('Project generation starts before the first Telegram message finishes sendi
  try{await flow.handle({chatId:7,text:'/project Деньги'});await settleTasks();assert.equal(started,true);assert.equal(documents.length,0);}finally{releaseMessage();}
  await settleTasks();assert.equal(documents.length,8);assert.ok(documents.every(p=>Buffer.isBuffer(p.bytes)&&p.name.includes('_blur.')));
 });
+
+
+test('Checkout-only Telegram menu refuses legacy project generation, old wizard buttons and raw status retrieval',async()=>{
+ const messages=[];let calls=0;
+ const forbidden=async()=>{calls++;throw Error('legacy access');};
+ const menu=createTelegramStudioMenu({checkoutOnly:true,resolveAccount:forbidden,revokeAccount:async()=>{},generate:forbidden,status:forbidden,sendText:async(_chat,text)=>messages.push(text),sendMenu:async()=>{},sendFile:forbidden});
+ for(const payload of [{text:'/project test'},{text:'/presentation test'},{text:'/status 12345678-1234-4234-8234-123456789abc'},{callback:'profile_job_12345678-1234-4234-8234-123456789abc'},{callback:'gen_project'},{callback:'wiz_aabbccddeeff_go'}]){
+  assert.equal(await menu.handle({chatId:42,updateId:1,...payload}),true);
+ }
+ assert.equal(calls,0);
+ assert.equal(messages.length,6);
+ assert.ok(messages.every(t=>t.includes('защищённый предпросмотр')));
+});
+test('Before payment Telegram refuses a response containing unblurred project files',async()=>{
+ const messages=[],files=[];
+ const flow=createTelegramProjectFlow({request:async(action)=>{assert.equal(action,'preview-start');return {status:'completed',lockedFiles:mockLockedFiles().map(f=>({...f,name:f.name.replace('_blur.','_no_blur.')}))};},
+ sendText:async(_chat,text,rows)=>{messages.push({text,rows});return {message_id:messages.length};},editText:async()=>{},deleteMessage:async()=>{},sendFile:async(_chat,name)=>files.push(name),sleep:async()=>{}});
+ await flow.handle({chatId:7,text:'/project Проверка'});await settleTasks();
+ assert.equal(files.length,0);assert.match(messages.at(-1).text,/Не удалось завершить генерацию/);
+ assert.ok(!messages.some(m=>m.rows?.flat().some(b=>b.callback_data?.startsWith('tp_pay_'))));
+});

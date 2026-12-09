@@ -19,7 +19,12 @@ export function lockedSlideSvg(slide,theme,index){
 export async function lockedRaster(sharp,bytes,width,height){
  // Deliberately discard resolution before blurring, rather than overlay an
  // editable blur on the original. No original text or image is embedded.
- return sharp(bytes).resize({width:Math.max(1,Math.round(width/16)),height:Math.max(1,Math.round(height/16)),fit:'fill'}).blur(2).png().toBuffer().then(b=>sharp(b).resize(width,height,{fit:'fill'}).blur(7).png().toBuffer());
+ const reduced=await sharp(bytes).resize({width:Math.max(1,Math.round(width/28)),height:Math.max(1,Math.round(height/28)),fit:'fill'}).blur(2).removeAlpha().png().toBuffer();
+ const blurred=await sharp(reduced).resize(width,height,{fit:'fill'}).blur(12).png().toBuffer();
+ // A visible label is baked into the already destructively blurred pixels.
+ const font=Math.max(8,Math.min(32,Math.floor(width/22))),y=Math.floor(height/2),h=Math.min(height,font*3);
+ const label=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'"><rect x="0" y="'+Math.max(0,y-h/2)+'" width="'+width+'" height="'+h+'" fill="#f0f3f7" fill-opacity=".83"/><text x="'+width/2+'" y="'+y+'" dominant-baseline="middle" text-anchor="middle" font-family="DejaVu Sans,sans-serif" font-size="'+font+'" font-weight="bold" fill="#42516b">Откроется после оплаты</text></svg>');
+ return sharp(blurred).composite([{input:label}]).png().toBuffer();
 }
 export async function lockedDeckPlan(plan,sharp){
  if(plan?.slides?.length!==12)throw Error('Expected twelve slides');

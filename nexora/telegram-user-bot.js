@@ -67,7 +67,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
  }):null;
  const menuPayload=(chat,text)=>({chat_id:chat,text,reply_markup:{keyboard:[[{text:'🚀 Создать проект'}],[{text:'👤 Мой профиль'},{text:'📈 Заработать'}],[{text:'💳 Стоимость проекта'},{text:'📢 Новости'}],[{text:'❓ Помощь'},{text:'📷 Сканировать QR'}]],resize_keyboard:true,is_persistent:true,one_time_keyboard:false}});
  // Every studio action below is reached only after a fresh subscription check.
- const studioMenu=generation?createTelegramStudioMenu({...generation,now,sendMenu:(chat,text)=>api('sendMessage',menuPayload(chat,text)),sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}}),sendFile}):null;
+ const studioMenu=generation?createTelegramStudioMenu({...generation,checkoutOnly:!!projectFlow||env.RENDER==='true'||env.NEXORA_TELEGRAM_PROJECT_CHECKOUT==='1',now,sendMenu:(chat,text)=>api('sendMessage',menuPayload(chat,text)),sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}}),sendFile}):null;
  const botCommands=studioMenu?[...commands,...[
   ['project','Создать проект'],['profile','Мой профиль'],['link','Объединить аккаунт'],['status','Статус проекта'],['cancel','Отмена выбора']
  ].map(([command,description])=>({command,description}))]:commands;

@@ -100,7 +100,7 @@ export function createTelegramStudioClient({services,localOrigin,makeCookie,env=
  return {generate,status};
 }
 
-export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerAccount,generate,status,profile,sendText,sendMenu,editText,sendFile,now=Date.now}){
+export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerAccount,generate,status,profile,sendText,sendMenu,editText,sendFile,checkoutOnly=false,now=Date.now}){
  const active=new Set(),wizard=createTelegramWizard({sendText,now});
  const loginRows=[...(registerAccount?[[{text:'✅ Создать аккаунт в Telegram',callback_data:'gen_register'}]]:[]),[{text:'🔗 У меня уже есть аккаунт на сайте',url:'https://nexora-lobby.onrender.com/telegram-link'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
  const menuRows=[[{text:'📚 Проекты',callback_data:'gen_project'}],[{text:'👤 Мой профиль',callback_data:'gen_profile'},{text:'📈 Заработать',url:'https://nexora-lobby.onrender.com/earn'}],[{text:'💳 Стоимость проекта',callback_data:'prices'},{text:'📢 Новости',callback_data:'news'}],[{text:'❓ Помощь',callback_data:'help'},{text:'📷 Сканировать QR',callback_data:'qr'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
@@ -183,6 +183,8 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
   const keyboardActions={'🚀 Создать проект':'project','👤 Мой профиль':'profile','📈 Заработать':'earn'};
   const requested=(!callback&&Object.hasOwn(keyboardActions,t))?keyboardActions[t]:callback?.startsWith('profile_job_')?'status':callback?.startsWith('gen_')?callback.slice(4):cmd?.[1]?.toLowerCase();
   const kind=requested==='presentation'?'project':requested;
+  // Legacy project wizard and website-job retrieval must never bypass Telegram checkout.
+  if(checkoutOnly&&(kind==='project'||kind==='status'||String(callback||'').startsWith('wiz_'))){wizard.forget(chat);await say(chat,'🔒 Проекты в Telegram доступны только через защищённый предпросмотр и оплату. Начните командой /project. Для ранее оплаченного проекта используйте кнопку «Проверить оплату».',menuRows);return true;}
   if(kind==='game'){wizard.forget(chat);await say(chat,'Генерация игр отключена. Выберите другой инструмент.',menuRows);return true;}
   const prompt=callback?.startsWith('profile_job_')?callback.slice(12):cmd?.[2]?.trim()||'';
   if(['text','math','chat','image'].includes(kind)||(!callback&&['ChatGPT','🖼️ Создать картинку'].includes(t))){wizard.forget(chat);await say(chat,'Этот инструмент доступен на сайте NEXORA. В Telegram можно создавать проекты и открывать профиль.',[[{text:'🌐 Открыть NEXORA',url:'https://nexora-lobby.onrender.com/'}],...menuRows]);return true;}
