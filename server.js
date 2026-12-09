@@ -181,8 +181,8 @@ function normalizeSlideType(type, index) {
 
 const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных проектов. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, theory [{heading,text}], practice {method,materials,steps,result,limitations}, mainPoints, conclusion, sources [{title,url}], defenseQuestions [{question,answer}]. Пиши по-русски на уровне 9 класса. Для сравнения используй конкретные данные из переданных материалов, один показатель и одинаковые единицы. Не выдумывай опросы, эксперименты, статистику, источники и ссылки. Если данных практики нет, предложи выполнимую работу и обозначь результат как планируемый.';
 const PRODUCT_INSTRUCTIONS = 'Ты — дизайнер учебных проектных продуктов. Создай самостоятельный готовый материал, который можно использовать отдельно от презентации. Верни только JSON: format, title, subtitle, audience, sections [{heading,body}], steps, checklist, takeaway. Выбери подходящий формат: памятка, буклет, чек-лист, мини-гайд, карточки, инструкция. Материал должен целиком помещаться на ОДИН лист A4 и быть красивым и читаемым: ровно 3 коротких раздела, в каждом текст не длиннее 160 символов; до 3 коротких steps и до 3 коротких checklist по 85 символов; takeaway до 125 символов. Не выдумывай факты. Всё опирай на projectContent.';
-async function generateProjectContent(topic, body) {
-  const raw=await aiJson(PROJECT_CONTENT_INSTRUCTIONS,{topic,student:{className:cleanText(body.className,30),school:cleanText(body.school,100)},requirements:cleanText(body.extraRequirements||body.requirements,1200)},55000);
+async function generateProjectContent(topic, body, telegram=false) {
+  const raw=await aiJson(PROJECT_CONTENT_INSTRUCTIONS,{topic,student:{className:cleanText(body.className,30),school:cleanText(body.school,100)},requirements:cleanText(body.extraRequirements||body.requirements,1200),...(telegram?{requiredStructure:'Введение: актуальность, проблема, цель, задачи, объект, предмет, гипотеза; теория; практическая часть: метод, материалы, этапы, результат, связь с продуктом; заключение и список реальных источников. Подробно, без вымышленных результатов и ссылок.'}:{})},55000);
   const practice=raw.practice&&typeof raw.practice==='object'?raw.practice:{};
   const result={
     problem:normalizeText(raw.problem||'',500),goal:normalizeText(raw.goal||'',350),
@@ -195,15 +195,17 @@ async function generateProjectContent(topic, body) {
     defenseQuestions:(Array.isArray(raw.defenseQuestions)?raw.defenseQuestions:[]).map(x=>({question:normalizeText(x?.question||'',220),answer:normalizeText(x?.answer||'',420)})).filter(x=>x.question&&x.answer).slice(0,10),
     sources:(Array.isArray(raw.sources)?raw.sources:[]).map(x=>({title:normalizeText(x?.title||'',180),url:cleanText(x?.url||'',500)})).filter(x=>x.title).slice(0,12)
   };
-  if(!result.problem||!result.goal||result.tasks.length<3||!result.conclusion)throw new Error('Не удалось подготовить полноценную основу проекта: отсутствуют обязательные разделы.');
+  if(!result.problem||!result.goal||result.tasks.length<3||!result.conclusion||(telegram&&(!result.relevance||!result.theory.length||!result.practice.method||!result.practice.steps.length||!result.practice.result||!result.sources.length)))throw new Error('Не удалось подготовить полноценную основу проекта: отсутствуют обязательные разделы.');
   return result;
 }
-async function generateFinalProduct(topic, projectContent, requestedFormat='') {
-  const format = supportedProductFormat(requestedFormat);
+async function generateFinalProduct(topic, projectContent, requestedFormat='', telegram=false) {
+  const extraFormats=['Гайд','Анкета','Квиз','Сценарий','Аналитический отчёт'];
+  const normalizeFormat=value=>supportedProductFormat(value)||(telegram?extraFormats.find(x=>x.toLowerCase()===String(value||'').trim().toLowerCase()):undefined);
+  const format = telegram?undefined:normalizeFormat(requestedFormat);
   let raw;
   try {
     raw=await aiJson(PRODUCT_INSTRUCTIONS,{topic,requestedFormat:format||'',projectContent,
-      outputRules:'Создай готовый самостоятельный материал. Если указан формат, используй именно его. Сохрани условия и ограничения из projectContent.'},50000);
+      outputRules:'Создай готовый самостоятельный материал. Если указан формат, используй именно его. Сохрани условия и ограничения из projectContent.'+(telegram?' Формат выбери по практической части: памятка, буклет, гайд, чек-лист, анкета, карточки, квиз, сценарий или аналитический отчёт. Для анкеты и квиза нужны конкретные вопросы, для сценария — действия, для отчёта — только подтверждённые данные. Это готовый компактный материал, а не его описание.':'' )},50000);
   } catch (error) {
     console.warn('[product] Using available project content:', error.code || error.name);
     raw=productFromProject(topic, projectContent);
@@ -211,7 +213,7 @@ async function generateFinalProduct(topic, projectContent, requestedFormat='') {
   const material = values => (Array.isArray(values)?values:[]).filter(x=>typeof x==='string')
     .map(x=>normalizeText(x,85)).filter(Boolean).slice(0,3);
   const product={
-    format:format||supportedProductFormat(raw.format)||'Памятка',title:normalizeText(raw.title||topic,80),
+    format:format||normalizeFormat(raw.format)||'Памятка',title:normalizeText(raw.title||topic,80),
     subtitle:normalizeText(raw.subtitle||'Практический материал по теме проекта',110),
     audience:normalizeText(raw.audience||'Для учащихся',60),
     sections:(Array.isArray(raw.sections)?raw.sections:[]).map(x=>({heading:normalizeText(x?.heading||'',55),
@@ -237,6 +239,7 @@ async function generateDefenseMaterial(topic,projectContent,plan,product) {
   // Leave time for the 45-second relay attempt and for provider fallback.
   const raw=await aiJson(DEFENSE_INSTRUCTIONS,{
     topic,projectContent,
+    ...(plan.telegramProject?{speechStructure:'Тема, почему выбрана, актуальность, цель и задачи, проделанная работа, достигнутые или планируемые результаты, демонстрация конкретного продукта и вывод.'}:{}),
     slides:plan.slides.map((s,i)=>({number:i+1,title:s.title,summary:s.body||s.subtitle,bullets:s.bullets})),
     finalProduct:{format:product.format,title:product.title,sections:product.sections,takeaway:product.takeaway}
   },90000);
@@ -1306,7 +1309,28 @@ async function createPptxBuffer(plan) {
   const pptx = buildPptx(plan);
   return Buffer.from(await pptx.write({ outputType: 'nodebuffer' }));
 }
+function telegramTextSections(plan){
+  const p=plan.projectContent, product=plan.product;
+  return [
+    {title:'Введение',body:[p.relevance,p.problem,'Цель: '+p.goal,'Задачи: '+p.tasks.map((x,i)=>(i+1)+'. '+x).join('\n'),p.object&&'Объект: '+p.object,p.subject&&'Предмет: '+p.subject,p.hypothesis&&'Гипотеза: '+p.hypothesis].filter(Boolean).join('\n\n')},
+    {title:'Теоретическая часть',body:p.theory.map(x=>x.heading+'\n'+x.text).join('\n\n')},
+    {title:'Практическая часть',body:[p.practice.method,p.practice.materials,...p.practice.steps,p.practice.result,p.practice.limitations,product&&('Проектный продукт: '+product.format+' — '+product.title+'\n'+product.subtitle+'\n'+(product.sections||[]).map(x=>x.heading+': '+x.body).join('\n'))].filter(Boolean).join('\n\n')},
+    {title:'Заключение',body:p.conclusion},
+    {title:'Список источников',body:(p.sources?.length?p.sources:plan.sources||[]).map(x=>x.title+(x.url?' — '+x.url:'')).join('\n')}
+  ];
+}
+function ensureTelegramDefense(plan){
+  if(cleanText(plan.defense,9000).length>=500&&!plan.defenseWarning)return;
+  const p=plan.projectContent;
+  plan.defense=['Здравствуйте! Представляю индивидуальный проект на тему «'+plan.title+'».','Почему эта тема важна: '+(p.relevance||p.problem),'Цель работы: '+p.goal,'Задачи проекта: '+(p.tasks||[]).join('; '),(p.theory||[]).map(x=>x.heading+': '+x.text).join('\n'),'Практическая часть: '+[p.practice?.method,p.practice?.materials,...(p.practice?.steps||[])].filter(Boolean).join(' '),'Проектный продукт — '+plan.product.format+' «'+plan.product.title+'». '+(plan.product.sections||[]).map(x=>x.heading+': '+x.body).join(' '),'Результаты: '+(p.practice?.result||'Результат подлежит проверке.'),'Вывод: '+p.conclusion,'Спасибо за внимание!'].filter(Boolean).join('\n\n');
+  delete plan.defenseWarning;
+}
 async function createDocxBuffer(plan) {
+  if(plan.telegramProject){
+    const children=[new Paragraph({text:plan.title,heading:HeadingLevel.TITLE}),...(plan.telegramStudent?[new Paragraph(plan.telegramStudent)]:[])];
+    for(const s of telegramTextSections(plan)){children.push(new Paragraph({text:s.title,heading:HeadingLevel.HEADING_1}),...s.body.split('\n').filter(Boolean).map(t=>new Paragraph(t)));}
+    return Packer.toBuffer(new Document({sections:[{children}]}));
+  }
   const children = [
     new Paragraph({ text: plan.title, heading: HeadingLevel.TITLE }),
     ...(plan.telegramStudent?[new Paragraph({text:plan.telegramStudent})]:[]),
@@ -1554,6 +1578,10 @@ function createPdfBuffer(plan) {
     if (fs.existsSync(PDF_FONT_PATH)) doc.font(PDF_FONT_PATH);
     doc.fontSize(24).fillColor('#244B83').text(plan.title);
     if(plan.telegramStudent)doc.moveDown(0.5).fontSize(11).fillColor('#222222').text(plan.telegramStudent);
+    if(plan.telegramProject){
+      for(const s of telegramTextSections(plan)){doc.moveDown().fontSize(16).fillColor('#244B83').text(s.title);doc.moveDown(0.3).fontSize(11).fillColor('#222222').text(s.body,{lineGap:4});}
+      doc.end();return;
+    }
     doc.moveDown().fontSize(11).fillColor('#222222').text(plan.summary || '');
     plan.slides.forEach((s, i) => {
       doc.addPage();
@@ -1801,6 +1829,7 @@ async function buildTelegramLockedFiles(plan,productBuffer){
     {title:'Практическая часть',body:[p.practice?.method,...(p.practice?.steps||[]),p.practice?.result].filter(Boolean).join(' ')},
     {title:'Заключение',body:p.conclusion}
   ];
+  textPages.push({title:'Список источников',body:(p.sources||plan.sources||[]).map(s=>s.title+' '+(s.url||'')).join(' ')});
   const rasterPages=[];
   for(const [i,page] of textPages.entries())rasterPages.push(await lockedRaster(sharp,Buffer.from(lockedSlideSvg(page,{bg:'FFFFFF',ink:'18243A',accent:'315EDB'},i)),960,540));
   const meta=await sharp(productBuffer).metadata();
@@ -1813,7 +1842,9 @@ async function buildTelegramLockedFiles(plan,productBuffer){
     for(const image of images){doc.addPage({size:'A4',margin:0});doc.image(image,24,24,{fit:[547,794],align:'center',valign:'center'});}doc.end();
   });
   const docx=await Packer.toBuffer(new Document({sections:[{children:rasterPages.map(image=>new Paragraph({children:[new ImageRun({data:image,type:'png',transformation:{width:520,height:293}})],pageBreakBefore: image!==rasterPages[0]}))}]}));
+  const speech=await lockedRaster(sharp,Buffer.from(lockedSlideSvg({title:'Текст защиты',body:plan.defense||p.conclusion},{bg:'FFFFFF',ink:'18243A',accent:'315EDB'},0)),960,540);
   const parts=[
+    {name:'Текст_защиты_blur.pdf',mime:'application/pdf',buffer:await rasterPdf([speech])},
     {name:'Проект_текст_blur.pdf',mime:'application/pdf',buffer:await rasterPdf(rasterPages)},
     {name:'Индивидуальный_проект_blur.docx',mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:docx},
     {name:'Презентация_проекта_blur.pdf',mime:'application/pdf',buffer:await createPresentationPdfBuffer(deck)},
@@ -1826,10 +1857,13 @@ async function buildTelegramLockedFiles(plan,productBuffer){
 }
 async function personalizeTelegramDraft(plan,body,onProgress){
   if(!plan||plan.slides?.length!==12||!plan.product?.imageBytes||!plan.projectContent)throw Error('Draft unavailable');
+  plan.telegramProject=true;
+  ensureTelegramDefense(plan);
   setTelegramStudent(plan,body);
   onProgress(85,'files','📦 Добавляем данные автора и собираем материалы...');
   const built=await withTimeout(buildFiles(plan,undefined,true),55000,'Сборка файлов');
-  if(!built.files.some(f=>f.name==='Презентация_проекта_no_blur.pptx'||f.name==='Презентация_проекта_no_blur.pdf'))throw Error('Presentation unavailable');
+  const required=[['Презентация_проекта_no_blur.pptx','Презентация_проекта_no_blur.pdf'],['Индивидуальный_проект_no_blur.docx','Проект_текст_no_blur.pdf'],['Итоговый_продукт_no_blur.pdf','Итоговый_продукт_no_blur.png'],['Текст_защиты_no_blur.pdf']];
+  if(!required.every(group=>group.some(name=>built.files.some(f=>f.name===name&&f.base64))))throw Error('Incomplete four-part project');
   return {project:publicProject(plan),files:built.files,fileErrors:built.fileErrors};
 }
 async function generateProject(body, onProgress = () => {}, onCheckpoint = async () => {}, onFileReady = async () => {}, options = {}) {
@@ -1848,12 +1882,12 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   }
   // Stage 1: prepare the factual project foundation.
   onProgress(8, 'project-text', '📝 Создаём текстовую основу проекта...');
-  const projectContent = await timed('foundation', () => generateProjectContent(topic, body));
+  const projectContent = await timed('foundation', () => generateProjectContent(topic, body,Boolean(options.telegram)));
   await onCheckpoint({ stage: 'project-content', title: topic, projectContent });
 
   // Stage 2: create and render the actual project product BEFORE planning the slides.
   onProgress(22, 'product', '🧩 Создаём итоговый продукт проекта...');
-  const product = await timed('productContent', () => generateFinalProduct(topic, projectContent, body.productType));
+  const product = await timed('productContent', () => generateFinalProduct(topic, projectContent, body.productType,Boolean(options.telegram)));
   product.imageBytes = await timed('productRender', () => renderProductImageFallback(product, theme));
   if (!Buffer.isBuffer(product.imageBytes) || !product.imageBytes.length) {
     throw new Error('Не удалось сохранить изображение итогового продукта. Презентация не будет собрана без него.');
@@ -1883,14 +1917,14 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
       school: cleanText(body.school, 100)
     },
     extraRequirements: cleanText(body.extraRequirements || body.requirements, 1200),
-    requiredStructure: ['обложка и введение', 'исследовательский вопрос или проблема', 'факты и объяснения', 'практическая часть', 'содержательное раскрытие темы на последнем слайде'],
+    requiredStructure: options.telegram?['тема и актуальность','цель и задачи','теоретические идеи','практическая часть','результаты','выводы']:['обложка и введение', 'исследовательский вопрос или проблема', 'факты и объяснения', 'практическая часть', 'содержательное раскрытие темы на последнем слайде'],
     outputRules: 'Верни ровно requestedSlides слайдов, каждый с конкретным содержанием и собственным imageQuery. Свяжи практическую часть с finalProduct. Не добавляй фиктивную статистику, результаты, шаблоны или вымышленные ссылки.'
   };
   let plan;
   try {
     const raw = await timed('presentation', () => generateValidatedPresentation(
       topic, contentCount, payload,
-      PLANNER_INSTRUCTIONS + '\nОБЯЗАТЕЛЬНО опирайся на projectContent и finalProduct. Не добавляй отдельный слайд с продуктом: генератор вставит его сам. Не выдумывай результаты практики.'
+      (options.telegram?PLANNER_INSTRUCTIONS.replace('- Не делай отдельных слайдов «Источники», «Итоги», «Выводы». Источники укажи в поле sources. Последний слайд раскрывает тему, а не является пустым заключением.','- Включи конкретные результаты и содержательные выводы в последние два слайда. Источники укажи в sources. В начале обязательно раскрой актуальность, цель и задачи.'):PLANNER_INSTRUCTIONS) + '\nОБЯЗАТЕЛЬНО опирайся на projectContent и finalProduct. Не добавляй отдельный слайд с продуктом: генератор вставит его сам. Не выдумывай результаты практики.'
     ));
     plan = normalizePlan(raw, topic, contentCount, theme);
   } catch (error) {
@@ -1902,8 +1936,9 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   }
   plan.projectContent = projectContent;
   plan.product = product;
-  if(options.telegram)setTelegramStudent(plan,body);
+  if(options.telegram){plan.telegramProject=true;setTelegramStudent(plan,body);}
   appendProductSlide(plan, product, count);
+  if(options.telegram)plan.slides.splice(9,0,plan.slides.pop());
   await onCheckpoint({ stage: 'presentation-plan', project: publicProject(plan) });
 
   // Stage 4–5: the final slide order and product are fixed. Defense generation
@@ -1931,6 +1966,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   onProgress(78, 'images', '🖼️ Речь и изображения подготовлены, проверяем материалы...');
   await onCheckpoint({ stage: 'images-ready', project: publicProject(plan) });
   if(options.onDraft){
+    if(options.telegram)ensureTelegramDefense(plan);
     // Telegram has not collected payment yet. Save the complete content/visual plan
     // and render only the blurred images; export the personalized documents after payment.
     await options.onDraft(plan);
