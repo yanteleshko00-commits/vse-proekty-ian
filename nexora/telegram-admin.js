@@ -1,4 +1,4 @@
-// Private owner-only administration over the existing authenticated Telegram webhook.
+// Private administration over the existing authenticated Telegram webhook.
 import {randomBytes} from 'node:crypto';
 import {visitorSnapshot} from './visitor-analytics.js';
 const button=(text,callback_data)=>({text,callback_data});
@@ -16,16 +16,18 @@ export function createTelegramAdmin({env=process.env,resolveAccount,revokeAccoun
  }
  async function users(){const data=await request('/v1/console/users');if(!Array.isArray(data.users))throw Error('invalid_response');return data.users;}
  return async function handle({chatId,text,callback,updateId,send}){
+  if(typeof text==='string'&&/^\/adminid(?:@[a-z0-9_]+)?\s*$/i.test(text)&&Number.isSafeInteger(chatId)&&chatId>0){await send(chatId,'Ваш Telegram ID: '+chatId+'\nПередайте его владельцу NEXORA для настройки доступа.');return true;}
   const cmd=typeof text==='string'&&/^\/admin(?:@[a-z0-9_]+)?\s*$/i.test(text);
   if(!cmd&&!(typeof callback==='string'&&callback.startsWith('nxadm:')))return false;
   const owner=String(env.NEXORA_ADMIN_EMAIL||'').trim().toLowerCase();
   const configuredId=String(env.NEXORA_ADMIN_TELEGRAM_ID||'').trim();
-  if(!owner||owner.endsWith('@telegram.nexora.invalid')||typeof resolveAccount!=='function'||typeof revokeAccount!=='function'||(configuredId&&configuredId!==String(chatId))){await send(chatId,'⛔ Доступ закрыт.');return true;}
+  const delegateId=String(env.NEXORA_DELEGATE_ADMIN_TELEGRAM_ID||'').trim();
+  const delegate=Number.isSafeInteger(chatId)&&chatId>0&&/^[1-9]\d{0,15}$/.test(delegateId)&&delegateId===String(chatId);
+  if(!owner||owner.endsWith('@telegram.nexora.invalid')||(!delegate&&(typeof resolveAccount!=='function'||typeof revokeAccount!=='function'||(configuredId&&configuredId!==String(chatId))))){await send(chatId,'⛔ Доступ закрыт.');return true;}
   let account;
-  try{account=await resolveAccount(chatId,updateId);}
-  catch{await send(chatId,'⛔ Доступ закрыт или NEXORA ID недоступен.');return true;}
+  if(!delegate){try{account=await resolveAccount(chatId,updateId);}catch{await send(chatId,'⛔ Доступ закрыт или NEXORA ID недоступен.');return true;}}
   try{
-   if(String(account?.user?.email||'').trim().toLowerCase()!==owner){await send(chatId,'⛔ Доступ закрыт.');return true;}
+   if(!delegate&&String(account?.user?.email||'').trim().toLowerCase()!==owner){await send(chatId,'⛔ Доступ закрыт.');return true;}
    let action=cmd?'menu':callback.slice(6),approved=false;
    for(const [key,value] of approvals)if(value.expires<Date.now())approvals.delete(key);
    if(action.startsWith('approve:')){const key=action.slice(8),a=approvals.get(key);if(!a||a.chatId!==chatId){await send(chatId,'Подтверждение устарело.',back);return true;}approvals.delete(key);approved=true;action='confirm'+a.op+':'+a.id;}
@@ -51,7 +53,7 @@ export function createTelegramAdmin({env=process.env,resolveAccount,revokeAccoun
    if(!match||!uuid.test(match[2])){await send(chatId,'Неизвестная команда.',back);return true;}
    const [_,op,id]=match,u=all.find(x=>x.id===id);
    if(!u){await send(chatId,'Аккаунт не найден.',back);return true;}
-   const self=id===account.user.id||String(u.email||'').toLowerCase()===owner;
+   const self=id===account?.user?.id||String(u.email||'').toLowerCase()===owner;
    if(op==='user'){
     const rows=self?[]:[[button(u.banned?'Разблокировать':'Заблокировать','nxadm:'+(u.banned?'unban':'ban')+':'+id)]];
     await send(chatId,'👤 '+clean(u.name)+'\nСтатус: '+(u.banned?'заблокирован':'активен')+'\nПлатные генерации: '+clean(u.purchasedCreditsRemaining,20)+'\nБонусные: '+clean(u.bonusCreditsRemaining,20)+'\nПокупок пакетов: '+Number(u.package_purchase_count||0),[...rows,[button('← Пользователи','nxadm:users')],...back]);return true;
