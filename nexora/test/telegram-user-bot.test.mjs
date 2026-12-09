@@ -260,7 +260,7 @@ test('Telegram checkout: only topic before blur, payment before questionnaire, p
    throw Error(action);
   },
   sendText:async(_c,text,rows)=>{messages.push({text,rows});return {message_id:messages.length};},
-  deleteMessage:async(_c,id)=>deleted.push(id),sendPhoto:async(_c,name)=>photos.push(name),sendFile:async(_c,name)=>files.push(name),getBotUsername:async()=>'NexoraTestBot'
+  editText:async()=>{},deleteMessage:async(_c,id)=>deleted.push(id),sendPhoto:async(_c,name)=>photos.push(name),sendFile:async(_c,name)=>files.push(name),getBotUsername:async()=>'NexoraTestBot'
  });
  const ask=text=>flow.handle({chatId:7,text});const press=callback=>flow.handle({chatId:7,callback});
  await ask('/project');assert.match(messages.at(-1).text,/тему/);
