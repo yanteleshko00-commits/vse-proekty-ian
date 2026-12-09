@@ -19,8 +19,15 @@ export function createTelegramProjectClient({env=process.env,fetcher=fetch}={}){
   const d=await r.json();if(!d||typeof d!=='object')throw fail(502);return d;
  };
 }
-export function createTelegramProjectFlow({request,sendText,editText,sendFile,getBotUsername,sleep=wait,now=Date.now}){
- const states=new Map(),busy=new Set();
+export const finalTelegramNames=['Индивидуальный_проект_no_blur.docx','Итоговый_продукт_no_blur.pdf','Презентация_проекта_no_blur.pptx','Текст_защиты_no_blur.pdf'];
+export function selectFinalTelegramFiles(files){
+ if(!Array.isArray(files))throw fail(502);
+ return finalTelegramNames.map(name=>{const matches=files.filter(f=>f?.name===name);if(matches.length!==1)throw fail(502);const f=matches[0];if(typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64))throw fail(502);const bytes=Buffer.from(f.base64,'base64');if(!bytes.length||bytes.length>40*1024*1024)throw fail(502);return {name,bytes};});
+}
+export function createTelegramProjectFlow({request,sendText,editText,deleteMessage,sendFile,getBotUsername,sleep=wait,now=Date.now}){
+ const states=new Map(),busy=new Set(),progressMessages=new Map();
+ function rememberProgress(chat,messageId){if(!Number.isSafeInteger(messageId)||messageId<=0)return;let ids=progressMessages.get(chat);if(!ids){ids=new Set();progressMessages.set(chat,ids);}ids.add(messageId);}
+ async function clearProgress(chat){const ids=progressMessages.get(chat);progressMessages.delete(chat);for(const id of ids||[]){try{if(!deleteMessage)throw Error('delete unavailable');await deleteMessage(chat,id);}catch{try{if(editText)await editText(chat,id,'Этап генерации завершён.');}catch{}}}}
  const say=(chat,text,rows)=>sendText(chat,text,rows);
  function set(chat,s){s.at=now();states.set(chat,s);return s;}
  function get(chat){const s=states.get(chat);if(s&&now()-s.at>3600000){states.delete(chat);return null;}return s;}
@@ -32,13 +39,13 @@ export function createTelegramProjectFlow({request,sendText,editText,sendFile,ge
    console.warn('[telegram-project-flow]',s?.step||'unknown',Number(e.status)||500,e.code||e.name);
    const msg=e.status===429?'⏳ Генератор занят. Попробуйте чуть позже.':beforePayment?'⚠️ Не удалось завершить генерацию. Ничего не списано. Нажмите «Повторить».':'⚠️ Не удалось завершить действие. Если вы уже оплатили, повторите проверку — повторно платить не нужно.';
    await say(chat,msg,retryRows||(beforePayment&&s?.topic?[[btn('🔄 Повторить','tp_retry_'+s.order)]]:undefined)).catch(()=>{});
-  }).finally(()=>busy.delete(chat));return true;
+  }).finally(async()=>{try{await clearProgress(chat);}finally{busy.delete(chat);}});return true;
  }
  async function poll(chat,action,key,start,messageId=null){
-  let j=start,id=messageId,previous='',errors=0;
+  let j=start,id=messageId,previous='',errors=0;rememberProgress(chat,id);
   for(let i=0;i<240;i++){
    const msg=projectProgress(j);
-   if(previous!==msg){try{if(id&&editText)await editText(chat,id,msg);else{id=(await say(chat,msg))?.message_id;}previous=msg;}catch{}}
+   if(previous!==msg){try{if(id&&editText)await editText(chat,id,msg);else{id=(await say(chat,msg))?.message_id;rememberProgress(chat,id);}previous=msg;}catch{}}
    if(j.status==='completed')return j;
    if(j.status==='failed')throw fail(502);
    await sleep(Number(j.progress)>=85?2500:5000);
@@ -48,16 +55,19 @@ export function createTelegramProjectFlow({request,sendText,editText,sendFile,ge
  }
  async function preview(chat,topic,order=randomUUID()){
   set(chat,{step:'preview',order,topic});
-  const initial=say(chat,projectProgress({status:'running',progress:0,message:'⏳ Генерируем проект по теме «'+topic+'»'})).catch(()=>null);
+  const initial=say(chat,projectProgress({status:'running',progress:0,message:'⏳ Генерируем проект по теме «'+topic+'»'})).then(m=>{rememberProgress(chat,m?.message_id);return m;}).catch(()=>null);
   const startRequest=async()=>{for(let n=0;n<3;n++){
    try{return await request('preview-start',chat,{order,topic});}
    catch(e){if(![502,503,504].includes(e.status)||n===2)throw e;await sleep(3000*(n+1));}
   }};
-  const [message,started]=await Promise.all([initial,startRequest()]);
+  const [message,startResult]=await Promise.all([initial,startRequest().then(value=>({value}),error=>({error}))]);
+  if(startResult.error)throw startResult.error;
+  const started=startResult.value;
   const result=await poll(chat,'preview-status',{order},started,message?.message_id);
   const files=result.lockedFiles;
   if(!Array.isArray(files)||!completeTelegramFiles(files,'blur')||files.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64)))throw fail(502);
   for(const f of files){const b=Buffer.from(f.base64,'base64');if(!b.length||b.length>40*1024*1024)throw fail(502);await sendFile(chat,lockedName(f.name,'blur'),b);}
+  await clearProgress(chat);
   set(chat,{step:'ready',order,topic});
   await say(chat,'🔒 Проект готов! В комплекте: текст проекта, проектный продукт, презентация (12 слайдов), текст защиты и ZIP. Первые 1–2 страницы и первые 2 слайда открыты; у одностраничного продукта видна начальная часть. После оплаты заполните данные автора и получите файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
  }
@@ -66,15 +76,12 @@ export function createTelegramProjectFlow({request,sendText,editText,sendFile,ge
   await say(chat,f[1],s.index===3?[[btn('Пропустить','tp_skip_'+s.id)]]:undefined);
  }
  async function deliver(chat,files,id){
-  if(!Array.isArray(files)||!files.length)throw fail(502);
+  const selected=selectFinalTelegramFiles(files);
   let failed=0,sent=0;
-  for(const f of files.slice(0,20)){
-   if(typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64)){failed++;continue;}
-   const b=Buffer.from(f.base64,'base64');if(!b.length||b.length>40*1024*1024){failed++;continue;}
-   try{await sendFile(chat,lockedName(f.name,'no_blur'),b);sent++;}catch{failed++;}
-  }
+  for(const f of selected){try{await sendFile(chat,f.name,f.bytes);sent++;}catch{failed++;}}
   if(!sent)throw fail(502);
-  await say(chat,failed?'⚠️ Часть файлов не отправилась. Нажмите проверку оплаты для повторной доставки.':'✅ Ваш полный комплект готов! Текст проекта, проектный продукт, презентация и текст защиты — без блюра.',payRows(id));
+  await clearProgress(chat);
+  await say(chat,failed?'⚠️ Отправлено '+sent+' из 4 файлов. Нажмите проверку оплаты для повторной доставки.':'✅ Ваш полный комплект готов! 4 файла без блюра: текст проекта (Word), проектный продукт (PDF), презентация (PowerPoint) и текст защиты (PDF).',payRows(id));
  }
  async function finish(chat,s){
   const [firstName='',...last]=s.answers.fullName.split(/\s+/);
