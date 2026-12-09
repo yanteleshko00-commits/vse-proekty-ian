@@ -186,3 +186,39 @@ test('legacy browser compatibility supplies missing timeout, cancellation, UUID 
  assert.equal(LegacySignal.any([b.signal]).aborted,true);
  const native=LegacySignal.timeout;runInNewContext(src.slice(0,end),ctx);assert.equal(LegacySignal.timeout,native);
 });
+
+
+test('Telegram locked documents contain twelve slides, only two with clear text, and a raster-only text document',async()=>{
+ const {buildTelegramLockedFiles}=await import('../server.js');
+ const sharp=(await import('sharp')).default;
+ const {inflateRawSync}=await import('node:zlib');
+ const plan={title:'Money',summary:'Visible summary',slides:Array.from({length:12},(_,i)=>({type:i===0?'cover':'bullets',title:i<2?'VISIBLE'+i:'SECRET'+i,body:i<2?'Public material':'HIDDEN_CONTENT_'+i,bullets:['Item '+i],notes:'PRIVATE_NOTES_'+i})),projectContent:{problem:'PRIVATE_TEXT',goal:'Private goal',theory:[{heading:'Hidden heading',text:'PRIVATE_BODY'}],practice:{method:'Private method',steps:[]},conclusion:'Private conclusion'},product:{format:'Памятка'}};
+ const png=await sharp({create:{width:480,height:640,channels:3,background:'#537d9a'}}).png().toBuffer();
+ const files=await buildTelegramLockedFiles(plan,png);
+ assert.equal(files.length,7);assert.ok(files.every(f=>/_blur\./.test(f.name)&&f.base64.length));
+ const file=ext=>Buffer.from(files.find(f=>f.name.endsWith(ext)).base64,'base64');
+ const zipEntries=buf=>{
+  const e=buf.lastIndexOf(Buffer.from([0x50,0x4b,0x05,0x06]));assert.ok(e>=0);
+  let at=buf.readUInt32LE(e+16);const entries=new Map();
+  for(let n=0;n<buf.readUInt16LE(e+10);n++){
+   assert.equal(buf.readUInt32LE(at),0x02014b50);
+   const length=buf.readUInt16LE(at+28),extra=buf.readUInt16LE(at+30),comment=buf.readUInt16LE(at+32),size=buf.readUInt32LE(at+20),method=buf.readUInt16LE(at+10),off=buf.readUInt32LE(at+42);
+   const name=buf.subarray(at+46,at+46+length).toString('utf8'),start=off+30+buf.readUInt16LE(off+26)+buf.readUInt16LE(off+28),raw=buf.subarray(start,start+size);
+   entries.set(name,method===8?inflateRawSync(raw):raw);at+=46+length+extra+comment;
+  }return entries;
+ };
+ const deck=zipEntries(file('pptx'));
+ for(let i=1;i<=12;i++){
+  const xml=deck.get('ppt/slides/slide'+i+'.xml').toString('utf8');
+  if(i<=2)assert.match(xml,new RegExp('VISIBLE'+(i-1)));
+  else{assert.match(xml,/<p:pic>/);assert.doesNotMatch(xml,/<a:t>|SECRET|HIDDEN_CONTENT/);}
+ }
+ for(const [name,bytes] of deck)if(name.endsWith('.xml'))assert.doesNotMatch(bytes.toString('utf8'),/PRIVATE_NOTES|HIDDEN_CONTENT|SECRET[2-9]|SECRET1[01]/);
+ const text=zipEntries(file('docx'));
+ assert.doesNotMatch(text.get('word/document.xml').toString('utf8'),/PRIVATE_TEXT|PRIVATE_BODY|Hidden heading/);
+ assert.ok([...text.keys()].some(n=>n.startsWith('word/media/')));
+ const pdf=Buffer.from(files.find(f=>f.name==='Презентация_проекта_blur.pdf').base64,'base64');
+ assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,12);
+ const archive=zipEntries(file('zip'));
+ assert.equal(archive.size,6);assert.ok([...archive.keys()].every(n=>/_blur\./.test(n)));
+});
