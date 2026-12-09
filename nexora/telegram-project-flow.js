@@ -1,6 +1,7 @@
 // All project questions other than the topic are gated by a server-verified payment.
 import {randomUUID} from 'node:crypto';
 import {projectProgress} from './telegram-studios.js';
+import {lockedName} from './telegram-blur-files.js';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fail=(status,code='telegram_project_unavailable')=>Object.assign(Error(code),{status,code});
@@ -17,7 +18,7 @@ export function createTelegramProjectClient({env=process.env,fetcher=fetch}={}){
   const d=await r.json();if(!d||typeof d!=='object')throw fail(502);return d;
  };
 }
-export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,sendPreviews,sendFile,getBotUsername,sleep=wait,now=Date.now}){
+export function createTelegramProjectFlow({request,sendText,editText,sendFile,getBotUsername,sleep=wait,now=Date.now}){
  const states=new Map(),busy=new Set();
  const say=(chat,text,rows)=>sendText(chat,text,rows);
  function set(chat,s){s.at=now();states.set(chat,s);return s;}
@@ -53,9 +54,9 @@ export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,s
   }};
   const [message,started]=await Promise.all([initial,startRequest()]);
   const result=await poll(chat,'preview-status',{order},started,message?.message_id);
-  if(!Array.isArray(result.previews)||result.previews.length!==3)throw fail(502);
-  const photos=result.previews.map(p=>{if(typeof p.base64!=='string'||p.base64.length>4_000_000)throw fail(502);return {name:p.name,bytes:Buffer.from(p.base64,'base64')};});
-  if(sendPreviews)await sendPreviews(chat,photos);else for(const p of photos)await sendPhoto(chat,p.name,p.bytes);
+  const files=result.lockedFiles;
+  if(!Array.isArray(files)||files.length!==7||files.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64)))throw fail(502);
+  for(const f of files){const b=Buffer.from(f.base64,'base64');if(!b.length||b.length>40*1024*1024)throw fail(502);await sendFile(chat,lockedName(f.name,'blur'),b);}
   set(chat,{step:'ready',order,topic});
   await say(chat,'🔒 Проект готов! После оплаты заполните данные автора и получите все файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
  }
@@ -69,7 +70,7 @@ export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,s
   for(const f of files.slice(0,20)){
    if(typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64)){failed++;continue;}
    const b=Buffer.from(f.base64,'base64');if(!b.length||b.length>40*1024*1024){failed++;continue;}
-   try{await sendFile(chat,String(f.name||'project').replace(/[\\/\x00-\x1f]/g,'_').slice(0,120),b);sent++;}catch{failed++;}
+   try{await sendFile(chat,lockedName(f.name,'no_blur'),b);sent++;}catch{failed++;}
   }
   if(!sent)throw fail(502);
   await say(chat,failed?'⚠️ Часть файлов не отправилась. Нажмите проверку оплаты для повторной доставки.':'✅ Ваш полный комплект готов! Все файлы без блюра.',payRows(id));
