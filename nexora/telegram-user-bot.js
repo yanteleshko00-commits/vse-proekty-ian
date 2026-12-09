@@ -26,7 +26,7 @@ function route(text){
  if(/^(привет|здравствуй|здравствуйте|меню|начать|hi|hello)[!. ]*$/.test(t))return 'menu';
  return 'help';
 }
-export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.now,confirmLogin=null,confirmLink=null,generation=null}={}){
+export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.now,confirmLogin=null,confirmLink=null,generation=null,admin=null}={}){
  const token=String(env.TELEGRAM_BOT_TOKEN||'').trim();
  const enabled=/^\d+:[A-Za-z0-9_-]{20,}$/.test(token);
  const secret=createHmac('sha256',token).update('nexora-user-webhook-v1').digest('hex');
@@ -183,6 +183,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   if(cb?.id)void api('answerCallbackQuery',{callback_query_id:cb.id}).catch(()=>{});
   try{
    await previous;
+   if(admin&&await admin({chatId:m.chat.id,text:m.text,callback:cb?.data,updateId:u.update_id,send:loginScreen}))return reply(200);
    if(await handleLink(m,from,cb))return reply(200);
    if(await handleLogin(m,from,cb))return reply(200);
    // Check every private update, including old buttons and previously registered users.
