@@ -58,22 +58,8 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   const r=await fetcher('https://api.telegram.org/bot'+token+'/sendDocument',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(90000)});
   const j=await r.json();if(!r.ok||j?.ok!==true)throw Error('telegram_error');
  }
- async function sendPhoto(chatId,caption,bytes){
-  if(!enabled)throw Error('bot_unavailable');
-  const body=new FormData();body.set('chat_id',String(chatId));body.set('caption',caption+' — предпросмотр');body.set('photo',new Blob([bytes],{type:'image/jpeg'}),'preview.jpg');
-  const r=await fetcher('https://api.telegram.org/bot'+token+'/sendPhoto',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(45000)});
-  const j=await r.json();if(!r.ok||j?.ok!==true)throw Error('telegram_error');
- }
- async function sendPreviews(chatId,photos){
-  if(!enabled||photos.length!==3)throw Error('bot_unavailable');
-  const body=new FormData();body.set('chat_id',String(chatId));
-  body.set('media',JSON.stringify(photos.map((p,i)=>({type:'photo',media:'attach://preview'+i,caption:p.name}))));
-  photos.forEach((p,i)=>body.set('preview'+i,new Blob([p.bytes],{type:'image/jpeg'}),'preview'+i+'.jpg'));
-  const r=await fetcher('https://api.telegram.org/bot'+token+'/sendMediaGroup',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(45000)});
-  const j=await r.json();if(!r.ok||j?.ok!==true)throw Error('telegram_error');
- }
  const projectFlow=generation?.checkout?createTelegramProjectFlow({
-  request:generation.checkout,now,sendPhoto,sendPreviews,sendFile,
+  request:generation.checkout,now,sendFile,
   getBotUsername:async()=>{if(identity?.username)return identity.username;const info=await api('getMe');if(!info?.is_bot||!/^[A-Za-z0-9_]{5,32}$/.test(info.username||''))throw Error('bot_unavailable');identity={username:info.username,id:info.id};return info.username;},
   sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),
   editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}})
