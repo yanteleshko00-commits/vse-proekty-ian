@@ -36,24 +36,6 @@ export function createTelegramProjectPayment({env=process.env,fetcher=fetch}={})
  async function status(chat,id){if(!tg(chat)||!uuid.test(id||''))throw err(400);const p=await request('/'+id);if(p.id!==id)throw err(502);return verify(p,chat);}
  return {enabled,create,status};
 }
-const esc=s=>String(s||'').replace(/[<>&"']/g,x=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[x]));
-function lines(text,max=52){const out=[];let line='';for(const word of String(text||'').split(/\s+/)){if(line.length+word.length>max){out.push(line);line='';}line+=(line?' ':'')+word;}if(line)out.push(line);return out.slice(0,9);}
-async function card(sharp,title,heading,body){
- const rows=lines(body).map((l,i)=>'<text x="54" y="'+(165+i*28)+'" font-size="21" fill="#24354c">'+esc(l)+'</text>').join('');
- const svg='<svg xmlns="http://www.w3.org/2000/svg" width="720" height="440"><rect width="720" height="440" fill="#e7edf7"/><rect x="18" y="18" width="684" height="404" rx="20" fill="white"/><g font-family="DejaVu Sans,sans-serif"><text x="54" y="68" font-size="23" fill="#315edb">'+esc(title)+'</text><text x="54" y="112" font-size="26" fill="#17243a">'+esc(String(heading||'').slice(0,46))+'</text>'+rows+'</g></svg>';
- return sharp(Buffer.from(svg)).blur(13).jpeg({quality:76}).toBuffer();
-}
-export async function makeLockedPreviews(result,sharp){
- const p=result?.project,slide=p?.slides?.[1]||p?.slides?.[0],product=result?.files?.find(f=>f.name==='Итоговый_продукт.png');
- if(!p?.projectContent||!slide||!product?.base64)throw err(502);
- const text=await card(sharp,'Текст проекта',p.title,[p.projectContent.goal,p.projectContent.relevance,p.projectContent.theory?.[0]?.text].filter(Boolean).join(' '));
- const presentation=await card(sharp,'Презентация',slide.title,[slide.subtitle,slide.body,...(Array.isArray(slide.bullets)?slide.bullets:[])].filter(Boolean).join(' '));
- const raw=sharp(Buffer.from(product.base64,'base64'));const meta=await raw.metadata();
- // First panel of a landscape booklet; only raster pixels, never the clear original.
- const region=/буклет/i.test(p.product?.format||'')&&meta.width>meta.height?raw.extract({left:0,top:0,width:Math.floor(meta.width/3),height:meta.height}):raw;
- const material=await region.resize({width:720,height:700,fit:'inside',withoutEnlargement:true}).blur(18).jpeg({quality:76}).toBuffer();
- return [text,presentation,material].map((b,i)=>({name:['Текст проекта','Презентация','Итоговый продукт'][i],base64:b.toString('base64')}));
-}
 // No public/gateway routes: trusted lobby only, with existing server-to-server billing key.
 export function mountTelegramProjectCheckout(app,{generateProject,personalizeDraft,sharp,env=process.env,fetcher=fetch,now=Date.now}){
  const payment=createTelegramProjectPayment({env,fetcher}),jobs=new Map(),rates=new Map();let running=0;
@@ -91,11 +73,11 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
    if(draft)return personalizeDraft(draft,body,progress);
    return generateProject(body,progress,preview?plan=>saveDraft(key.slice(2),j,plan):undefined);
   })
-   .then(async r=>{if(preview)j.previews=await makeLockedPreviews(r,sharp);else{if(!r.files?.length)throw err(502);await saveFinal(key.slice(2),j,r.files);}j.status='completed';j.progress=100;j.message='Материалы готовы';})
+   .then(async r=>{if(preview){if(!Array.isArray(r.lockedFiles)||r.lockedFiles.length!==7||r.lockedFiles.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||!f.base64))throw err(502);j.lockedFiles=r.lockedFiles;}else{if(!r.files?.length)throw err(502);await saveFinal(key.slice(2),j,r.files);}j.status='completed';j.progress=100;j.message='Материалы готовы';})
    .catch(e=>{console.warn('[telegram-project-generation]',preview?'preview':'final',Number(e?.status)||500,e?.name||'Error');j.status='failed';j.message='Не удалось завершить генерацию';}).finally(()=>{j.updated=now();running--;});
   return j;
  }
- const statusOf=async(j,preview)=>({status:j.status,progress:j.progress,message:j.message,...(j.status==='completed'?(preview?{previews:j.previews}:{files:JSON.parse(await readFile(j.file,'utf8')).files}):{})});
+ const statusOf=async(j,preview)=>({status:j.status,progress:j.progress,message:j.message,...(j.status==='completed'?(preview?{lockedFiles:j.lockedFiles}:{files:JSON.parse(await readFile(j.file,'utf8')).files}):{})});
  const lookup=(key,chat)=>{const j=jobs.get(key);if(!j||j.chat!==chat)throw err(404);return j;};
  app.post('/internal/telegram-project',async(req,res)=>{
   res.set('Cache-Control','no-store');
