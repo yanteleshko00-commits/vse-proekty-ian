@@ -192,10 +192,10 @@ test('Telegram locked documents contain twelve slides, only two with clear text,
  const {buildTelegramLockedFiles}=await import('../server.js');
  const sharp=(await import('sharp')).default;
  const {inflateRawSync}=await import('node:zlib');
- const plan={title:'Money',summary:'Visible summary',slides:Array.from({length:12},(_,i)=>({type:i===0?'cover':'bullets',title:i<2?'VISIBLE'+i:'SECRET'+i,body:i<2?'Public material':'HIDDEN_CONTENT_'+i,bullets:['Item '+i],notes:'PRIVATE_NOTES_'+i})),projectContent:{problem:'PRIVATE_TEXT',goal:'Private goal',theory:[{heading:'Hidden heading',text:'PRIVATE_BODY'}],practice:{method:'Private method',steps:[]},conclusion:'Private conclusion'},product:{format:'Памятка'}};
+ const plan={title:'Money',defense:'PRIVATE_DEFENSE_SPEECH',summary:'Visible summary',slides:Array.from({length:12},(_,i)=>({type:i===0?'cover':'bullets',title:i<2?'VISIBLE'+i:'SECRET'+i,body:i<2?'Public material':'HIDDEN_CONTENT_'+i,bullets:['Item '+i],notes:'PRIVATE_NOTES_'+i})),projectContent:{problem:'PRIVATE_TEXT',goal:'Private goal',theory:[{heading:'Hidden heading',text:'PRIVATE_BODY'}],practice:{method:'Private method',steps:[]},conclusion:'Private conclusion'},product:{format:'Памятка'}};
  const png=await sharp({create:{width:480,height:640,channels:3,background:'#537d9a'}}).png().toBuffer();
  const files=await buildTelegramLockedFiles(plan,png);
- assert.equal(files.length,7);assert.ok(files.every(f=>/_blur\./.test(f.name)&&f.base64.length));
+ assert.equal(files.length,8);assert.ok(files.some(f=>f.name==='Текст_защиты_blur.pdf'));assert.ok(files.every(f=>/_blur\./.test(f.name)&&f.base64.length));
  const file=ext=>Buffer.from(files.find(f=>f.name.endsWith(ext)).base64,'base64');
  const zipEntries=buf=>{
   const e=buf.lastIndexOf(Buffer.from([0x50,0x4b,0x05,0x06]));assert.ok(e>=0);
@@ -219,6 +219,8 @@ test('Telegram locked documents contain twelve slides, only two with clear text,
  assert.ok([...text.keys()].some(n=>n.startsWith('word/media/')));
  const pdf=Buffer.from(files.find(f=>f.name==='Презентация_проекта_blur.pdf').base64,'base64');
  assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g)||[]).length,12);
+ const defense=Buffer.from(files.find(f=>f.name==='Текст_защиты_blur.pdf').base64,'base64');
+ assert.ok(defense.includes(Buffer.from('%PDF')));assert.doesNotMatch(defense.toString('latin1'),/PRIVATE_DEFENSE_SPEECH/);
  const archive=zipEntries(file('zip'));
- assert.equal(archive.size,6);assert.ok([...archive.keys()].every(n=>/_blur\./.test(n)));
+ assert.equal(archive.size,7);assert.ok(archive.has('Текст_защиты_blur.pdf'));assert.ok([...archive.keys()].every(n=>/_blur\./.test(n)));
 });
