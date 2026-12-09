@@ -64,16 +64,23 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   const r=await fetcher('https://api.telegram.org/bot'+token+'/sendPhoto',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(45000)});
   const j=await r.json();if(!r.ok||j?.ok!==true)throw Error('telegram_error');
  }
+ async function sendPreviews(chatId,photos){
+  if(!enabled||photos.length!==3)throw Error('bot_unavailable');
+  const body=new FormData();body.set('chat_id',String(chatId));
+  body.set('media',JSON.stringify(photos.map((p,i)=>({type:'photo',media:'attach://preview'+i,caption:p.name}))));
+  photos.forEach((p,i)=>body.set('preview'+i,new Blob([p.bytes],{type:'image/jpeg'}),'preview'+i+'.jpg'));
+  const r=await fetcher('https://api.telegram.org/bot'+token+'/sendMediaGroup',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(45000)});
+  const j=await r.json();if(!r.ok||j?.ok!==true)throw Error('telegram_error');
+ }
  const projectFlow=generation?.checkout?createTelegramProjectFlow({
-  request:generation.checkout,now,sendPhoto,sendFile,
+  request:generation.checkout,now,sendPhoto,sendPreviews,sendFile,
   getBotUsername:async()=>{if(identity?.username)return identity.username;const info=await api('getMe');if(!info?.is_bot||!/^[A-Za-z0-9_]{5,32}$/.test(info.username||''))throw Error('bot_unavailable');identity={username:info.username,id:info.id};return info.username;},
   sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),
   editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}})
  }):null;
- const studioMenu=generation?createTelegramStudioMenu({...generation,registerAccount:typeof generation.registerAccount==='function'?async(chat,name)=>{
-  if(!await isSubscribed(chat))return {needsSubscription:true};
-  return generation.registerAccount(chat,name);
- }:undefined,now,sendMenu:(chat,text)=>api('sendMessage',{chat_id:chat,text,reply_markup:{keyboard:[[{text:'🚀 Создать проект'}],[{text:'👤 Мой профиль'},{text:'📈 Заработать'}],[{text:'💳 Стоимость проекта'},{text:'📢 Новости'}],[{text:'❓ Помощь'},{text:'📷 Сканировать QR'}]],resize_keyboard:true,is_persistent:true,one_time_keyboard:false}}),sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}}),sendFile}):null;
+ const menuPayload=(chat,text)=>({chat_id:chat,text,reply_markup:{keyboard:[[{text:'🚀 Создать проект'}],[{text:'👤 Мой профиль'},{text:'📈 Заработать'}],[{text:'💳 Стоимость проекта'},{text:'📢 Новости'}],[{text:'❓ Помощь'},{text:'📷 Сканировать QR'}]],resize_keyboard:true,is_persistent:true,one_time_keyboard:false}});
+ // Every studio action below is reached only after a fresh subscription check.
+ const studioMenu=generation?createTelegramStudioMenu({...generation,now,sendMenu:(chat,text)=>api('sendMessage',menuPayload(chat,text)),sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}}),sendFile}):null;
  const botCommands=studioMenu?[...commands,...[
   ['project','Создать проект'],['profile','Мой профиль'],['link','Объединить аккаунт'],['status','Статус проекта'],['cancel','Отмена выбора']
  ].map(([command,description])=>({command,description}))]:commands;
@@ -159,7 +166,10 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
  function prune(map,cutoff,max){for(const [k,v] of map)if(v<cutoff)map.delete(k);while(map.size>=max)map.delete(map.keys().next().value);}
  async function handle(req,res,url,{readJson,send}){
   if(url.pathname!==PATH)return false;
-  const reply=(status)=>{send(res,status,'',{ 'Cache-Control':'no-store' });return true;};
+  let replied=false;
+  const reply=(status)=>{if(!replied){replied=true;send(res,status,'',{ 'Cache-Control':'no-store' });}return true;};
+  const fast=env.RENDER==='true'&&env.NEXORA_TELEGRAM_FAST_REPLIES!=='0';
+  const fastMessage=body=>{if(replied)throw Error('webhook_already_replied');replied=true;send(res,200,JSON.stringify({method:'sendMessage',...body}),{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});return true;};
   if(!enabled)return reply(503);
   const header=req.headers['x-telegram-bot-api-secret-token'];
   if(typeof header!=='string'||Buffer.byteLength(header)!==Buffer.byteLength(secret)||!timingSafeEqual(Buffer.from(header),Buffer.from(secret)))return reply(403);
@@ -198,10 +208,12 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
    }
    if(cb?.data==='qr'||(!cb&&route(m.text)==='qr')){await api('sendMessage',{chat_id:m.chat.id,text:'📷 Откройте сканер и наведите камеру на QR-код входа NEXORA. Подтверждайте только свой вход. После сканирования нажмите «Подтвердить мой вход» — браузер войдёт автоматически.',reply_markup:{keyboard:[[{text:'📷 Сканировать QR',web_app:{url:SITE+'/telegram-qr'}}]],resize_keyboard:true,one_time_keyboard:false}});return reply(200);}
    if(projectFlow&&await projectFlow.handle({chatId:m.chat.id,text:m.text,callback:cb?.data}))return reply(200);
-   if(studioMenu&&await studioMenu.handle({chatId:m.chat.id,text:m.text,callback:cb?.data,updateId:u.update_id,name:[from.first_name,from.last_name].filter(x=>typeof x==='string').join(' ').slice(0,120)}))return reply(200);
+   if(studioMenu&&await studioMenu.handle({chatId:m.chat.id,text:m.text,callback:cb?.data,replyMenu:fast?(chat,text)=>fastMessage(menuPayload(chat,text)):undefined,updateId:u.update_id,name:[from.first_name,from.last_name].filter(x=>typeof x==='string').join(' ').slice(0,120)}))return reply(200);
    const name=cb?(Object.hasOwn(screens,cb.data)?cb.data:'help'):route(m.text);
    const screen=screens[name];
-   await api('sendMessage',{chat_id:m.chat.id,text:projectFlow&&name==='prices'?'💳 Полный школьный проект — 299 ₽. Сначала вводите тему, смотрите предварительные материалы, затем оплачиваете и заполняете данные.':projectFlow&&name==='help'?'❓ Отправьте /project, чтобы создать проект. Регистрация на сайте не нужна. После предпросмотра оплатите проект и укажите данные автора.':studioMenu&&name==='help'?'❓ Создайте проект через /project или откройте профиль через /profile. Баланс общий: /balance. Другие генераторы доступны на сайте. Не отправляйте пароли или коды входа.':screen.text,reply_markup:{inline_keyboard:screen.rows},link_preview_options:{is_disabled:true}});
+   const payload={chat_id:m.chat.id,text:projectFlow&&name==='prices'?'💳 Полный школьный проект — 299 ₽. Сначала вводите тему, смотрите предварительные материалы, затем оплачиваете и заполняете данные.':projectFlow&&name==='help'?'❓ Отправьте /project, чтобы создать проект. Регистрация на сайте не нужна. После предпросмотра оплатите проект и укажите данные автора.':studioMenu&&name==='help'?'❓ Создайте проект через /project или откройте профиль через /profile. Баланс общий: /balance. Другие генераторы доступны на сайте. Не отправляйте пароли или коды входа.':screen.text,reply_markup:{inline_keyboard:screen.rows},link_preview_options:{is_disabled:true}};
+   if(fast)return fastMessage(payload);
+   await api('sendMessage',payload);
    return reply(200);
   }catch{
    // Avoid re-sending a possibly delivered message after an ambiguous timeout.

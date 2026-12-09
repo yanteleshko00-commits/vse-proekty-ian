@@ -17,7 +17,7 @@ export function createTelegramProjectClient({env=process.env,fetcher=fetch}={}){
   const d=await r.json();if(!d||typeof d!=='object')throw fail(502);return d;
  };
 }
-export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,sendFile,getBotUsername,sleep=wait,now=Date.now}){
+export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,sendPreviews,sendFile,getBotUsername,sleep=wait,now=Date.now}){
  const states=new Map(),busy=new Set();
  const say=(chat,text,rows)=>sendText(chat,text,rows);
  function set(chat,s){s.at=now();states.set(chat,s);return s;}
@@ -39,25 +39,23 @@ export function createTelegramProjectFlow({request,sendText,editText,sendPhoto,s
    if(previous!==msg){try{if(id&&editText)await editText(chat,id,msg);else{id=(await say(chat,msg))?.message_id;}previous=msg;}catch{}}
    if(j.status==='completed')return j;
    if(j.status==='failed')throw fail(502);
-   await sleep(5000);
+   await sleep(Number(j.progress)>=85?2500:5000);
    try{j=await request(action,chat,key);errors=0;}catch(e){if(++errors>=5||[400,401,403,404].includes(e.status))throw e;}
   }
   throw fail(504);
  }
  async function preview(chat,topic,order=randomUUID()){
   set(chat,{step:'preview',order,topic});
-  const message=await say(chat,projectProgress({status:'running',progress:0,message:'⏳ Генерируем проект по теме «'+topic+'»'}));
-  let started;
-  for(let n=0;n<3;n++){
-   try{started=await request('preview-start',chat,{order,topic});break;}
+  const initial=say(chat,projectProgress({status:'running',progress:0,message:'⏳ Генерируем проект по теме «'+topic+'»'})).catch(()=>null);
+  const startRequest=async()=>{for(let n=0;n<3;n++){
+   try{return await request('preview-start',chat,{order,topic});}
    catch(e){if(![502,503,504].includes(e.status)||n===2)throw e;await sleep(3000*(n+1));}
-  }
+  }};
+  const [message,started]=await Promise.all([initial,startRequest()]);
   const result=await poll(chat,'preview-status',{order},started,message?.message_id);
   if(!Array.isArray(result.previews)||result.previews.length!==3)throw fail(502);
-  for(const p of result.previews){
-   if(typeof p.base64!=='string'||p.base64.length>4_000_000)throw fail(502);
-   await sendPhoto(chat,p.name,Buffer.from(p.base64,'base64'));
-  }
+  const photos=result.previews.map(p=>{if(typeof p.base64!=='string'||p.base64.length>4_000_000)throw fail(502);return {name:p.name,bytes:Buffer.from(p.base64,'base64')};});
+  if(sendPreviews)await sendPreviews(chat,photos);else for(const p of photos)await sendPhoto(chat,p.name,p.bytes);
   set(chat,{step:'ready',order,topic});
   await say(chat,'🔒 Проект готов! После оплаты заполните данные автора и получите все файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
  }

@@ -352,3 +352,32 @@ test('Telegram checkout health and blurred generation do not require payment cre
  const ready=await call({action:'preview-status',chat:7,order});assert.equal(ready.data.status,'completed');assert.equal(ready.data.previews.length,3);assert.equal(ready.data.files,undefined);assert.equal(generated,1);
  assert.equal((await call({action:'final-start',chat:7,id:paymentId})).status,503);assert.equal(generated,1);
 });
+
+test('Fast webhook menus use one response, retain a live membership check and do not call sendMessage',async()=>{
+ const calls=[];let webhook='',secret='',member={status:'member'};
+ const bot=createTelegramUserBot({env:{RENDER:'true',TELEGRAM_BOT_TOKEN:'12345:'+ 'x'.repeat(35)},generation:{resolveAccount:async()=>{},revokeAccount:async()=>{},generate:async()=>{},status:async()=>{}},fetcher:async(url,opts)=>{
+  const method=url.split('/').pop(),body=JSON.parse(opts.body);calls.push({method,body});
+  if(method==='setWebhook'){webhook=body.url;secret=body.secret_token;}
+  return {ok:true,json:async()=>({ok:true,result:method==='getMe'?{is_bot:true,username:'TestNexoraBot'}:method==='getWebhookInfo'?{url:webhook}:method==='getChatMember'?member:true})};
+ }});
+ await bot.setup();
+ let update=0;
+ async function ask(text){const responses=[];await bot.handle({method:'POST',headers:{'x-telegram-bot-api-secret-token':secret}},{},new URL(webhook),{readJson:async()=>({update_id:++update,message:{chat:{id:42,type:'private'},from:{id:42},text}}),send:(_r,status,body)=>responses.push({status,body})});assert.equal(responses.length,1);return responses[0];}
+ const a=await ask('/start');assert.equal(a.status,200);assert.equal(JSON.parse(a.body).method,'sendMessage');assert.ok(JSON.parse(a.body).reply_markup.keyboard);
+ const b=await ask('/news');assert.match(JSON.parse(b.body).text,/Новости/);
+ assert.equal(calls.filter(c=>c.method==='sendMessage').length,0);
+ member={status:'left'};const denied=await ask('/start');assert.equal(denied.body,'');assert.match(calls.filter(c=>c.method==='sendMessage').at(-1).body.text,/подпишитесь/i);
+ assert.equal(calls.filter(c=>c.method==='getChatMember'&&c.body.user_id===42).length,3);
+});
+test('Project generation starts before the first Telegram message finishes sending and batches preview photos',async()=>{
+ let releaseMessage,started=false,album;
+ const gate=new Promise(r=>{releaseMessage=r;});
+ let messages=0;
+ const flow=createTelegramProjectFlow({
+  request:async(action)=>{assert.equal(action,'preview-start');started=true;return {status:'completed',previews:['Текст','Слайды','Продукт'].map(name=>({name,base64:'YQ=='}))};},
+  sendText:async()=>{if(++messages===1)await gate;return {message_id:messages};},
+  editText:async()=>{},sendPhoto:async()=>{throw Error('must batch');},sendPreviews:async(_chat,photos)=>{album=photos;},sendFile:async()=>{},getBotUsername:async()=>'NexoraTestBot'
+ });
+ try{await flow.handle({chatId:7,text:'/project Деньги'});await settleTasks();assert.equal(started,true);assert.equal(album,undefined);}finally{releaseMessage();}
+ await settleTasks();assert.equal(album.length,3);assert.ok(album.every(p=>Buffer.isBuffer(p.bytes)));
+});
