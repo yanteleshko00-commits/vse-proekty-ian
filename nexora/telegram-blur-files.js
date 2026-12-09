@@ -35,7 +35,7 @@ export async function lockedDeckPlan(plan,sharp){
    slides.push({type:'text',telegramLockedRaster:raster});
   }
  }
- return {title:plan.title,theme:plan.theme,slides};
+ return {title:plan.title,summary:plan.summary,theme:plan.theme,slides};
 }
 export function lockedName(name,mode){
  const safe=String(name||'material').replace(/[\\/\x00-\x1f]/g,'_').slice(0,100);
