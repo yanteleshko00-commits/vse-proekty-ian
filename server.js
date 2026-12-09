@@ -1,5 +1,6 @@
 import {createBilling,mountBilling,verifyBillingReadiness} from './nexora/yookassa-billing.js';
 import {mountTelegramProjectCheckout} from './nexora/telegram-project-checkout.js';
+import {lockedDeckPlan,lockedRaster,lockedSlideSvg,lockedName} from './nexora/telegram-blur-files.js';
 import {mountLobbyBillingRelay,lobbyBillingOnly} from './nexora/lobby-billing.js';
 import {badAnswer} from './nexora/deepseek-quality.js';
 import {enrichProjectInParallel} from './project-enrichment.js';
@@ -105,7 +106,7 @@ app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 const billing=createBilling({authOrigin:AUTH_PUBLIC_URL});
 mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly:lobbyBillingOnly()});
 mountLobbyBillingRelay(app,{billing,projectAuthCall,takeRate});
-mountTelegramProjectCheckout(app,{generateProject:(body,progress,onDraft)=>generateProject(body,progress,undefined,undefined,{telegram:true,onDraft}),personalizeDraft:personalizeTelegramDraft,sharp});
+mountTelegramProjectCheckout(app,{generateProject:(body,progress,onDraft)=>generateProject(body,progress,undefined,undefined,{telegram:true,onDraft}),personalizeDraft:personalizeTelegramDraft,makeLockedFiles:buildTelegramLockedFiles,sharp});
 void verifyBillingReadiness({authOrigin:AUTH_PUBLIC_URL});
 
 
@@ -1172,6 +1173,7 @@ function buildPptx(plan) {
 
   plan.slides.forEach((s, i) => {
     const slide = pptx.addSlide();
+    if(s.telegramLockedRaster){slide.addImage({data:'data:image/png;base64,'+s.telegramLockedRaster.toString('base64'),x:0,y:0,w:13.333,h:7.5});return;}
     if (s.notes && typeof slide.addNotes === 'function') slide.addNotes([s.notes]);
     const type = i === 0 ? 'cover' : normalizeSlideType(s.type, i);
     const title = s.title || plan.title;
@@ -1360,6 +1362,7 @@ function createPresentationPdfBuffer(plan) {
 
     for (const [i, slide] of plan.slides.entries()) {
       doc.addPage({ size: [960, 540], margin: 0 });
+      if(slide.telegramLockedRaster){doc.image(slide.telegramLockedRaster,0,0,{width:960,height:540});continue;}
       const isCover = slide.type === 'cover';
       const isQuote = slide.type === 'quote';
       const slideBg = theme.bg;
@@ -1686,7 +1689,7 @@ async function createZip(files) {
 function toFile(name, mime, buffer) {
   return { name, mime, base64: buffer.toString('base64') };
 }
-async function buildFiles(plan, onFileReady = async () => {}) {
+async function buildFiles(plan, onFileReady = async () => {}, telegram=false) {
   const specs = [
     { name: 'Итоговый_продукт.pdf', mime: 'application/pdf', create: createProductPdfBuffer },
     { name: 'Итоговый_продукт.png', mime: 'image/png', create: async p => p.product.imageBytes },
@@ -1722,7 +1725,7 @@ async function buildFiles(plan, onFileReady = async () => {}) {
 
   const results = await Promise.allSettled(specs.map(async (spec) => {
     const buffer = await withTimeout(spec.create(plan), 30000, `Файл ${spec.name}`);
-    const file = toFile(spec.name, spec.mime, buffer);
+    const file = toFile(telegram?lockedName(spec.name,'no_blur'):spec.name, spec.mime, buffer);
     try { await onFileReady(file); }
     catch (error) {
       console.warn(`[buildFiles] Не удалось сохранить промежуточный файл ${spec.name}:`, cleanText(error?.message || error, 220));
@@ -1749,7 +1752,7 @@ async function buildFiles(plan, onFileReady = async () => {}) {
       const zipParts = results.filter(result => result.status === 'fulfilled' && Buffer.isBuffer(result.value.buffer) && result.value.buffer.length)
         .map(({value}) => ({ name: value.file.name, buffer: value.buffer }));
       const zip = await withTimeout(createZip(zipParts), 10000, 'Создание ZIP');
-      const zipFile = toFile('Весь_проект.zip', 'application/zip', zip);
+      const zipFile = toFile(telegram?'Весь_проект_no_blur.zip':'Весь_проект.zip', 'application/zip', zip);
       files.push(zipFile);
       try { await onFileReady(zipFile); }
       catch (error) {
@@ -1788,12 +1791,45 @@ function setTelegramStudent(plan,body){
   const name=[cleanText(body.firstName,60),cleanText(body.lastName,60)].filter(Boolean).join(' ');
   plan.telegramStudent=[name,cleanText(body.className,30)?'Класс: '+cleanText(body.className,30):'',cleanText(body.school,100)].filter(Boolean).join(' · ');
 }
+async function buildTelegramLockedFiles(plan,productBuffer){
+  if(!plan?.projectContent||!Buffer.isBuffer(productBuffer))throw Error('Missing locked project source');
+  const deck=await lockedDeckPlan(plan,sharp);
+  const p=plan.projectContent;
+  const textPages=[
+    {title:plan.title,body:[p.problem,p.relevance,p.goal,...(p.tasks||[])].filter(Boolean).join(' ')},
+    ...(p.theory||[]).map(t=>({title:t.heading,body:t.text})),
+    {title:'Практическая часть',body:[p.practice?.method,...(p.practice?.steps||[]),p.practice?.result].filter(Boolean).join(' ')},
+    {title:'Заключение',body:p.conclusion}
+  ];
+  const rasterPages=[];
+  for(const [i,page] of textPages.entries())rasterPages.push(await lockedRaster(sharp,Buffer.from(lockedSlideSvg(page,{bg:'FFFFFF',ink:'18243A',accent:'315EDB'},i)),960,540));
+  const meta=await sharp(productBuffer).metadata();
+  const part=productIsBooklet(plan.product)&&meta.width>meta.height?await sharp(productBuffer).extract({left:0,top:0,width:Math.floor(meta.width/3),height:meta.height}).png().toBuffer():productBuffer;
+  const m=await sharp(part).metadata(),w=Math.max(1,Math.min(900,m.width)),h=Math.max(1,Math.round(w*m.height/m.width));
+  const product=await lockedRaster(sharp,part,w,h);
+  const rasterPdf=images=>new Promise((resolve,reject)=>{
+    const doc=new PDFDocument({autoFirstPage:false,margin:0}),chunks=[];
+    doc.on('data',c=>chunks.push(c));doc.on('end',()=>resolve(Buffer.concat(chunks)));doc.on('error',reject);
+    for(const image of images){doc.addPage({size:'A4',margin:0});doc.image(image,24,24,{fit:[547,794],align:'center',valign:'center'});}doc.end();
+  });
+  const docx=await Packer.toBuffer(new Document({sections:[{children:rasterPages.map(image=>new Paragraph({children:[new ImageRun({data:image,type:'png',transformation:{width:520,height:293}})],pageBreakBefore: image!==rasterPages[0]}))}]}));
+  const parts=[
+    {name:'Проект_текст_blur.pdf',mime:'application/pdf',buffer:await rasterPdf(rasterPages)},
+    {name:'Индивидуальный_проект_blur.docx',mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:docx},
+    {name:'Презентация_проекта_blur.pdf',mime:'application/pdf',buffer:await createPresentationPdfBuffer(deck)},
+    {name:'Презентация_проекта_blur.pptx',mime:'application/vnd.openxmlformats-officedocument.presentationml.presentation',buffer:await createPptxBuffer(deck)},
+    {name:'Итоговый_продукт_blur.png',mime:'image/png',buffer:product},
+    {name:'Итоговый_продукт_blur.pdf',mime:'application/pdf',buffer:await rasterPdf([product])}
+  ];
+  parts.push({name:'Весь_проект_blur.zip',mime:'application/zip',buffer:await createZip(parts)});
+  return parts.map(f=>toFile(f.name,f.mime,f.buffer));
+}
 async function personalizeTelegramDraft(plan,body,onProgress){
   if(!plan||plan.slides?.length!==12||!plan.product?.imageBytes||!plan.projectContent)throw Error('Draft unavailable');
   setTelegramStudent(plan,body);
   onProgress(85,'files','📦 Добавляем данные автора и собираем материалы...');
-  const built=await withTimeout(buildFiles(plan),55000,'Сборка файлов');
-  if(!built.files.some(f=>f.name==='Презентация_проекта.pptx'||f.name==='Презентация_проекта.pdf'))throw Error('Presentation unavailable');
+  const built=await withTimeout(buildFiles(plan,undefined,true),55000,'Сборка файлов');
+  if(!built.files.some(f=>f.name==='Презентация_проекта_no_blur.pptx'||f.name==='Презентация_проекта_no_blur.pdf'))throw Error('Presentation unavailable');
   return {project:publicProject(plan),files:built.files,fileErrors:built.fileErrors};
 }
 async function generateProject(body, onProgress = () => {}, onCheckpoint = async () => {}, onFileReady = async () => {}, options = {}) {
@@ -1899,17 +1935,17 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
     // and render only the blurred images; export the personalized documents after payment.
     await options.onDraft(plan);
     onProgress(98,'final-check','🔍 Проверяем материалы проекта...');
-    return {project:publicProject(plan),files:[toFile('Итоговый_продукт.png','image/png',product.imageBytes)],fileErrors:[]};
+    return {lockedFiles:await buildTelegramLockedFiles(plan,product.imageBytes)};
   }
 
   // Stage 6: build deliverables independently so one broken format does not discard the others.
   onProgress(88, 'files', '📦 Собираем презентацию, документы и ZIP-архив...');
   await onCheckpoint({ stage: 'building-files', project: publicProject(plan) });
-  const built = await timed('files', () => withTimeout(buildFiles(plan, file => onFileReady(file, 'deliverable')), 55000, 'Сборка файлов'));
+  const built = await timed('files', () => withTimeout(buildFiles(plan, file => onFileReady(file, 'deliverable'),Boolean(options.telegram)), 55000, 'Сборка файлов'));
   await onCheckpoint({ stage: 'files-built', project: publicProject(plan), fileErrors: built.fileErrors });
   if (plan.defenseWarning && plan.defense) built.fileErrors.push({ name: 'Текст_защиты.pdf', message: plan.defenseWarning });
   onProgress(98, 'final-check', '🔍 Проверяем готовые файлы...');
-  if (!built.files.some(file => file.name === 'Презентация_проекта.pptx' || file.name === 'Презентация_проекта.pdf')) {
+  if (!built.files.some(file => file.name === (options.telegram?'Презентация_проекта_no_blur.pptx':'Презентация_проекта.pptx') || file.name === (options.telegram?'Презентация_проекта_no_blur.pdf':'Презентация_проекта.pdf'))) {
     throw new Error('Не удалось создать ни PPTX, ни PDF презентации. Остальные файлы не будут выданы как полноценный готовый проект.');
   }
   const generationMetrics = { pipeline: PROJECT_PIPELINE_VERSION, ...timings, totalMs: Math.round(performance.now()-generationStarted) };
