@@ -1,0 +1,65 @@
+// Private owner-only administration over the existing authenticated Telegram webhook.
+import {visitorSnapshot} from './visitor-analytics.js';
+const button=(text,callback_data)=>({text,callback_data});
+const menu=[[button('📊 Сводка','nxadm:stats'),button('👥 Пользователи','nxadm:users')],[button('💳 Платежи','nxadm:payments'),button('🟢 Онлайн','nxadm:online')],[{text:'🔐 Полная админ-панель',url:'https://nexora-lobby.onrender.com/developer'}]];
+const back=[[button('← Админ-меню','nxadm:menu')]];
+const clean=(value,max=65)=>String(value??'').replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,max);
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+export function createTelegramAdmin({env=process.env,resolveAccount,revokeAccount,authOrigin,fetcher=fetch,visitors=visitorSnapshot}={}){
+ async function request(path,body){
+  const key=String(env.NEXORA_CONSOLE_SECRET||'');
+  if(key.length<32||typeof authOrigin!=='function')throw Error('unavailable');
+  const r=await fetcher(authOrigin()+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw Error('unavailable');return r.json();
+ }
+ async function users(){const data=await request('/v1/console/users');if(!Array.isArray(data.users))throw Error('invalid_response');return data.users;}
+ return async function handle({chatId,text,callback,updateId,send}){
+  const cmd=typeof text==='string'&&/^\/admin(?:@[a-z0-9_]+)?\s*$/i.test(text);
+  if(!cmd&&!(typeof callback==='string'&&callback.startsWith('nxadm:')))return false;
+  const owner=String(env.NEXORA_ADMIN_EMAIL||'').trim().toLowerCase();
+  const configuredId=String(env.NEXORA_ADMIN_TELEGRAM_ID||'').trim();
+  if(!owner||owner.endsWith('@telegram.nexora.invalid')||typeof resolveAccount!=='function'||typeof revokeAccount!=='function'||(configuredId&&configuredId!==String(chatId))){await send(chatId,'⛔ Доступ закрыт.');return true;}
+  let account;
+  try{account=await resolveAccount(chatId,updateId);}
+  catch{await send(chatId,'⛔ Доступ закрыт или NEXORA ID недоступен.');return true;}
+  try{
+   if(String(account?.user?.email||'').trim().toLowerCase()!==owner){await send(chatId,'⛔ Доступ закрыт.');return true;}
+   const action=cmd?'menu':callback.slice(6);
+   if(action==='menu'){await send(chatId,'🛡 NEXORA • Администратор\nВыберите раздел.',menu);return true;}
+   if(action==='online'){
+    const v=visitors(),t=v.totals||{};await send(chatId,'🟢 Посещаемость\nАктивных браузеров: '+(t.online??0)+'\nГостей: '+(t.guests??0)+'\nС аккаунтом: '+(t.registered??0)+'\nПросмотров за 24 часа: '+(t.views24h??0)+'\n\n'+(v.sites||[]).map(s=>clean(s.name)+': '+s.online).join('\n')+'\n\nДанные текущего процесса, не уникальные люди.',back);return true;
+   }
+   const all=await users();
+   if(action==='stats'){
+    await send(chatId,'📊 Аккаунты NEXORA\nВсего: '+all.length+'\nЗаблокировано: '+all.filter(u=>u.banned).length+'\nЗапросов: '+all.reduce((a,u)=>a+Number(u.usage_event_count||0),0),back);return true;
+   }
+   if(action==='payments'){
+    const sum=k=>all.reduce((a,u)=>a+Number(u[k]||0),0);
+    await send(chatId,'💳 Учтённые покупки NEXORA ID\nПакеты: '+sum('package_purchase_count')+'\nСумма: '+sum('package_spent_rub')+' ₽\nЗимний протокол: '+sum('winter_purchase_count')+'\nСумма: '+sum('winter_spent_rub')+' ₽\n\nОтдельные оплаты проектов Telegram здесь не учтены.',back);return true;
+   }
+   if(action==='users'){
+    const recent=all.filter(u=>uuid.test(u.id)).slice(0,10);
+    await send(chatId,'👥 Последние аккаунты ('+recent.length+' из '+all.length+')', [...recent.map(u=>[button((u.banned?'🔴 ':'🟢 ')+clean(u.name,45),'nxadm:user:'+u.id)]),...back]);return true;
+   }
+   const match=/^(user|ban|unban|confirmban|confirmunban):(.+)$/.exec(action);
+   if(!match||!uuid.test(match[2])){await send(chatId,'Неизвестная команда.',back);return true;}
+   const [_,op,id]=match,u=all.find(x=>x.id===id);
+   if(!u){await send(chatId,'Аккаунт не найден.',back);return true;}
+   const self=id===account.user.id||String(u.email||'').toLowerCase()===owner;
+   if(op==='user'){
+    const rows=self?[]:[[button(u.banned?'Разблокировать':'Заблокировать','nxadm:'+(u.banned?'unban':'ban')+':'+id)]];
+    await send(chatId,'👤 '+clean(u.name)+'\nСтатус: '+(u.banned?'заблокирован':'активен')+'\nПлатные генерации: '+clean(u.purchasedCreditsRemaining,20)+'\nБонусные: '+clean(u.bonusCreditsRemaining,20)+'\nПокупок пакетов: '+Number(u.package_purchase_count||0),[...rows,[button('← Пользователи','nxadm:users')],...back]);return true;
+   }
+   if(self){await send(chatId,'Нельзя изменить аккаунт владельца.',back);return true;}
+   const ban=op.endsWith('ban')&&!op.endsWith('unban');
+   if(op==='ban'||op==='unban'){
+    await send(chatId,(ban?'Заблокировать ':'Разблокировать ')+clean(u.name)+'?',[[button('Подтвердить','nxadm:confirm'+op+':'+id)],[button('Отмена','nxadm:user:'+id)]]);return true;
+   }
+   const result=await request('/v1/console/users',{id,action:ban?'ban':'unban'});
+   if(result?.user?.id!==id||result.user.banned!==ban)throw Error('not_confirmed');
+   await send(chatId,ban?'✅ Аккаунт заблокирован.':'✅ Аккаунт разблокирован.',back);
+  }catch{await send(chatId,'⚠️ Запрос не подтверждён сервером. Проверьте админ-панель.',back);}
+  finally{if(account?.sessionId&&account?.user?.id)await revokeAccount(account).catch(()=>{});}
+  return true;
+ };
+}
