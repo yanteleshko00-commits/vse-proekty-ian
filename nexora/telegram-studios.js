@@ -105,7 +105,7 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
  const loginRows=[...(registerAccount?[[{text:'✅ Создать аккаунт в Telegram',callback_data:'gen_register'}]]:[]),[{text:'🔗 У меня уже есть аккаунт на сайте',url:'https://nexora-lobby.onrender.com/telegram-link'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
  const menuRows=[[{text:'📚 Проекты',callback_data:'gen_project'}],[{text:'👤 Мой профиль',callback_data:'gen_profile'},{text:'📈 Заработать',url:'https://nexora-lobby.onrender.com/earn'}],[{text:'💳 Стоимость проекта',callback_data:'prices'},{text:'📢 Новости',callback_data:'news'}],[{text:'❓ Помощь',callback_data:'help'},{text:'📷 Сканировать QR',callback_data:'qr'}],[{text:'🏠 Главное меню',callback_data:'menu'}]];
  const say=(chat,text,rows)=>sendText(chat,text,rows);
- const show=chat=>(sendMenu||say)(chat,'👋 NEXORA — ваш ИИ-помощник.\n\nВыберите раздел: школьные проекты, профиль или информация. Математика, русский язык, изображения и чат доступны на сайте NEXORA.',menuRows);
+ const show=(chat,replyMenu)=>(replyMenu||sendMenu||say)(chat,'👋 NEXORA — ваш ИИ-помощник.\n\nВыберите раздел: школьные проекты, профиль или информация. Математика, русский язык, изображения и чат доступны на сайте NEXORA.',menuRows);
  async function deliver(chat,result){
   let delivered=0;
   if(result?.text)for(const chunk of splitText(result.text)){await say(chat,chunk);delivered++;}
@@ -177,7 +177,7 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
    active.delete(chat);
   }
  }
- async function handle({chatId,text,callback,updateId,name}){
+ async function handle({chatId,text,callback,updateId,name,replyMenu}){
   const chat=chatId,t=typeof text==='string'?text.trim():'';
   const cmd=t.match(/^\/([a-z]+)(?:@[A-Za-z0-9_]+)?(?:\s+([\s\S]*))?$/i);
   const keyboardActions={'🚀 Создать проект':'project','👤 Мой профиль':'profile','📈 Заработать':'earn'};
@@ -187,7 +187,7 @@ export function createTelegramStudioMenu({resolveAccount,revokeAccount,registerA
   const prompt=callback?.startsWith('profile_job_')?callback.slice(12):cmd?.[2]?.trim()||'';
   if(['text','math','chat','image'].includes(kind)||(!callback&&['ChatGPT','🖼️ Создать картинку'].includes(t))){wizard.forget(chat);await say(chat,'Этот инструмент доступен на сайте NEXORA. В Telegram можно создавать проекты и открывать профиль.',[[{text:'🌐 Открыть NEXORA',url:'https://nexora-lobby.onrender.com/'}],...menuRows]);return true;}
   if(callback==='studio'||callback==='menu'||['studio','menu','start','cancel'].includes(kind)){
-   wizard.forget(chat);await show(chat);return true;
+   wizard.forget(chat);await show(chat,replyMenu);return true;
   }
   if(['prices','bonus','news','help','qr'].includes(callback||kind)||(!callback&&['💳 Тарифы','💳 Стоимость проекта','📢 Новости','❓ Помощь','📷 Сканировать QR'].includes(t))){wizard.forget(chat);return false;}
   if(kind==='earn'){wizard.forget(chat);await say(chat,'🎁 Выполняйте задания и получайте бонусные генерации.',[[{text:'Открыть задания',url:'https://nexora-lobby.onrender.com/earn'}]]);return true;}
