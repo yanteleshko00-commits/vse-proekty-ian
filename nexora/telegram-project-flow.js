@@ -59,7 +59,7 @@ export function createTelegramProjectFlow({request,sendText,editText,sendFile,ge
   if(!Array.isArray(files)||!completeTelegramFiles(files,'blur')||files.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64)))throw fail(502);
   for(const f of files){const b=Buffer.from(f.base64,'base64');if(!b.length||b.length>40*1024*1024)throw fail(502);await sendFile(chat,lockedName(f.name,'blur'),b);}
   set(chat,{step:'ready',order,topic});
-  await say(chat,'🔒 Проект готов! В комплекте: текст проекта, проектный продукт, презентация (12 слайдов), текст защиты и ZIP. После оплаты заполните данные автора и получите файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
+  await say(chat,'🔒 Проект готов! В комплекте: текст проекта, проектный продукт, презентация (12 слайдов), текст защиты и ZIP. Первые 1–2 страницы и первые 2 слайда открыты; у одностраничного продукта видна начальная часть. После оплаты заполните данные автора и получите файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
  }
  async function question(chat,s){
   const f=fields[s.index];

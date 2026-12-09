@@ -1,7 +1,7 @@
 import {createBilling,mountBilling,verifyBillingReadiness} from './nexora/yookassa-billing.js';
 import {completeTelegramFiles, telegramProjectSections} from './nexora/telegram-project-standard.js';
 import {mountTelegramProjectCheckout} from './nexora/telegram-project-checkout.js';
-import {lockedDeckPlan,lockedRaster,lockedSlideSvg,lockedName} from './nexora/telegram-blur-files.js';
+import {lockedDeckPlan,lockedRaster,lockedSlideSvg,lockedName,paginatePreview,previewPaperImages,previewProductImage} from './nexora/telegram-blur-files.js';
 import {mountLobbyBillingRelay,lobbyBillingOnly} from './nexora/lobby-billing.js';
 import {badAnswer} from './nexora/deepseek-quality.js';
 import {enrichProjectInParallel} from './project-enrichment.js';
@@ -1811,24 +1811,18 @@ function setTelegramStudent(plan,body){
 async function buildTelegramLockedFiles(plan,productBuffer){
   if(!plan?.projectContent||!Buffer.isBuffer(productBuffer))throw Error('Missing locked project source');
   const deck=await lockedDeckPlan(plan,sharp);
-  const p=plan.projectContent;
-  const textPages=telegramProjectSections(plan).map(s=>({title:s.title,body:s.rows.join(' ')}));
-  const rasterPages=[];
-  for(const [i,page] of textPages.entries())rasterPages.push(await lockedRaster(sharp,Buffer.from(lockedSlideSvg(page,{bg:'FFFFFF',ink:'18243A',accent:'315EDB'},i)),960,540));
-  const meta=await sharp(productBuffer).metadata();
-  const part=productIsBooklet(plan.product)&&meta.width>meta.height?await sharp(productBuffer).extract({left:0,top:0,width:Math.floor(meta.width/3),height:meta.height}).png().toBuffer():productBuffer;
-  const m=await sharp(part).metadata(),w=Math.max(1,Math.min(900,m.width)),h=Math.max(1,Math.round(w*m.height/m.width));
-  const product=await lockedRaster(sharp,part,w,h);
+  const textPages=paginatePreview(plan.title,telegramProjectSections(plan));
+  const rasterPages=await previewPaperImages(sharp,textPages,textPages.length>=4?2:1);
+  const product=await previewProductImage(sharp,productBuffer,productIsBooklet(plan.product));
   const rasterPdf=images=>new Promise((resolve,reject)=>{
     const doc=new PDFDocument({autoFirstPage:false,margin:0}),chunks=[];
     doc.on('data',c=>chunks.push(c));doc.on('end',()=>resolve(Buffer.concat(chunks)));doc.on('error',reject);
     for(const image of images){doc.addPage({size:'A4',margin:0});doc.image(image,24,24,{fit:[547,794],align:'center',valign:'center'});}doc.end();
   });
-  const docx=await Packer.toBuffer(new Document({sections:[{children:rasterPages.map(image=>new Paragraph({children:[new ImageRun({data:image,type:'png',transformation:{width:520,height:293}})],pageBreakBefore: image!==rasterPages[0]}))}]}));
+  const docx=await Packer.toBuffer(new Document({sections:[{children:rasterPages.map(image=>new Paragraph({children:[new ImageRun({data:image,type:'png',transformation:{width:460,height:651}})],pageBreakBefore: image!==rasterPages[0]}))}]}));
   if(typeof plan.defense!=='string'||plan.defense.length<500)throw Error('Missing defense speech');
-  const speechPages=[];
-  const words=plan.defense.split(/\s+/);
-  for(let i=0;i<words.length;i+=100)speechPages.push(await lockedRaster(sharp,Buffer.from(lockedSlideSvg({title:'Текст защиты',body:words.slice(i,i+100).join(' ')},{bg:'FFFFFF',ink:'18243A',accent:'315EDB'},i/100)),960,540));
+  const speechLayout=paginatePreview(plan.title,[{title:'Текст защиты',rows:[plan.defense]}],{linesPerPage:19});
+  const speechPages=await previewPaperImages(sharp,speechLayout,1);
   const parts=[
     {name:'Текст_защиты_blur.pdf',mime:'application/pdf',buffer:await rasterPdf(speechPages)},
     {name:'Проект_текст_blur.pdf',mime:'application/pdf',buffer:await rasterPdf(rasterPages)},

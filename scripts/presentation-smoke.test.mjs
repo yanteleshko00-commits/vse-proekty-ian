@@ -224,3 +224,25 @@ test('Telegram locked documents contain twelve slides, only two with clear text,
  const archive=zipEntries(file('zip'));
  assert.equal(archive.size,7);assert.ok(archive.has('Текст_защиты_blur.pdf'));assert.ok([...archive.keys()].every(n=>/_blur\./.test(n)));
 });
+
+test('Telegram preview keeps readable paper pages and actual first product panel, rasterizes the remainder',async()=>{
+ const {paginatePreview,previewPaperImages,previewPageSvg,previewProductImage}=await import('../nexora/telegram-blur-files.js');
+ const sharp=(await import('sharp')).default;
+ const pages=paginatePreview('Тема',[{title:'Введение',rows:['Readable introduction '.repeat(12)]},{title:'Теория',rows:['Hidden content '.repeat(70)]}]);
+ assert.ok(pages.length>=2);
+ const images=await previewPaperImages(sharp,pages,1);
+ const expected=await sharp(Buffer.from(previewPageSvg(pages[0],0))).png().toBuffer();
+ assert.deepEqual(images[0],expected);
+ const unblurred=await sharp(Buffer.from(previewPageSvg(pages[1],1))).png().toBuffer();
+ assert.notDeepEqual(images[1],unblurred);
+ const short=paginatePreview('Speech',[{title:'Speech',rows:['Some words for a short defense '.repeat(8)]}]);
+ assert.ok(short.length>=2);
+ const source=await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120"><rect width="300" height="120" fill="white"/><path d="M0 20H300 M0 40H300 M0 60H300" stroke="black" stroke-width="5"/></svg>')).png().toBuffer();
+ const result=await previewProductImage(sharp,source,true);
+ const a=await sharp(source).extract({left:0,top:0,width:100,height:120}).removeAlpha().raw().toBuffer();
+ const b=await sharp(result).extract({left:0,top:0,width:100,height:120}).removeAlpha().raw().toBuffer();
+ assert.deepEqual(a,b);
+ const hidden={left:100,top:0,width:200,height:120};
+ assert.notDeepEqual(await sharp(source).extract(hidden).removeAlpha().raw().toBuffer(),await sharp(result).extract(hidden).removeAlpha().raw().toBuffer());
+ assert.equal((await sharp(result).metadata()).width,300);
+});
