@@ -30,7 +30,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
  const token=String(env.TELEGRAM_BOT_TOKEN||'').trim();
  const enabled=/^\d+:[A-Za-z0-9_-]{20,}$/.test(token);
  const secret=createHmac('sha256',token).update('nexora-user-webhook-v1').digest('hex');
- const methods=new Set(['getMe','getWebhookInfo','setWebhook','setMyCommands','setMyName','getChat','setChatTitle','setChatDescription','setMyDescription','setMyShortDescription','setChatMenuButton','sendMessage','editMessageText','answerCallbackQuery','getChatMember']);
+ const methods=new Set(['getMe','getWebhookInfo','setWebhook','setMyCommands','setMyName','getChat','setChatTitle','setChatDescription','setMyDescription','setMyShortDescription','setChatMenuButton','sendMessage','editMessageText','deleteMessage','answerCallbackQuery','getChatMember']);
  const seen=new Map(),chatQueues=new Map(),visitorWindows=new Map();let active=0,windowStart=0,windowCount=0,identity=null,identityPromise=null,identityRetry=0;
  async function api(method,body={}){
   if(!enabled||!methods.has(method))throw Error('bot_unavailable');
@@ -62,7 +62,8 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   request:generation.checkout,now,sendFile,
   getBotUsername:async()=>{if(identity?.username)return identity.username;const info=await api('getMe');if(!info?.is_bot||!/^[A-Za-z0-9_]{5,32}$/.test(info.username||''))throw Error('bot_unavailable');identity={username:info.username,id:info.id};return info.username;},
   sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),
-  editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}})
+  editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}}),
+  deleteMessage:(chat,messageId)=>api('deleteMessage',{chat_id:chat,message_id:messageId})
  }):null;
  const menuPayload=(chat,text)=>({chat_id:chat,text,reply_markup:{keyboard:[[{text:'🚀 Создать проект'}],[{text:'👤 Мой профиль'},{text:'📈 Заработать'}],[{text:'💳 Стоимость проекта'},{text:'📢 Новости'}],[{text:'❓ Помощь'},{text:'📷 Сканировать QR'}]],resize_keyboard:true,is_persistent:true,one_time_keyboard:false}});
  // Every studio action below is reached only after a fresh subscription check.
