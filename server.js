@@ -930,21 +930,57 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
   }
   return null;
 }
+// Search relevant encyclopedia articles as a second route to Commons photos.
+// File titles alone frequently do not match translated school-project queries.
+async function wikipediaArticleImage(query, used, deadline, acceptImage) {
+  const queries=imageSearchQueries(query).slice(0,2);
+  for(const q of queries){
+    const langs=/[а-яё]/i.test(q)?['ru','en']:['en','ru'];
+    for(const lang of langs){
+      const remaining=deadline-Date.now();
+      if(remaining<800)return null;
+      try{
+        const endpoint=new URL('https://'+lang+'.wikipedia.org/w/api.php');
+        endpoint.search=new URLSearchParams({action:'query',generator:'search',gsrsearch:q,gsrnamespace:'0',gsrlimit:'6',prop:'pageimages',piprop:'thumbnail|name',pithumbsize:'1200',pilicense:'free',format:'json'}).toString();
+        const res=await fetch(endpoint,{headers:{'User-Agent':'NEXORA/1.4 (https://vse-proekty-ian.onrender.com; educational presentations)','Accept':'application/json'},signal:AbortSignal.timeout(Math.min(3500,remaining))});
+        if(!res.ok)continue;
+        const data=await res.json();
+        const pages=Object.values(data.query?.pages||{}).sort((a,b)=>imageCandidateScore(b.title,q,b.index)-imageCandidateScore(a.title,q,a.index));
+        for(const page of pages){
+          if(Date.now()>deadline-500)return null;
+          const url=page.thumbnail?.source;
+          if(!url||!isTrustedWikimediaImageUrl(url)||used.has(url)||imageCandidateScore(page.title,q,page.index)<=0)continue;
+          if(!new URL(url).pathname.includes('/wikipedia/commons/'))continue;
+          if(/(?:logo|emblem|flag|icon|watermark|\.svg)/i.test(page.pageimage||url))continue;
+          used.add(url);
+          try{
+            const downloaded=await acceptImage(url);
+            return {downloaded,url,credit:(page.pageimage||page.title)+' — Wikimedia Commons (Wikipedia: '+page.title+')'};
+          }catch(error){console.warn('[image-article-download]',cleanText(error?.message,150));}
+        }
+      }catch(error){console.warn('[image-article]',cleanText(error?.message,150));}
+    }
+  }
+  return null;
+}
 async function downloadImage(url) {
-  const response = await withTimeout(fetch(url, { signal: AbortSignal.timeout(6500) }), 7000, 'Загрузка изображения');
+  const response = await withTimeout(fetch(url, { headers:{'User-Agent':'NEXORA/1.4 (https://vse-proekty-ian.onrender.com; educational presentations)','Accept':'image/jpeg,image/png,image/webp,image/*'}, signal: AbortSignal.timeout(6500) }), 7000, 'Загрузка изображения');
   if (!response.ok) throw new Error(`Изображение вернуло HTTP ${response.status}`);
   const mime = (response.headers.get('content-type') || '').split(';')[0].trim();
   // Не переименовываем WebP в PNG: это повреждает файл при встраивании в PPTX.
-  if (!['image/jpeg', 'image/png', 'image/gif'].includes(mime)) throw new Error('Формат изображения не поддерживается для PPTX');
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) throw new Error('Недопустимый размер изображения');
-  return { bytes, mime };
+  if (!['image/jpeg','image/png','image/gif','image/webp'].includes(mime)) throw new Error('Формат изображения не поддерживается для PPTX');
+  const declared=Number(response.headers.get('content-length')||0);
+  if(declared>MAX_IMAGE_BYTES)throw new Error('Недопустимый размер изображения');
+  const bytes=Buffer.from(await response.arrayBuffer());
+  if(!bytes.length||bytes.length>MAX_IMAGE_BYTES)throw new Error('Недопустимый размер изображения');
+  const normalized=await sharp(bytes,{limitInputPixels:24000000}).rotate().resize({width:1600,height:1600,fit:'inside',withoutEnlargement:true}).flatten({background:'#FFFFFF'}).jpeg({quality:88}).toBuffer();
+  return {bytes:normalized,mime:'image/jpeg'};
 }
 function presentationAliceConfig(env=process.env) {
   const token=String(env.ALICE_INTERNAL_TOKEN||'').trim();
   const key=String(env.YANDEX_API_KEY||env.ALICE_API_KEY||'').trim().replace(/^Api-Key\s+/i,'');
   const folder=String(env.YANDEX_FOLDER_ID||'').trim();
-  return token.length>=32?{token}:key&&folder?{key,folder}:null;
+  return token.length>=32?{token,...(key&&folder?{key,folder}:{})}:key&&folder?{key,folder}:null;
 }
 async function generatePresentationAliceImage(prompt, config=presentationAliceConfig(), fetchImpl=fetch, timeoutMs=90000) {
   if(!config)return null;
@@ -989,12 +1025,18 @@ async function attachImages(plan) {
       if (slide.isProductSlide) continue;
       try {
         const query = cleanText(slide.imageQuery || slide.title, 180).toLocaleLowerCase('en');
-        const subjects = slide.type === 'cover' ? [plan.title] : [slide.title];
+        const subjects = slide.type === 'cover' ? [plan.title] : [slide.title, cleanText(plan.title+' '+slide.title,180), plan.title];
         const slideDeadline = Math.min(deadline, Date.now() + 24000);
-        let found = await commonsImage(query, used, subjects, Math.min(slideDeadline, Date.now() + 14000), url => downloadImage(url));
+        let found = await commonsImage(query, used, subjects, Math.min(slideDeadline, Date.now() + 10000), url => downloadImage(url));
         const alternateQuery = cleanText(slide.title, 180).toLocaleLowerCase('en');
+        if(!found && Date.now()<slideDeadline-1000){
+          found=await wikipediaArticleImage(query,used,Math.min(slideDeadline,Date.now()+6500),downloadImage);
+        }
         if (!found && alternateQuery && alternateQuery !== query && Date.now() < slideDeadline - 1500) {
-          found = await commonsImage(alternateQuery, used, subjects, slideDeadline, url => downloadImage(url));
+          found = await commonsImage(alternateQuery, used, subjects, slideDeadline, downloadImage);
+        }
+        if(!found&&Date.now()<slideDeadline-1000){
+          found=await wikipediaArticleImage(cleanText(plan.title+' '+slide.title,180),used,slideDeadline,downloadImage);
         }
         if (!found || Date.now() >= deadline) continue;
         const image = found.downloaded;
@@ -1014,7 +1056,7 @@ async function attachImages(plan) {
   const alice=presentationAliceConfig();
   const openAIEnabled=process.env.ENABLE_AI_IMAGE_GENERATION==='true' && Boolean(openai);
   if(alice||openAIEnabled){
-    const limit=clampInt(process.env.PRESENTATION_AI_IMAGE_LIMIT,0,6,3);
+    const limit=clampInt(process.env.PRESENTATION_AI_IMAGE_LIMIT,0,11,6);
     const missing=plan.slides.filter(slide=>!slide.isProductSlide&&!slide.imageBytes);
     missing.sort((a,b)=>Number(b.type==='cover')-Number(a.type==='cover')||Number(b.type==='image')-Number(a.type==='image'));
     const queue=missing.slice(0,limit);
@@ -1027,7 +1069,14 @@ async function attachImages(plan) {
         let generated=null,blocked=false;
         if(alice&&!aliceBlocked){
           try {generated=await generatePresentationAliceImage(prompt,alice,fetch,fallbackDeadline-Date.now());}
-          catch(error){blocked=Boolean(error.noFallback);if([401,403,429].includes(error.status))aliceBlocked=true;console.warn('[presentation-alice] '+(error.status||'generation_failed'));}
+          catch(error){
+            blocked=Boolean(error.noFallback);
+            if(!blocked&&alice.token&&alice.key&&alice.folder&&Date.now()<fallbackDeadline-1000){
+              try{generated=await generatePresentationAliceImage(prompt,{key:alice.key,folder:alice.folder},fetch,fallbackDeadline-Date.now());}
+              catch(directError){blocked=Boolean(directError.noFallback);console.warn('[presentation-alice-direct] '+(directError.status||'generation_failed'));if([401,403,429,502,503,504].includes(directError.status))aliceBlocked=true;}
+            }else if([401,403,429,502,503,504].includes(error.status))aliceBlocked=true;
+            console.warn('[presentation-alice] '+(error.status||'generation_failed'));
+          }
         }
         if(!generated&&!blocked&&openAIEnabled&&Date.now()<fallbackDeadline-8000){
           try{generated=await generateImageBuffer(prompt);}catch{console.warn('[presentation-openai] generation_failed');}
@@ -1075,7 +1124,9 @@ async function preparePhotosForDeck(plan) {
   await Promise.all(workers);
   const content = plan.slides.filter(s=>!s.isProductSlide);
   const found = content.filter(s=>Boolean(s.imageBytes)).length;
-  if (found < Math.ceil(content.length * 0.6)) plan.imageWarning = `Найдено ${found} тематических изображений на ${content.length} слайдов. Часть слайдов оформлена без фото; источники изображений были ограничены.`;
+  console.log('[presentation-images] Встроено проверенных изображений: '+found+'/'+content.length+' (без итогового продукта)');
+  if (found < Math.ceil(content.length * 0.8)) plan.imageWarning = `Найдено ${found} тематических изображений на ${content.length} слайдов. Часть слайдов оформлена без фото; источники изображений были ограничены.`;
+  else delete plan.imageWarning;
 }
 function addText(slide, text, x, y, w, h, opts = {}) {
   if (!text) return;
@@ -2459,4 +2510,4 @@ if (process.env.NODE_ENV !== 'test') {
     if (!process.env.OPENAI_API_KEY) console.warn('OPENAI_API_KEY is not configured.');
   });
 }
-export { buildTelegramLockedFiles, buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject, presentationText, generatePresentationAliceImage, presentationAliceConfig };
+export { buildTelegramLockedFiles, buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject, presentationText, generatePresentationAliceImage, presentationAliceConfig, wikipediaArticleImage, attachImages };

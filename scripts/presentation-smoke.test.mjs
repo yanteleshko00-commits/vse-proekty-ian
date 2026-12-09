@@ -246,3 +246,27 @@ test('Telegram preview keeps readable paper pages and actual first product panel
  assert.notDeepEqual(await sharp(source).extract(hidden).removeAlpha().raw().toBuffer(),await sharp(result).extract(hidden).removeAlpha().raw().toBuffer());
  assert.equal((await sharp(result).metadata()).width,300);
 });
+
+test('article thumbnail fallback accepts only relevant Commons photos and skips failed downloads',async t=>{
+ const {wikipediaArticleImage}=await import('../server.js');
+ t.mock.method(globalThis,'fetch',async()=>Response.json({query:{pages:{
+  1:{title:'Solar panels',index:1,pageimage:'Solar panels.jpg',thumbnail:{source:'https://upload.wikimedia.org/wikipedia/commons/a/a1/Solar_panels.jpg'}},
+  2:{title:'Solar energy panels',index:2,pageimage:'Solar energy panels.jpg',thumbnail:{source:'https://upload.wikimedia.org/wikipedia/commons/b/b2/Solar_energy_panels.jpg'}},
+  3:{title:'Solar panels',index:3,thumbnail:{source:'https://example.com/solar.jpg'}},
+  4:{title:'Bird',index:4,thumbnail:{source:'https://upload.wikimedia.org/wikipedia/commons/c/c3/Bird.jpg'}}
+ }}}));
+ const attempts=[];
+ const result=await wikipediaArticleImage('solar panels',new Set(),Date.now()+10000,async url=>{
+  attempts.push(url);
+  if(url.endsWith('/Solar_panels.jpg'))throw Error('HTTP 429');
+  return {bytes:Buffer.from('fixture'),mime:'image/jpeg'};
+ });
+ assert.equal(attempts.length,2);
+ assert.match(result.url,/Solar_energy_panels.jpg$/);
+ assert.match(result.credit,/Wikimedia Commons/);
+});
+test('Alice configuration preserves the direct fallback alongside the internal relay',async()=>{
+ const {presentationAliceConfig}=await import('../server.js');
+ const token='local-token-'.repeat(4);
+ assert.deepEqual(presentationAliceConfig({ALICE_INTERNAL_TOKEN:token,YANDEX_API_KEY:'test-key',YANDEX_FOLDER_ID:'test-folder'}),{token,key:'test-key',folder:'test-folder'});
+});
