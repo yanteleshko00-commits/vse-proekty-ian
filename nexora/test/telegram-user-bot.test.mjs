@@ -245,7 +245,7 @@ test('Project wizard selects AI design automatically and provisions Telegram ide
 
 import {createTelegramProjectFlow} from '../telegram-project-flow.js';
 import {createTelegramProjectPayment,mountTelegramProjectCheckout} from '../telegram-project-checkout.js';
-const mockLockedFiles=()=>['text_blur.pdf','text_blur.docx','slides_blur.pdf','slides_blur.pptx','product_blur.pdf','product_blur.png','all_blur.zip'].map(name=>({name,base64:'YQ=='}));
+const mockLockedFiles=()=>['text_blur.pdf','text_blur.docx','slides_blur.pdf','slides_blur.pptx','product_blur.pdf','product_blur.png','Текст_защиты_blur.pdf','all_blur.zip'].map(name=>({name,base64:'YQ=='}));
 const paymentId='12345678-1234-4234-8234-123456789abc';
 const settleTasks=async()=>{for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));};
 test('Telegram checkout: only topic before blur, payment before questionnaire, paid files after questions',async()=>{
@@ -350,7 +350,7 @@ test('Telegram checkout health and blurred generation do not require payment cre
  assert.equal((await call({action:'health'},'wrong')).status,403);
  assert.deepEqual((await call({action:'health'})).data,{ok:true,paymentEnabled:false});
  const start=await call({action:'preview-start',chat:7,order,topic:'Деньги'});assert.equal(start.status,200);await settleTasks();
- const ready=await call({action:'preview-status',chat:7,order});assert.equal(ready.data.status,'completed');assert.equal(ready.data.lockedFiles.length,7);assert.equal(ready.data.previews,undefined);assert.equal(ready.data.files,undefined);assert.equal(generated,1);
+ const ready=await call({action:'preview-status',chat:7,order});assert.equal(ready.data.status,'completed');assert.equal(ready.data.lockedFiles.length,8);assert.equal(ready.data.previews,undefined);assert.equal(ready.data.files,undefined);assert.equal(generated,1);
  assert.equal((await call({action:'final-start',chat:7,id:paymentId})).status,503);assert.equal(generated,1);
 });
 
@@ -380,5 +380,5 @@ test('Project generation starts before the first Telegram message finishes sendi
   editText:async()=>{},sendPhoto:async()=>{throw Error('must not send photos');},sendFile:async(_chat,name,bytes)=>documents.push({name,bytes}),getBotUsername:async()=>'NexoraTestBot'
  });
  try{await flow.handle({chatId:7,text:'/project Деньги'});await settleTasks();assert.equal(started,true);assert.equal(documents.length,0);}finally{releaseMessage();}
- await settleTasks();assert.equal(documents.length,7);assert.ok(documents.every(p=>Buffer.isBuffer(p.bytes)&&p.name.includes('_blur.')));
+ await settleTasks();assert.equal(documents.length,8);assert.ok(documents.every(p=>Buffer.isBuffer(p.bytes)&&p.name.includes('_blur.')));
 });
