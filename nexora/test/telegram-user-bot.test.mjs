@@ -245,13 +245,14 @@ test('Project wizard selects AI design automatically and provisions Telegram ide
 
 import {createTelegramProjectFlow} from '../telegram-project-flow.js';
 import {createTelegramProjectPayment,mountTelegramProjectCheckout} from '../telegram-project-checkout.js';
+const mockLockedFiles=()=>['text_blur.pdf','text_blur.docx','slides_blur.pdf','slides_blur.pptx','product_blur.pdf','product_blur.png','all_blur.zip'].map(name=>({name,base64:'YQ=='}));
 const paymentId='12345678-1234-4234-8234-123456789abc';
 const settleTasks=async()=>{for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));};
 test('Telegram checkout: only topic before blur, payment before questionnaire, paid files after questions',async()=>{
  const messages=[],photos=[],files=[],actions=[];let paid=false;
  const flow=createTelegramProjectFlow({
   request:async(action,chat,d)=>{actions.push({action,chat,d});
-   if(action==='preview-start')return {status:'completed',previews:['Текст','Слайды','Продукт'].map(name=>({name,base64:'YQ=='}))};
+   if(action==='preview-start')return {status:'completed',lockedFiles:mockLockedFiles()};
    if(action==='pay')return {id:paymentId,url:'https://yookassa.ru/pay'};
    if(action==='payment-status')return {id:paymentId,paid,status:paid?'succeeded':'pending'};
    if(action==='final-status')throw Object.assign(Error('missing'),{status:404});
@@ -263,16 +264,16 @@ test('Telegram checkout: only topic before blur, payment before questionnaire, p
  });
  const ask=text=>flow.handle({chatId:7,text});const press=callback=>flow.handle({chatId:7,callback});
  await ask('/project');assert.match(messages.at(-1).text,/тему/);
- await ask('Космос');await settleTasks();assert.equal(photos.length,3);assert.equal(files.length,0);assert.ok(messages.some(m=>/Генерируем проект/.test(m.text)));assert.ok(!messages.some(m=>/предварительн/i.test(m.text)));
+ await ask('Космос');await settleTasks();assert.equal(photos.length,0);assert.deepEqual(files,mockLockedFiles().map(f=>f.name));assert.ok(messages.some(m=>/Генерируем проект/.test(m.text)));assert.ok(!messages.some(m=>/предварительн/i.test(m.text)));
  assert.ok(!messages.some(m=>/В каком вы классе/.test(m.text)));
  const payButton=messages.at(-1).rows[0][0];assert.match(payButton.text,/299/);
- await press(payButton.callback_data);await settleTasks();assert.equal(files.length,0);
+ await press(payButton.callback_data);await settleTasks();assert.equal(files.length,7);
  await press('tp_check_'+paymentId);await settleTasks();assert.match(messages.at(-1).text,/не подтверждён/);
  assert.equal(await ask('9А'),false);assert.ok(!actions.some(a=>a.action==='final-start'));
  paid=true;await press('tp_check_'+paymentId);await settleTasks();assert.match(messages.at(-1).text,/классе/);
  await ask('9А');assert.match(messages.at(-1).text,/имя и фамилию/);
  await ask('Иван Иванов');await ask('Школа 1');await press('tp_skip_'+paymentId);await settleTasks();
- assert.deepEqual(files,['project.pdf']);assert.deepEqual(actions.find(a=>a.action==='final-start').d.params,{firstName:'Иван',lastName:'Иванов',className:'9А',school:'Школа 1',extraRequirements:''});
+ assert.deepEqual(files,[...mockLockedFiles().map(f=>f.name),'project_no_blur.pdf']);assert.deepEqual(actions.find(a=>a.action==='final-start').d.params,{firstName:'Иван',lastName:'Иванов',className:'9А',school:'Школа 1',extraRequirements:''});
  assert.ok(!messages.some(m=>/выберите дизайн|оформление предпочитаете|Шаг \d+ из \d+|\d+\/\d+/i.test(m.text)));
 });
 test('Telegram checkout verifies live YooKassa amount, owner and refund status before unlock',async()=>{
@@ -329,7 +330,7 @@ test('Quick Telegram commands are not dropped and callback acknowledgement does 
 test('Project generation retries transient start errors with the same order and immediately shows progress',async()=>{
  const messages=[],actions=[];let attempts=0;
  const flow=createTelegramProjectFlow({
-  request:async(action,chat,d)=>{actions.push({action,chat,d});if(action==='preview-start'){if(++attempts===1)throw Object.assign(Error('offline'),{status:503});return {status:'completed',previews:['Текст','Слайды','Продукт'].map(name=>({name,base64:'YQ=='}))};}throw Error(action);},
+  request:async(action,chat,d)=>{actions.push({action,chat,d});if(action==='preview-start'){if(++attempts===1)throw Object.assign(Error('offline'),{status:503});return {status:'completed',lockedFiles:mockLockedFiles()};}throw Error(action);},
   sendText:async(_c,text,rows)=>{messages.push({text,rows});return {message_id:messages.length};},
   editText:async()=>{},sendPhoto:async()=>{},sendFile:async()=>{},getBotUsername:async()=>'NexoraTestBot',sleep:async()=>{}
  });
@@ -343,13 +344,13 @@ test('Telegram checkout health and blurred generation do not require payment cre
  const env={NEXORA_TELEGRAM_PROJECT_CHECKOUT:'1',NEXORA_LOBBY_BILLING_ONLY:'1',NEXORA_LOBBY_BILLING_KEY:'k'.repeat(32)};
  let handler,generated=0;
  const mockSharp=()=>{const p={metadata:async()=>({width:720,height:440}),extract:()=>p,resize:()=>p,blur:()=>p,jpeg:()=>p,toBuffer:async()=>Buffer.from('sample')};return p;};
- mountTelegramProjectCheckout({post:(_p,h)=>{handler=h;}},{env,generateProject:async()=>{generated++;return {project:{title:'Деньги',projectContent:{goal:'Цель'},slides:[{title:'Деньги'}],product:{format:'Памятка'}},files:[{name:'Итоговый_продукт.png',base64:'YQ=='}]};},sharp:mockSharp});
+ mountTelegramProjectCheckout({post:(_p,h)=>{handler=h;}},{env,generateProject:async()=>{generated++;return {lockedFiles:mockLockedFiles()};},sharp:mockSharp});
  async function call(body,key=env.NEXORA_LOBBY_BILLING_KEY){let status=200,data;const res={set(){},status(n){status=n;return this;},json(d){data=d;return this;}};await handler({get:()=>key,is:()=>true,body},res);return {status,data};}
  const order='22345678-1234-4234-8234-123456789abc';
  assert.equal((await call({action:'health'},'wrong')).status,403);
  assert.deepEqual((await call({action:'health'})).data,{ok:true,paymentEnabled:false});
  const start=await call({action:'preview-start',chat:7,order,topic:'Деньги'});assert.equal(start.status,200);await settleTasks();
- const ready=await call({action:'preview-status',chat:7,order});assert.equal(ready.data.status,'completed');assert.equal(ready.data.previews.length,3);assert.equal(ready.data.files,undefined);assert.equal(generated,1);
+ const ready=await call({action:'preview-status',chat:7,order});assert.equal(ready.data.status,'completed');assert.equal(ready.data.lockedFiles.length,7);assert.equal(ready.data.previews,undefined);assert.equal(ready.data.files,undefined);assert.equal(generated,1);
  assert.equal((await call({action:'final-start',chat:7,id:paymentId})).status,503);assert.equal(generated,1);
 });
 
@@ -369,15 +370,15 @@ test('Fast webhook menus use one response, retain a live membership check and do
  member={status:'left'};const denied=await ask('/start');assert.equal(denied.body,'');assert.match(calls.filter(c=>c.method==='sendMessage').at(-1).body.text,/подпишитесь/i);
  assert.equal(calls.filter(c=>c.method==='getChatMember'&&c.body.user_id===42).length,3);
 });
-test('Project generation starts before the first Telegram message finishes sending and batches preview photos',async()=>{
- let releaseMessage,started=false,album;
+test('Project generation starts before the first Telegram message finishes sending and sends only locked documents',async()=>{
+ let releaseMessage,started=false;const documents=[];
  const gate=new Promise(r=>{releaseMessage=r;});
  let messages=0;
  const flow=createTelegramProjectFlow({
-  request:async(action)=>{assert.equal(action,'preview-start');started=true;return {status:'completed',previews:['Текст','Слайды','Продукт'].map(name=>({name,base64:'YQ=='}))};},
+  request:async(action)=>{assert.equal(action,'preview-start');started=true;return {status:'completed',lockedFiles:mockLockedFiles()};},
   sendText:async()=>{if(++messages===1)await gate;return {message_id:messages};},
-  editText:async()=>{},sendPhoto:async()=>{throw Error('must batch');},sendPreviews:async(_chat,photos)=>{album=photos;},sendFile:async()=>{},getBotUsername:async()=>'NexoraTestBot'
+  editText:async()=>{},sendPhoto:async()=>{throw Error('must not send photos');},sendFile:async(_chat,name,bytes)=>documents.push({name,bytes}),getBotUsername:async()=>'NexoraTestBot'
  });
- try{await flow.handle({chatId:7,text:'/project Деньги'});await settleTasks();assert.equal(started,true);assert.equal(album,undefined);}finally{releaseMessage();}
- await settleTasks();assert.equal(album.length,3);assert.ok(album.every(p=>Buffer.isBuffer(p.bytes)));
+ try{await flow.handle({chatId:7,text:'/project Деньги'});await settleTasks();assert.equal(started,true);assert.equal(documents.length,0);}finally{releaseMessage();}
+ await settleTasks();assert.equal(documents.length,7);assert.ok(documents.every(p=>Buffer.isBuffer(p.bytes)&&p.name.includes('_blur.')));
 });
