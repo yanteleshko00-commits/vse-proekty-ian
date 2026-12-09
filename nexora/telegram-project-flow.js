@@ -27,7 +27,7 @@ export function selectFinalTelegramFiles(files){
 export function createTelegramProjectFlow({request,sendText,editText,deleteMessage,sendFile,getBotUsername,sleep=wait,now=Date.now}){
  const states=new Map(),busy=new Set(),progressMessages=new Map();
  function rememberProgress(chat,messageId){if(!Number.isSafeInteger(messageId)||messageId<=0)return;let ids=progressMessages.get(chat);if(!ids){ids=new Set();progressMessages.set(chat,ids);}ids.add(messageId);}
- async function clearProgress(chat){const ids=progressMessages.get(chat);progressMessages.delete(chat);for(const id of ids||[]){try{if(!deleteMessage)throw Error('delete unavailable');await deleteMessage(chat,id);}catch{try{if(editText)await editText(chat,id,'Генерация завершена.');}catch{}}}}
+ async function clearProgress(chat){const ids=progressMessages.get(chat);progressMessages.delete(chat);for(const id of ids||[]){try{if(!deleteMessage)throw Error('delete unavailable');await deleteMessage(chat,id);}catch{try{if(editText)await editText(chat,id,'Этап генерации завершён.');}catch{}}}}
  const say=(chat,text,rows)=>sendText(chat,text,rows);
  function set(chat,s){s.at=now();states.set(chat,s);return s;}
  function get(chat){const s=states.get(chat);if(s&&now()-s.at>3600000){states.delete(chat);return null;}return s;}
