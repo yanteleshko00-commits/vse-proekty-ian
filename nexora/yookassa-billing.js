@@ -4,7 +4,7 @@ export const plans=Object.freeze({mini:Object.freeze({amount:'99.00',credits:5})
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const winterPlan=Object.freeze({amount:'149.00',credits:0});
-const winterDeadline=Date.parse('2026-12-15T00:00:00+03:00');
+const winterDeadline=Date.parse('2026-12-25T00:00:00+03:00');
 const planFor=id=>id==='winter'?winterPlan:typeof id==='string'&&Object.hasOwn(plans,id)?plans[id]:null;
 const safeEqual=(a,b)=>typeof a==='string'&&typeof b==='string'&&Buffer.byteLength(a)===Buffer.byteLength(b)&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b));
 export function createBilling({env=process.env,authOrigin,fetchImpl=fetch}={}){
