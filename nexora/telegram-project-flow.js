@@ -2,7 +2,6 @@
 import {randomUUID} from 'node:crypto';
 import {projectProgress} from './telegram-studios.js';
 import {completeTelegramFiles} from './telegram-project-standard.js';
-import {lockedName} from './telegram-blur-files.js';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fail=(status,code='telegram_project_unavailable')=>Object.assign(Error(code),{status,code});
@@ -20,9 +19,10 @@ export function createTelegramProjectClient({env=process.env,fetcher=fetch}={}){
  };
 }
 export const finalTelegramNames=['Индивидуальный_проект_no_blur.docx','Итоговый_продукт_no_blur.pdf','Презентация_проекта_no_blur.pptx','Текст_защиты_no_blur.pdf'];
-export function selectFinalTelegramFiles(files){
+export function selectFinalTelegramFiles(files,mode='no_blur'){
+ if(!['blur','no_blur'].includes(mode))throw fail(502);
  if(!Array.isArray(files))throw fail(502);
- return finalTelegramNames.map(name=>{const matches=files.filter(f=>f?.name===name);if(matches.length!==1)throw fail(502);const f=matches[0];if(typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64))throw fail(502);const bytes=Buffer.from(f.base64,'base64');if(!bytes.length||bytes.length>40*1024*1024)throw fail(502);return {name,bytes};});
+ return finalTelegramNames.map(n=>n.replace('_no_blur.','_'+mode+'.')).map(name=>{const matches=files.filter(f=>f?.name===name);if(matches.length!==1)throw fail(502);const f=matches[0];if(typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64))throw fail(502);const bytes=Buffer.from(f.base64,'base64');if(!bytes.length||bytes.length>40*1024*1024)throw fail(502);return {name,bytes};});
 }
 export function createTelegramProjectFlow({request,sendText,editText,deleteMessage,sendFile,getBotUsername,sleep=wait,now=Date.now}){
  const states=new Map(),busy=new Set(),progressMessages=new Map();
@@ -66,10 +66,10 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   const result=await poll(chat,'preview-status',{order},started,message?.message_id);
   const files=result.lockedFiles;
   if(!Array.isArray(files)||!completeTelegramFiles(files,'blur')||files.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64)))throw fail(502);
-  for(const f of files){const b=Buffer.from(f.base64,'base64');if(!b.length||b.length>40*1024*1024)throw fail(502);await sendFile(chat,lockedName(f.name,'blur'),b);}
+  for(const f of selectFinalTelegramFiles(files,'blur'))await sendFile(chat,f.name,f.bytes);
   await clearProgress(chat);
   set(chat,{step:'ready',order,topic});
-  await say(chat,'🔒 Проект готов! В комплекте: текст проекта, проектный продукт, презентация (12 слайдов), текст защиты и ZIP. Первые 1–2 страницы и первые 2 слайда открыты; у одностраничного продукта видна начальная часть. После оплаты заполните данные автора и получите файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
+  await say(chat,'🔒 Проект готов! В комплекте: текст проекта, проектный продукт, презентация (12 слайдов), текст защиты (4 файла). Первые 1–2 страницы и первые 2 слайда открыты; у одностраничного продукта видна начальная часть. После оплаты заполните данные автора и получите файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
  }
  async function question(chat,s){
   const f=fields[s.index];
