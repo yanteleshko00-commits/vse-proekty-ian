@@ -905,7 +905,7 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
           const info = page.imageinfo?.[0];
           const candidates = [...new Set([info?.thumburl, info?.url])].filter(url => url && isTrustedWikimediaImageUrl(url));
           if (!candidates.length || candidates.some(url => used.has(url))) continue;
-          if (!['image/jpeg', 'image/png'].includes(info?.mime || '')) continue;
+          if (!['image/jpeg', 'image/png', 'image/webp'].includes(info?.mime || '')) continue;
           const width = info.thumbwidth || info.width, height = info.thumbheight || info.height;
           if (width && height && (Math.min(width,height)<400 || Math.max(width,height)<800)) continue;
           if (relevance(page.title, q, page.index || 0) <= -50) continue;
