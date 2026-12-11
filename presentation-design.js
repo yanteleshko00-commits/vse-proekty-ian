@@ -73,6 +73,7 @@ export function imageSearchQueries(input) {
   if (!core.length) return [];
   const phrases = [
     core.slice(0, 7).join(' '),
+    core.slice(0, 2).join(' '),
     core.slice(0, 4).join(' '),
     core.slice(-4).join(' ')
   ];

@@ -864,7 +864,7 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
   ];
   for (const [sourceIndex, endpoint] of endpoints.entries()) {
     // Do not repeatedly hammer an already rate-limited Commons endpoint.
-    for (const q of (sourceIndex === 1 ? queries.slice(0, 3) : sourceIndex === 2 ? queries.filter(q => /[а-яё]/i.test(q)).slice(0, 2) : queries.slice(0, 2))) {
+    for (const q of (sourceIndex === 1 ? queries.slice(0, 4) : sourceIndex === 2 ? queries.filter(q => /[а-яё]/i.test(q)).slice(0, 2) : queries.slice(0, 3))) {
       const remaining = deadline - Date.now();
       if (remaining < 500) return null;
       try {
@@ -903,25 +903,29 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
         for (const page of pages) {
           if (Date.now() >= deadline - 500) return null;
           const info = page.imageinfo?.[0];
-          const candidate = info?.thumburl || info?.url;
-          if (!candidate || !isTrustedWikimediaImageUrl(candidate)) continue;
-          if (used.has(candidate)) continue;
-          if (!['image/jpeg', 'image/png'].includes(info?.mime || '')) continue;
+          const candidates = [...new Set([info?.thumburl, info?.url])].filter(url => url && isTrustedWikimediaImageUrl(url));
+          if (!candidates.length || candidates.some(url => used.has(url))) continue;
+          if (!['image/jpeg', 'image/png', 'image/webp'].includes(info?.mime || '')) continue;
           const width = info.thumbwidth || info.width, height = info.thumbheight || info.height;
           if (width && height && (Math.min(width,height)<400 || Math.max(width,height)<800)) continue;
           if (relevance(page.title, q, page.index || 0) <= -50) continue;
-          used.add(candidate);
-          let downloaded;
-          if (acceptImage) {
-            try { downloaded = await acceptImage(candidate); }
-            catch (err) { console.warn('[image-download]', cleanText(err?.message,150)); continue; }
+          // Reserve both aliases while a concurrent worker is downloading.
+          candidates.forEach(url => used.add(url));
+          for (const candidate of candidates) {
+            if (Date.now() >= deadline - 500) break;
+            let downloaded;
+            if (acceptImage) {
+              try { downloaded = await acceptImage(candidate, deadline); }
+              catch (err) { console.warn('[image-download]', cleanText(err?.message,150)); continue; }
+            }
+            return {
+              downloaded,
+              url: candidate,
+              credit: (page.title || 'Изображение') + ' — Wikimedia Commons',
+              title: page.title || ''
+            };
           }
-          return {
-            downloaded,
-            url: candidate,
-            credit: (page.title || 'Изображение') + ' — Wikimedia Commons',
-            title: page.title || ''
-          };
+          candidates.forEach(url => used.delete(url));
         }
       } catch (err) {
         console.warn('[image-source] ' + new URL(endpoint).hostname + ': ' + cleanText(err?.message || err, 150));
@@ -930,23 +934,58 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
   }
   return null;
 }
-async function downloadImage(url) {
-  const response = await withTimeout(fetch(url, { signal: AbortSignal.timeout(6500) }), 7000, 'Загрузка изображения');
-  if (!response.ok) throw new Error(`Изображение вернуло HTTP ${response.status}`);
-  const mime = (response.headers.get('content-type') || '').split(';')[0].trim();
-  // Не переименовываем WebP в PNG: это повреждает файл при встраивании в PPTX.
-  if (!['image/jpeg', 'image/png', 'image/gif'].includes(mime)) throw new Error('Формат изображения не поддерживается для PPTX');
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) throw new Error('Недопустимый размер изображения');
-  return { bytes, mime };
+async function downloadImage(url, deadline = Date.now() + 7000, isTrusted = isTrustedWikimediaImageUrl) {
+  if (!isTrusted(url)) throw new Error('Недоверенный источник изображения');
+  const remaining = Math.min(7000, deadline - Date.now());
+  if (remaining < 500) throw new Error('Истекло время загрузки изображения');
+  const response = await fetch(url, {
+    redirect: 'error',
+    headers: {
+      'User-Agent': 'NEXORA/1.3 (https://vse-proekty-ian.onrender.com; educational presentations)',
+      'Accept': 'image/jpeg,image/png,image/webp,image/gif'
+    },
+    signal: AbortSignal.timeout(remaining)
+  });
+  if (!response.ok) throw new Error('Изображение вернуло HTTP ' + response.status);
+  const mime = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!['image/jpeg','image/png','image/gif','image/webp','application/octet-stream',''].includes(mime)) throw new Error('Ответ не является изображением');
+  if (Number(response.headers.get('content-length')) > MAX_IMAGE_BYTES) {
+    await response.body?.cancel();
+    throw new Error('Недопустимый размер изображения');
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('Пустой ответ изображения');
+  const chunks = [];
+  let length = 0;
+  try {
+    while (true) {
+      const {done,value} = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > MAX_IMAGE_BYTES) throw new Error('Недопустимый размер изображения');
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    await reader.cancel().catch(()=>{});
+    reader.releaseLock();
+  }
+  if (!length) throw new Error('Пустое изображение');
+  const input = Buffer.concat(chunks);
+  const metadata = await sharp(input,{limitInputPixels:40000000}).metadata();
+  if (!['jpeg','png','gif','webp'].includes(metadata.format)) throw new Error('Неподдерживаемый формат изображения');
+  // Decode before accepting a search hit. PDFKit and PPTX both support JPEG.
+  const bytes = await sharp(input,{limitInputPixels:40000000}).rotate()
+    .resize({width:1600,height:1600,fit:'inside',withoutEnlargement:true})
+    .flatten({background:'#FFFFFF'}).jpeg({quality:88}).toBuffer();
+  return {bytes,mime:'image/jpeg'};
 }
 function presentationAliceConfig(env=process.env) {
   const token=String(env.ALICE_INTERNAL_TOKEN||'').trim();
   const key=String(env.YANDEX_API_KEY||env.ALICE_API_KEY||'').trim().replace(/^Api-Key\s+/i,'');
   const folder=String(env.YANDEX_FOLDER_ID||'').trim();
-  return token.length>=32?{token}:key&&folder?{key,folder}:null;
+  return token.length>=32?{token,...(key&&folder?{key,folder}:{})}:key&&folder?{key,folder}:null;
 }
-async function generatePresentationAliceImage(prompt, config=presentationAliceConfig(), fetchImpl=fetch, timeoutMs=90000) {
+async function requestPresentationAliceImage(prompt, config, fetchImpl, timeoutMs) {
   if(!config)return null;
   const description='Создай качественную тематическую иллюстрацию для образовательной презентации, один выразительный объект, нейтральный фон, без текста, надписей, логотипов и водяных знаков. Не выдавай иллюстрацию за документальную фотографию. '+String(prompt).slice(0,2000);
   const response=await fetchImpl(config.token?'https://nexora-image-studio.onrender.com/internal/alice/image':'https://ai.api.cloud.yandex.net/v1/images/generations',{
@@ -955,7 +994,10 @@ async function generatePresentationAliceImage(prompt, config=presentationAliceCo
     body:JSON.stringify(config.token?{prompt:description}:{model:'art://'+config.folder+'/aliceai-image-art-3.0',prompt:description,size:'1536x1024'})
   });
   const result=await response.json().catch(()=>({}));
-  if(!response.ok)throw Object.assign(new Error('Alice AI ART HTTP '+response.status),{status:response.status,noFallback:Boolean(result.noFallback)||/moderation|content_policy|safety|prohibited|blocked/i.test(String(result.error?.code||result.error?.type||''))});
+  if(!response.ok){
+    const error=Object.assign(new Error('Alice AI ART HTTP '+response.status),{status:response.status,noFallback:Boolean(result.noFallback)||/moderation|content_policy|safety|prohibited|blocked/i.test(String(result.error?.code||result.error?.type||''))});
+    throw error;
+  }
   const encoded=config.token?(/^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(result.image||'')?.[1]):result.data?.[0]?.b64_json;
   if(typeof encoded!=='string'||!encoded||encoded.length>24000000)throw Error('Alice AI ART: некорректное изображение');
   const bytes=Buffer.from(encoded,'base64');
@@ -964,6 +1006,20 @@ async function generatePresentationAliceImage(prompt, config=presentationAliceCo
   if(!['png','jpeg','webp'].includes(metadata.format)||!metadata.width||!metadata.height||Math.min(metadata.width,metadata.height)<400)throw Error('Alice AI ART: неподдерживаемое изображение');
   const normalized=await sharp(bytes,{limitInputPixels:24000000}).rotate().jpeg({quality:86}).toBuffer();
   return {bytes:normalized,mime:'image/jpeg',provider:'Alice AI ART 3.0'};
+}
+async function generatePresentationAliceImage(prompt, config=presentationAliceConfig(), fetchImpl=fetch, timeoutMs=90000) {
+  if (!config) return null;
+  const deadline=Date.now()+timeoutMs;
+  try {
+    return await requestPresentationAliceImage(prompt,config,fetchImpl,timeoutMs);
+  } catch(error) {
+    // A broken private relay must not disable a separately configured official API.
+    // Never switch routes after an explicit moderation block.
+    const remaining=deadline-Date.now();
+    if (!config.token||!config.key||!config.folder||error.noFallback||!(error.status>=500)||remaining<1000) throw error;
+    console.warn('[presentation-alice] Relay unavailable; trying configured direct API');
+    return requestPresentationAliceImage(prompt,{key:config.key,folder:config.folder},fetchImpl,remaining);
+  }
 }
 async function generateImageBuffer(prompt) {
   if (!openai || process.env.ENABLE_AI_IMAGE_GENERATION !== 'true') return null;
@@ -975,6 +1031,117 @@ async function generateImageBuffer(prompt) {
   }, { timeout: 8000 }), 8000, 'Генерация изображения');
   const b64 = result.data?.[0]?.b64_json;
   return b64 ? { bytes: Buffer.from(b64, 'base64'), mime: 'image/png',provider:'OpenAI' } : null;
+}
+// Google Images is queried through an optional server-side search API.
+function isTrustedGooglePhotoUrl(value) {
+  if (isTrustedWikimediaImageUrl(value)) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.port
+      && ['images.unsplash.com','images.pexels.com'].includes(url.hostname);
+  } catch { return false; }
+}
+async function googlePresentationPhoto(query, used, deadline, {
+  apiKey=process.env.SERPAPI_API_KEY, fetchImpl=fetch, download=(url,until)=>downloadImage(url,until,isTrustedGooglePhotoUrl)
+}={}) {
+  if (!apiKey?.trim() || !query || Date.now() >= deadline-500) return null;
+  const subject=cleanText(query,180);
+  const url=new URL('https://serpapi.com/search.json');
+  url.search=new URLSearchParams({
+    engine:'google_images',api_key:apiKey.trim(),q:subject+' (site:commons.wikimedia.org OR site:unsplash.com OR site:pexels.com)',
+    safe:'active',hl:'ru',ijn:'0'
+  }).toString();
+  const response=await fetchImpl(url,{redirect:'error',signal:AbortSignal.timeout(Math.min(10000,deadline-Date.now()))});
+  if(!response.ok)throw Object.assign(Error('Google image search HTTP '+response.status),{status:response.status});
+  const data=await response.json();
+  if(data.error)throw Error('Google image search provider error');
+  for(const item of (Array.isArray(data.images_results)?data.images_results:[]).slice(0,15)){
+    const candidate=item.original;
+    if(Date.now()>=deadline-500)return null;
+    if(!candidate||!isTrustedGooglePhotoUrl(candidate)||used.has(candidate))continue;
+    if(item.original_width&&item.original_height&&(Math.min(item.original_width,item.original_height)<400||Math.max(item.original_width,item.original_height)<800))continue;
+    if(imageCandidateScore(item.title,subject)<=-50 && imageCandidateScore(new URL(candidate).pathname,subject)<=-50)continue;
+    used.add(candidate);
+    try{
+      const downloaded=await download(candidate,deadline);
+      const source=cleanText(item.source||new URL(candidate).hostname,90);
+      const title=cleanText(item.title,120);
+      let page='';
+      try {const link=new URL(item.link);if(link.protocol==='https:'&&['commons.wikimedia.org','unsplash.com','www.pexels.com','pexels.com'].includes(link.hostname))page=link.href;}catch{}
+      return {url:candidate,downloaded,credit:[title,source,'Google Images',page].filter(Boolean).join(' — ')};
+    }catch{
+      used.delete(candidate);
+    }
+  }
+  return null;
+}
+async function attachMissingPresentationImages(plan,used,{
+  alice=presentationAliceConfig(),googleKey=process.env.SERPAPI_API_KEY,
+  openAIEnabled=process.env.ENABLE_AI_IMAGE_GENERATION==='true'&&Boolean(openai),
+  aiLimit=clampInt(process.env.PRESENTATION_AI_IMAGE_LIMIT,0,6,3),
+  googleLimit=clampInt(process.env.PRESENTATION_GOOGLE_IMAGE_LIMIT,0,11,11),
+  aliceImage=generatePresentationAliceImage,googlePhoto=googlePresentationPhoto,openAIImage=generateImageBuffer
+}={}){
+  const missing=plan.slides.filter(slide=>!slide.isProductSlide&&!slide.imageBytes);
+  missing.sort((a,b)=>Number(b.type==='cover')-Number(a.type==='cover')||Number(b.type==='image')-Number(a.type==='image'));
+  const queue=missing.slice(0,aiLimit);
+  const moderated=new Set();
+  const deadline=Date.now()+95000;
+  const googleEnabled=Boolean(googleKey?.trim())&&googleLimit>0;
+  const prompt=slide=>[plan.title,slide.title,slide.imageQuery].filter(Boolean).join(' — ');
+  function storeGenerated(slide,generated){
+    slide.imageBytes=generated.bytes;slide.imageMime=generated.mime;
+    slide.imageCredit='Иллюстрация создана ИИ — '+generated.provider;slide.imageUrl='';
+  }
+  async function runPool(items,workers,until,work){
+    let next=0;
+    await Promise.all(Array.from({length:Math.min(workers,items.length)},async()=>{
+      while(next<items.length&&Date.now()<until-1000)await work(items[next++]);
+    }));
+  }
+  let aliceUnavailable=false;
+  if(alice){
+    const aliceDeadline=googleEnabled?Math.min(deadline,Date.now()+50000):deadline;
+    await runPool(queue,2,aliceDeadline,async slide=>{
+      if(aliceUnavailable)return;
+      try{
+        const generated=await aliceImage(prompt(slide),alice,fetch,aliceDeadline-Date.now());
+        if(generated)storeGenerated(slide,generated);
+      }catch(error){
+        if(error.noFallback)moderated.add(slide);
+        if(!error.noFallback&&([401,403,429].includes(error.status)||error.status>=500))aliceUnavailable=true;
+        console.warn('[presentation-alice] '+(error.status||'generation_failed'));
+      }
+    });
+  }
+  if(googleEnabled){
+    const googleDeadline=Math.min(deadline,Date.now()+40000);
+    let googleUnavailable=false;
+    const remaining=missing.filter(slide=>!slide.imageBytes&&!moderated.has(slide)).slice(0,googleLimit);
+    await runPool(remaining,3,googleDeadline,async slide=>{
+      if(googleUnavailable)return;
+      try{
+        const query=cleanText(slide.imageQuery||slide.title||plan.title,180);
+        const found=await googlePhoto(query,used,googleDeadline,{apiKey:googleKey});
+        if(found){
+          slide.imageBytes=found.downloaded.bytes;slide.imageMime=found.downloaded.mime;
+          slide.imageUrl=found.url;slide.imageCredit=found.credit;
+        }
+      }catch(error){
+        if([401,403,429].includes(error.status))googleUnavailable=true;
+        console.warn('[presentation-google] '+(error.status||'search_failed'));
+      }
+    });
+    console.info('[presentation-google] Found '+missing.filter(s=>s.imageCredit?.includes('Google Images')).length+' photos');
+  }else if(missing.some(s=>!s.imageBytes&&!moderated.has(s))){
+    console.info('[presentation-google] Disabled or API key not configured');
+  }
+  if(openAIEnabled){
+    await runPool(queue.filter(s=>!s.imageBytes&&!moderated.has(s)),2,deadline-7000,async slide=>{
+      try{const generated=await openAIImage(prompt(slide));if(generated)storeGenerated(slide,generated);}
+      catch{console.warn('[presentation-openai] generation_failed');}
+    });
+  }
 }
 async function attachImages(plan) {
   const used = new Set();
@@ -991,10 +1158,10 @@ async function attachImages(plan) {
         const query = cleanText(slide.imageQuery || slide.title, 180).toLocaleLowerCase('en');
         const subjects = slide.type === 'cover' ? [plan.title] : [slide.title];
         const slideDeadline = Math.min(deadline, Date.now() + 24000);
-        let found = await commonsImage(query, used, subjects, Math.min(slideDeadline, Date.now() + 14000), url => downloadImage(url));
+        let found = await commonsImage(query, used, subjects, Math.min(slideDeadline, Date.now() + 14000), (url, deadline) => downloadImage(url, deadline));
         const alternateQuery = cleanText(slide.title, 180).toLocaleLowerCase('en');
         if (!found && alternateQuery && alternateQuery !== query && Date.now() < slideDeadline - 1500) {
-          found = await commonsImage(alternateQuery, used, subjects, slideDeadline, url => downloadImage(url));
+          found = await commonsImage(alternateQuery, used, subjects, slideDeadline, (url, deadline) => downloadImage(url, deadline));
         }
         if (!found || Date.now() >= deadline) continue;
         const image = found.downloaded;
@@ -1008,38 +1175,10 @@ async function attachImages(plan) {
     }
   });
   await Promise.all(workers);
-  const realImageCount = plan.slides.filter(slide => Boolean(slide.imageBytes)).length;
-  console.log(`[images] Найдено реальных изображений: ${realImageCount}/${plan.slides.length}`);
-  // Alice is used only for missing images; never replace found photographs.
-  const alice=presentationAliceConfig();
-  const openAIEnabled=process.env.ENABLE_AI_IMAGE_GENERATION==='true' && Boolean(openai);
-  if(alice||openAIEnabled){
-    const limit=clampInt(process.env.PRESENTATION_AI_IMAGE_LIMIT,0,6,3);
-    const missing=plan.slides.filter(slide=>!slide.isProductSlide&&!slide.imageBytes);
-    missing.sort((a,b)=>Number(b.type==='cover')-Number(a.type==='cover')||Number(b.type==='image')-Number(a.type==='image'));
-    const queue=missing.slice(0,limit);
-    const fallbackDeadline=Date.now()+95000;
-    let next=0,aliceBlocked=false;
-    await Promise.all(Array.from({length:Math.min(2,queue.length)},async()=>{
-      while(next<queue.length && Date.now()<fallbackDeadline-1000){
-        const slide=queue[next++];
-        const prompt=[plan.title,slide.title,slide.imageQuery].filter(Boolean).join(' — ');
-        let generated=null,blocked=false;
-        if(alice&&!aliceBlocked){
-          try {generated=await generatePresentationAliceImage(prompt,alice,fetch,fallbackDeadline-Date.now());}
-          catch(error){blocked=Boolean(error.noFallback);if([401,403,429].includes(error.status))aliceBlocked=true;console.warn('[presentation-alice] '+(error.status||'generation_failed'));}
-        }
-        if(!generated&&!blocked&&openAIEnabled&&Date.now()<fallbackDeadline-8000){
-          try{generated=await generateImageBuffer(prompt);}catch{console.warn('[presentation-openai] generation_failed');}
-        }
-        if(generated){
-          slide.imageBytes=generated.bytes;slide.imageMime=generated.mime;
-          slide.imageCredit='Иллюстрация создана ИИ — '+generated.provider;
-          slide.imageUrl='';
-        }
-      }
-    }));
-  }
+  const contentSlides = plan.slides.filter(slide => !slide.isProductSlide);
+  const realImageCount = contentSlides.filter(slide => Boolean(slide.imageBytes)).length;
+  console.log(`[images] Найдено реальных изображений: ${realImageCount}/${contentSlides.length} (без слайда продукта)`);
+  await attachMissingPresentationImages(plan,used);
 }
 
 // Normalize aspect ratio before PPTX embedding, otherwise PowerPoint stretches
@@ -1069,12 +1208,15 @@ async function preparePhotosForDeck(plan) {
         console.warn('[presentation-images] Image processing failed:', cleanText(error?.message || error, 200));
         slide.imageBytes = null;
         slide.imageMime = null;
+        slide.imageUrl = '';
+        slide.imageCredit = '';
       }
     }
   });
   await Promise.all(workers);
   const content = plan.slides.filter(s=>!s.isProductSlide);
   const found = content.filter(s=>Boolean(s.imageBytes)).length;
+  console.info(`[presentation-images] Ready to embed: ${found}/${content.length} content slides`);
   if (found < Math.ceil(content.length * 0.6)) plan.imageWarning = `Найдено ${found} тематических изображений на ${content.length} слайдов. Часть слайдов оформлена без фото; источники изображений были ограничены.`;
 }
 function addText(slide, text, x, y, w, h, opts = {}) {
@@ -2459,4 +2601,4 @@ if (process.env.NODE_ENV !== 'test') {
     if (!process.env.OPENAI_API_KEY) console.warn('OPENAI_API_KEY is not configured.');
   });
 }
-export { buildTelegramLockedFiles, buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, renderProductImageFallback, generateProject, presentationText, generatePresentationAliceImage, presentationAliceConfig };
+export { buildTelegramLockedFiles, buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, downloadImage, googlePresentationPhoto, attachMissingPresentationImages, renderProductImageFallback, generateProject, presentationText, generatePresentationAliceImage, presentationAliceConfig };

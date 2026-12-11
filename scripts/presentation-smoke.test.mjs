@@ -246,3 +246,152 @@ test('Telegram preview keeps readable paper pages and actual first product panel
  assert.notDeepEqual(await sharp(source).extract(hidden).removeAlpha().raw().toBuffer(),await sharp(result).extract(hidden).removeAlpha().raw().toBuffer());
  assert.equal((await sharp(result).metadata()).width,300);
 });
+
+test('thumbnail failure retries the original image from the same Wikimedia result',async t=>{
+ const {commonsImage}=await import('../server.js');
+ const thumb='https://thumb.wikimedia.org/example/thumb.jpg';
+ const original='https://upload.wikimedia.org/example/original.jpg';
+ t.mock.method(globalThis,'fetch',async()=>Response.json({query:{pages:{1:{
+   title:'File:Solar panels.jpg',imageinfo:[{thumburl:thumb,url:original,mime:'image/jpeg',width:1600,height:1200}]
+ }}}}));
+ const used=new Set(),attempts=[];
+ const result=await commonsImage('solar panels',used,[],Date.now()+10000,async url=>{
+   attempts.push(url);
+   if(url===thumb)throw Error('HTTP 502');
+   return {bytes:Buffer.from('fixture'),mime:'image/jpeg'};
+ });
+ assert.deepEqual(attempts,[thumb,original]);
+ assert.equal(result.url,original);
+ assert.ok(used.has(thumb)&&used.has(original));
+});
+
+test('image downloader converts WebP to real JPEG and rejects corrupt payloads',async t=>{
+ const {downloadImage}=await import('../server.js');
+ const sharp=(await import('sharp')).default;
+ const webp=await sharp({create:{width:640,height:480,channels:3,background:'#3a7d94'}}).webp().toBuffer();
+ const url='https://upload.wikimedia.org/example/photo.webp';
+ t.mock.method(globalThis,'fetch',async(address,options)=>{
+   assert.equal(address,url);
+   assert.match(options.headers['User-Agent'],/NEXORA/);
+   return new Response(webp,{headers:{'content-type':'image/webp'}});
+ });
+ const photo=await downloadImage(url);
+ assert.equal(photo.mime,'image/jpeg');
+ assert.equal((await sharp(photo.bytes).metadata()).format,'jpeg');
+ globalThis.fetch=async()=>new Response('not an image',{headers:{'content-type':'image/jpeg'}});
+ await assert.rejects(downloadImage(url));
+ await assert.rejects(downloadImage('https://example.org/photo.jpg'),/Недоверенный/);
+});
+
+test('Alice relay HTTP 502 uses separately configured direct API, not after moderation',async()=>{
+ const {presentationAliceConfig,generatePresentationAliceImage}=await import('../server.js');
+ const sharp=(await import('sharp')).default;
+ const png=await sharp({create:{width:800,height:600,channels:3,background:'#3a7d94'}}).png().toBuffer();
+ const config=presentationAliceConfig({ALICE_INTERNAL_TOKEN:'test-private-token-'.repeat(3),YANDEX_API_KEY:'fixture-key',YANDEX_FOLDER_ID:'fixture-folder'});
+ const urls=[];
+ const photo=await generatePresentationAliceImage('Solar panels',config,async(url,options)=>{
+   urls.push(url);
+   if(url.includes('/internal/'))return Response.json({error:'relay failed'},{status:502});
+   assert.equal(options.headers.Authorization,'Api-Key fixture-key');
+   return Response.json({data:[{b64_json:png.toString('base64')}]});
+ });
+ assert.equal(urls.length,2);
+ assert.equal(photo.mime,'image/jpeg');
+ let calls=0;
+ await assert.rejects(generatePresentationAliceImage('test',config,async()=>{
+   calls++;
+   return Response.json({noFallback:true},{status:502});
+ }),error=>error.noFallback===true);
+ assert.equal(calls,1);
+});
+
+test('all content slides with photos contain actual PPTX picture relationships',async()=>{
+ const {preparePhotosForDeck,createPptxBuffer,createPresentationPdfBuffer}=await import('../server.js');
+ const {inflateRawSync}=await import('node:zlib');
+ const sharp=(await import('sharp')).default;
+ const deck={title:'Photos',slides:[]};
+ const types=['cover','bullets','image','cards','comparison','stat','process','quote','table','bullets','image'];
+ for(let i=0;i<types.length;i++){
+   const bytes=await sharp({create:{width:640,height:480,channels:3,background:{r:30+i*15,g:100,b:120}}}).png().toBuffer();
+   deck.slides.push({type:types[i],title:'Slide '+i,body:'Text',bullets:['Item'],cards:[{title:'Card',text:'Text'}],leftTitle:'Left',rightTitle:'Right',leftItems:['Item'],rightItems:['Item'],statistic:'10',steps:['Step'],quote:'Quote',table:[['A','B'],['C','D']],imageBytes:bytes,imageMime:'image/png'});
+ }
+ await preparePhotosForDeck(deck);
+ const data=await createPptxBuffer(deck);
+ const end=data.lastIndexOf(Buffer.from([0x50,0x4b,0x05,0x06]));
+ assert.ok(end>=0);
+ const entries=new Map();
+ let at=data.readUInt32LE(end+16);
+ for(let n=0;n<data.readUInt16LE(end+10);n++){
+   const length=data.readUInt16LE(at+28),extra=data.readUInt16LE(at+30),comment=data.readUInt16LE(at+32),size=data.readUInt32LE(at+20),method=data.readUInt16LE(at+10),off=data.readUInt32LE(at+42);
+   const name=data.subarray(at+46,at+46+length).toString('utf8'),start=off+30+data.readUInt16LE(off+26)+data.readUInt16LE(off+28),raw=data.subarray(start,start+size);
+   entries.set(name,method===8?inflateRawSync(raw):raw);at+=46+length+extra+comment;
+ }
+ for(let i=1;i<=types.length;i++){
+   const xml=entries.get('ppt/slides/slide'+i+'.xml').toString();
+   assert.match(xml,/<p:pic>/,'Missing picture on slide '+i);
+   const rels=entries.get('ppt/slides/_rels/slide'+i+'.xml.rels').toString();
+   const target=rels.match(/Target="\.\.\/media\/([^"]+)"/)?.[1];
+   assert.ok(target&&entries.get('ppt/media/'+target)?.length,'Missing embedded media on slide '+i);
+ }
+ const pdf=(await createPresentationPdfBuffer(deck)).toString('latin1');
+ assert.ok((pdf.match(/\/Subtype\s*\/Image\b/g)||[]).length>=types.length);
+});
+
+test('Google search downloads a relevant original from a trusted photo host',async()=>{
+ const {googlePresentationPhoto}=await import('../server.js');
+ const original='https://images.pexels.com/photos/123/solar-panels.jpeg';
+ const calls=[];
+ const result=await googlePresentationPhoto('solar panels',new Set(),Date.now()+10000,{
+   apiKey:'fixture',fetchImpl:async url=>{
+     assert.equal(url.hostname,'serpapi.com');
+     assert.equal(url.searchParams.get('engine'),'google_images');
+     assert.equal(url.searchParams.get('safe'),'active');
+     assert.match(url.searchParams.get('q'),/solar panels/);
+     return Response.json({images_results:[
+       {title:'Solar panels',original:'https://127.0.0.1/secret'},
+       {title:'Bird',original:'https://images.pexels.com/photos/bird.jpg'},
+       {title:'Solar panels',original,source:'Pexels',original_width:1600,original_height:1000,link:'https://www.pexels.com/photo/solar-panels-123/'}
+     ]});
+   },download:async url=>{calls.push(url);return {bytes:Buffer.from('fixture'),mime:'image/jpeg'};}
+ });
+ assert.deepEqual(calls,[original]);
+ assert.match(result.credit,/Google Images/);
+ assert.equal(result.url,original);
+ assert.equal(await googlePresentationPhoto('solar panels',new Set(),Date.now()+10000,{apiKey:'',fetchImpl:async()=>{throw Error('must not call');}}),null);
+});
+
+test('Alice outage switches to Google for missing slides without overwriting existing photos',async()=>{
+ const {attachMissingPresentationImages}=await import('../server.js');
+ const existing={title:'Existing',imageBytes:Buffer.from('existing')},product={isProductSlide:true,title:'Product'};
+ const missing={type:'cover',title:'Solar panels',imageQuery:'solar panels'};
+ const extra={title:'Solar energy',imageQuery:'solar energy'};
+ const events=[];
+ await attachMissingPresentationImages({title:'Solar power',slides:[existing,missing,extra,product]},new Set(),{
+   alice:{token:'fixture'},googleKey:'fixture',aiLimit:1,googleLimit:11,openAIEnabled:true,
+   aliceImage:async()=>{events.push('alice');throw Object.assign(Error('unavailable'),{status:502});},
+   googlePhoto:async query=>{events.push('google:'+query);return {url:'https://images.pexels.com/'+query,credit:'Google Images',downloaded:{bytes:Buffer.from(query),mime:'image/jpeg'}};},
+   openAIImage:async()=>{throw Error('should not need OpenAI');}
+ });
+ assert.equal(events[0],'alice');
+ assert.deepEqual(events.slice(1).sort(),['google:solar energy','google:solar panels']);
+ assert.equal(missing.imageCredit,'Google Images');
+ assert.equal(extra.imageCredit,'Google Images');
+ assert.equal(existing.imageBytes.toString(),'existing');
+ assert.equal(product.imageBytes,undefined);
+});
+
+test('Google is not called after a successful Alice image or moderation block',async()=>{
+ const {attachMissingPresentationImages}=await import('../server.js');
+ const ok={type:'cover',title:'Solar panels'},blocked={title:'Other'};
+ let googleCalls=0;
+ await attachMissingPresentationImages({title:'Solar power',slides:[ok,blocked]},new Set(),{
+  alice:{token:'fixture'},googleKey:'fixture',aiLimit:2,openAIEnabled:false,
+  aliceImage:async prompt=>{
+    if(prompt.includes('Other'))throw Object.assign(Error('blocked'),{noFallback:true,status:400});
+    return {bytes:Buffer.from('fixture'),mime:'image/jpeg',provider:'Alice'};
+  },googlePhoto:async()=>{googleCalls++;return null;}
+ });
+ assert.equal(googleCalls,0);
+ assert.match(ok.imageCredit,/Alice/);
+ assert.equal(blocked.imageBytes,undefined);
+});
