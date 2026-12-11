@@ -336,3 +336,62 @@ test('all content slides with photos contain actual PPTX picture relationships',
  const pdf=(await createPresentationPdfBuffer(deck)).toString('latin1');
  assert.ok((pdf.match(/\/Subtype\s*\/Image\b/g)||[]).length>=types.length);
 });
+
+test('Google search downloads a relevant original from a trusted photo host',async()=>{
+ const {googlePresentationPhoto}=await import('../server.js');
+ const original='https://images.pexels.com/photos/123/solar-panels.jpeg';
+ const calls=[];
+ const result=await googlePresentationPhoto('solar panels',new Set(),Date.now()+10000,{
+   apiKey:'fixture',fetchImpl:async url=>{
+     assert.equal(url.hostname,'serpapi.com');
+     assert.equal(url.searchParams.get('engine'),'google_images');
+     assert.equal(url.searchParams.get('safe'),'active');
+     assert.match(url.searchParams.get('q'),/solar panels/);
+     return Response.json({images_results:[
+       {title:'Solar panels',original:'https://127.0.0.1/secret'},
+       {title:'Bird',original:'https://images.pexels.com/photos/bird.jpg'},
+       {title:'Solar panels',original,source:'Pexels',original_width:1600,original_height:1000,link:'https://www.pexels.com/photo/solar-panels-123/'}
+     ]});
+   },download:async url=>{calls.push(url);return {bytes:Buffer.from('fixture'),mime:'image/jpeg'};}
+ });
+ assert.deepEqual(calls,[original]);
+ assert.match(result.credit,/Google Images/);
+ assert.equal(result.url,original);
+ assert.equal(await googlePresentationPhoto('solar panels',new Set(),Date.now()+10000,{apiKey:'',fetchImpl:async()=>{throw Error('must not call');}}),null);
+});
+
+test('Alice outage switches to Google for missing slides without overwriting existing photos',async()=>{
+ const {attachMissingPresentationImages}=await import('../server.js');
+ const existing={title:'Existing',imageBytes:Buffer.from('existing')},product={isProductSlide:true,title:'Product'};
+ const missing={type:'cover',title:'Solar panels',imageQuery:'solar panels'};
+ const extra={title:'Solar energy',imageQuery:'solar energy'};
+ const events=[];
+ await attachMissingPresentationImages({title:'Solar power',slides:[existing,missing,extra,product]},new Set(),{
+   alice:{token:'fixture'},googleKey:'fixture',aiLimit:1,googleLimit:11,openAIEnabled:true,
+   aliceImage:async()=>{events.push('alice');throw Object.assign(Error('unavailable'),{status:502});},
+   googlePhoto:async query=>{events.push('google:'+query);return {url:'https://images.pexels.com/'+query,credit:'Google Images',downloaded:{bytes:Buffer.from(query),mime:'image/jpeg'}};},
+   openAIImage:async()=>{throw Error('should not need OpenAI');}
+ });
+ assert.equal(events[0],'alice');
+ assert.deepEqual(events.slice(1).sort(),['google:solar energy','google:solar panels']);
+ assert.equal(missing.imageCredit,'Google Images');
+ assert.equal(extra.imageCredit,'Google Images');
+ assert.equal(existing.imageBytes.toString(),'existing');
+ assert.equal(product.imageBytes,undefined);
+});
+
+test('Google is not called after a successful Alice image or moderation block',async()=>{
+ const {attachMissingPresentationImages}=await import('../server.js');
+ const ok={type:'cover',title:'Solar panels'},blocked={title:'Other'};
+ let googleCalls=0;
+ await attachMissingPresentationImages({title:'Solar power',slides:[ok,blocked]},new Set(),{
+  alice:{token:'fixture'},googleKey:'fixture',aiLimit:2,openAIEnabled:false,
+  aliceImage:async prompt=>{
+    if(prompt.includes('Other'))throw Object.assign(Error('blocked'),{noFallback:true,status:400});
+    return {bytes:Buffer.from('fixture'),mime:'image/jpeg',provider:'Alice'};
+  },googlePhoto:async()=>{googleCalls++;return null;}
+ });
+ assert.equal(googleCalls,0);
+ assert.match(ok.imageCredit,/Alice/);
+ assert.equal(blocked.imageBytes,undefined);
+});
