@@ -934,8 +934,8 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
   }
   return null;
 }
-async function downloadImage(url, deadline = Date.now() + 7000) {
-  if (!isTrustedWikimediaImageUrl(url)) throw new Error('Недоверенный источник изображения');
+async function downloadImage(url, deadline = Date.now() + 7000, isTrusted = isTrustedWikimediaImageUrl) {
+  if (!isTrusted(url)) throw new Error('Недоверенный источник изображения');
   const remaining = Math.min(7000, deadline - Date.now());
   if (remaining < 500) throw new Error('Истекло время загрузки изображения');
   const response = await fetch(url, {
@@ -1032,6 +1032,117 @@ async function generateImageBuffer(prompt) {
   const b64 = result.data?.[0]?.b64_json;
   return b64 ? { bytes: Buffer.from(b64, 'base64'), mime: 'image/png',provider:'OpenAI' } : null;
 }
+// Google Images is queried through an optional server-side search API.
+function isTrustedGooglePhotoUrl(value) {
+  if (isTrustedWikimediaImageUrl(value)) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.port
+      && ['images.unsplash.com','images.pexels.com'].includes(url.hostname);
+  } catch { return false; }
+}
+async function googlePresentationPhoto(query, used, deadline, {
+  apiKey=process.env.SERPAPI_API_KEY, fetchImpl=fetch, download=(url,until)=>downloadImage(url,until,isTrustedGooglePhotoUrl)
+}={}) {
+  if (!apiKey?.trim() || !query || Date.now() >= deadline-500) return null;
+  const subject=cleanText(query,180);
+  const url=new URL('https://serpapi.com/search.json');
+  url.search=new URLSearchParams({
+    engine:'google_images',api_key:apiKey.trim(),q:subject+' (site:commons.wikimedia.org OR site:unsplash.com OR site:pexels.com)',
+    safe:'active',hl:'ru',ijn:'0'
+  }).toString();
+  const response=await fetchImpl(url,{redirect:'error',signal:AbortSignal.timeout(Math.min(10000,deadline-Date.now()))});
+  if(!response.ok)throw Object.assign(Error('Google image search HTTP '+response.status),{status:response.status});
+  const data=await response.json();
+  if(data.error)throw Error('Google image search provider error');
+  for(const item of (Array.isArray(data.images_results)?data.images_results:[]).slice(0,15)){
+    const candidate=item.original;
+    if(Date.now()>=deadline-500)return null;
+    if(!candidate||!isTrustedGooglePhotoUrl(candidate)||used.has(candidate))continue;
+    if(item.original_width&&item.original_height&&(Math.min(item.original_width,item.original_height)<400||Math.max(item.original_width,item.original_height)<800))continue;
+    if(imageCandidateScore(item.title,subject)<=-50 && imageCandidateScore(new URL(candidate).pathname,subject)<=-50)continue;
+    used.add(candidate);
+    try{
+      const downloaded=await download(candidate,deadline);
+      const source=cleanText(item.source||new URL(candidate).hostname,90);
+      const title=cleanText(item.title,120);
+      let page='';
+      try {const link=new URL(item.link);if(link.protocol==='https:'&&['commons.wikimedia.org','unsplash.com','www.pexels.com','pexels.com'].includes(link.hostname))page=link.href;}catch{}
+      return {url:candidate,downloaded,credit:[title,source,'Google Images',page].filter(Boolean).join(' — ')};
+    }catch{
+      used.delete(candidate);
+    }
+  }
+  return null;
+}
+async function attachMissingPresentationImages(plan,used,{
+  alice=presentationAliceConfig(),googleKey=process.env.SERPAPI_API_KEY,
+  openAIEnabled=process.env.ENABLE_AI_IMAGE_GENERATION==='true'&&Boolean(openai),
+  aiLimit=clampInt(process.env.PRESENTATION_AI_IMAGE_LIMIT,0,6,3),
+  googleLimit=clampInt(process.env.PRESENTATION_GOOGLE_IMAGE_LIMIT,0,11,11),
+  aliceImage=generatePresentationAliceImage,googlePhoto=googlePresentationPhoto,openAIImage=generateImageBuffer
+}={}){
+  const missing=plan.slides.filter(slide=>!slide.isProductSlide&&!slide.imageBytes);
+  missing.sort((a,b)=>Number(b.type==='cover')-Number(a.type==='cover')||Number(b.type==='image')-Number(a.type==='image'));
+  const queue=missing.slice(0,aiLimit);
+  const moderated=new Set();
+  const deadline=Date.now()+95000;
+  const googleEnabled=Boolean(googleKey?.trim())&&googleLimit>0;
+  const prompt=slide=>[plan.title,slide.title,slide.imageQuery].filter(Boolean).join(' — ');
+  function storeGenerated(slide,generated){
+    slide.imageBytes=generated.bytes;slide.imageMime=generated.mime;
+    slide.imageCredit='Иллюстрация создана ИИ — '+generated.provider;slide.imageUrl='';
+  }
+  async function runPool(items,workers,until,work){
+    let next=0;
+    await Promise.all(Array.from({length:Math.min(workers,items.length)},async()=>{
+      while(next<items.length&&Date.now()<until-1000)await work(items[next++]);
+    }));
+  }
+  let aliceUnavailable=false;
+  if(alice){
+    const aliceDeadline=googleEnabled?Math.min(deadline,Date.now()+50000):deadline;
+    await runPool(queue,2,aliceDeadline,async slide=>{
+      if(aliceUnavailable)return;
+      try{
+        const generated=await aliceImage(prompt(slide),alice,fetch,aliceDeadline-Date.now());
+        if(generated)storeGenerated(slide,generated);
+      }catch(error){
+        if(error.noFallback)moderated.add(slide);
+        if(!error.noFallback&&([401,403,429].includes(error.status)||error.status>=500))aliceUnavailable=true;
+        console.warn('[presentation-alice] '+(error.status||'generation_failed'));
+      }
+    });
+  }
+  if(googleEnabled){
+    const googleDeadline=Math.min(deadline,Date.now()+40000);
+    let googleUnavailable=false;
+    const remaining=missing.filter(slide=>!slide.imageBytes&&!moderated.has(slide)).slice(0,googleLimit);
+    await runPool(remaining,3,googleDeadline,async slide=>{
+      if(googleUnavailable)return;
+      try{
+        const query=cleanText(slide.imageQuery||slide.title||plan.title,180);
+        const found=await googlePhoto(query,used,googleDeadline,{apiKey:googleKey});
+        if(found){
+          slide.imageBytes=found.downloaded.bytes;slide.imageMime=found.downloaded.mime;
+          slide.imageUrl=found.url;slide.imageCredit=found.credit;
+        }
+      }catch(error){
+        if([401,403,429].includes(error.status))googleUnavailable=true;
+        console.warn('[presentation-google] '+(error.status||'search_failed'));
+      }
+    });
+    console.info('[presentation-google] Found '+missing.filter(s=>s.imageCredit?.includes('Google Images')).length+' photos');
+  }else if(missing.some(s=>!s.imageBytes&&!moderated.has(s))){
+    console.info('[presentation-google] Disabled or API key not configured');
+  }
+  if(openAIEnabled){
+    await runPool(queue.filter(s=>!s.imageBytes&&!moderated.has(s)),2,deadline-7000,async slide=>{
+      try{const generated=await openAIImage(prompt(slide));if(generated)storeGenerated(slide,generated);}
+      catch{console.warn('[presentation-openai] generation_failed');}
+    });
+  }
+}
 async function attachImages(plan) {
   const used = new Set();
   const deadline = Date.now() + 75000;
@@ -1067,36 +1178,7 @@ async function attachImages(plan) {
   const contentSlides = plan.slides.filter(slide => !slide.isProductSlide);
   const realImageCount = contentSlides.filter(slide => Boolean(slide.imageBytes)).length;
   console.log(`[images] Найдено реальных изображений: ${realImageCount}/${contentSlides.length} (без слайда продукта)`);
-  // Alice is used only for missing images; never replace found photographs.
-  const alice=presentationAliceConfig();
-  const openAIEnabled=process.env.ENABLE_AI_IMAGE_GENERATION==='true' && Boolean(openai);
-  if(alice||openAIEnabled){
-    const limit=clampInt(process.env.PRESENTATION_AI_IMAGE_LIMIT,0,6,3);
-    const missing=plan.slides.filter(slide=>!slide.isProductSlide&&!slide.imageBytes);
-    missing.sort((a,b)=>Number(b.type==='cover')-Number(a.type==='cover')||Number(b.type==='image')-Number(a.type==='image'));
-    const queue=missing.slice(0,limit);
-    const fallbackDeadline=Date.now()+95000;
-    let next=0,aliceBlocked=false;
-    await Promise.all(Array.from({length:Math.min(2,queue.length)},async()=>{
-      while(next<queue.length && Date.now()<fallbackDeadline-1000){
-        const slide=queue[next++];
-        const prompt=[plan.title,slide.title,slide.imageQuery].filter(Boolean).join(' — ');
-        let generated=null,blocked=false;
-        if(alice&&!aliceBlocked){
-          try {generated=await generatePresentationAliceImage(prompt,alice,fetch,fallbackDeadline-Date.now());}
-          catch(error){blocked=Boolean(error.noFallback);if([401,403,429].includes(error.status))aliceBlocked=true;console.warn('[presentation-alice] '+(error.status||'generation_failed'));}
-        }
-        if(!generated&&!blocked&&openAIEnabled&&Date.now()<fallbackDeadline-8000){
-          try{generated=await generateImageBuffer(prompt);}catch{console.warn('[presentation-openai] generation_failed');}
-        }
-        if(generated){
-          slide.imageBytes=generated.bytes;slide.imageMime=generated.mime;
-          slide.imageCredit='Иллюстрация создана ИИ — '+generated.provider;
-          slide.imageUrl='';
-        }
-      }
-    }));
-  }
+  await attachMissingPresentationImages(plan,used);
 }
 
 // Normalize aspect ratio before PPTX embedding, otherwise PowerPoint stretches
@@ -2519,4 +2601,4 @@ if (process.env.NODE_ENV !== 'test') {
     if (!process.env.OPENAI_API_KEY) console.warn('OPENAI_API_KEY is not configured.');
   });
 }
-export { buildTelegramLockedFiles, buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, downloadImage, renderProductImageFallback, generateProject, presentationText, generatePresentationAliceImage, presentationAliceConfig };
+export { buildTelegramLockedFiles, buildPptx, createPptxBuffer, createPresentationPdfBuffer, createProductPdfBuffer, preparePhotosForDeck, commonsImage, downloadImage, googlePresentationPhoto, attachMissingPresentationImages, renderProductImageFallback, generateProject, presentationText, generatePresentationAliceImage, presentationAliceConfig };
