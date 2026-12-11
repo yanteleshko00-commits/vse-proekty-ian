@@ -334,9 +334,11 @@ function providerErrorMessage(data, status) {
   const message = data?.error?.message || data?.message || data?.errors?.[0]?.message || (typeof data === 'string' ? data : 'HTTP ' + status);
   return cleanText(String(message), 350);
 }
-async function callAIProvider(provider, instructions, input, jsonMode, timeout) {
+async function callAIProvider(provider, instructions, input, jsonMode, timeout, cancelSignal) {
   const requestTimeout = Math.min(timeout, 55000);
-  const signal = AbortSignal.timeout(requestTimeout);
+  const timeoutSignal = AbortSignal.timeout(requestTimeout);
+  const signal = cancelSignal ? AbortSignal.any([timeoutSignal,cancelSignal]) : timeoutSignal;
+  signal.throwIfAborted();
   if(provider.type==='deepseek-proxy'||provider.type==='muse-proxy'){
     const response=await fetch(serviceConfig().lobby.replace(/\/$/,'')+(provider.type==='muse-proxy'?'/internal/muse/text':'/internal/deepseek/text'),{method:'POST',redirect:'error',signal,headers:{'Content-Type':'application/json','X-NEXORA-Chat-Token':process.env.NEXORA_CHAT_INTERNAL_TOKEN},body:JSON.stringify({instructions,input,jsonMode})});
     const data=await response.json().catch(()=>({}));
@@ -354,7 +356,7 @@ async function callAIProvider(provider, instructions, input, jsonMode, timeout) 
     const result = await withTimeout(openai.responses.create({
       model: MODEL, instructions, input, max_output_tokens: 10000,
       ...(jsonMode ? { text: { format: { type: 'json_object' } } } : {})
-    }, { timeout: requestTimeout }), requestTimeout, 'ИИ ' + provider.name);
+    }, { timeout: requestTimeout, signal }), requestTimeout, 'ИИ ' + provider.name);
     return result.output_text || '';
   }
   if (provider.type === 'anthropic') {
@@ -534,10 +536,11 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
   // Give Alice the first chance before invoking billable alternatives.
   const budget = Math.max(1000, Number.isFinite(timeout) ? timeout : 95000);
   const waveStartedAt = Date.now();
+  const controller = new AbortController();
   const attemptProvider = async (provider, attemptTimeout) => {
     const startedAt = Date.now();
     try {
-      const output = await callAIProvider(provider, instructions, input, true, attemptTimeout);
+      const output = await callAIProvider(provider, instructions, input, true, attemptTimeout, controller.signal);
       if (badAnswer(output)) throw new Error('Пустой или повреждённый ответ.');
       let parsed = extractJson(output);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Неверная структура JSON.');
@@ -569,6 +572,7 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
         elapsedMs: Date.now() - startedAt
       };
     } catch (error) {
+      if (controller.signal.aborted) return {ok:false,provider:provider.name,error:'cancelled',elapsedMs:Date.now()-startedAt};
       rememberProviderFailure(provider,error);
       // Parallel presentation generation must also remember exhausted OpenAI quota.
       // Otherwise every stage retries the same dead key and produces repeated 429 errors.
@@ -586,15 +590,23 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
   // Keep DeepSeek first, then Alice/Gemini, then the remaining configured services.
   const rank = p => p.taskPriority === 0 ? 0 : p.name === 'DeepSeek' ? 1 : p.name==='Muse AI'?2:p.type === 'gemini' ? 3 : p.name === 'OpenAI' ? 4 : p.type.startsWith('alice') ? 4 : 5;
   const ordered = [...providers].sort((a,b) => rank(a)-rank(b)).slice(0,4);
-  for (const [index, provider] of ordered.entries()) {
+  // Hedge slow requests instead of dividing the deadline between sequential attempts.
+  // The preferred provider gets a short head start; every backup gets the remaining
+  // wall-clock budget. Stop once a fully validated response arrives.
+  let resolveValid;
+  const firstValid = new Promise(resolve => { resolveValid = resolve; });
+  const allDone = Promise.all(ordered.map(async (provider,index) => {
+    if (index) await new Promise(resolve => setTimeout(resolve,index*2000));
+    if (controller.signal.aborted) return;
     const remaining = budget - (Date.now() - waveStartedAt);
-    if (remaining < 1000) break;
-    const slots = ordered.length - index;
-    const attemptTimeout = Math.min(55000, remaining, Math.max(1000, Math.floor(remaining / (slots > 1 ? Math.min(slots, 2) : 1))));
-    const result = await attemptProvider(provider, attemptTimeout);
+    if (remaining < 1000) return;
+    const result = await attemptProvider(provider,Math.min(55000,remaining));
+    if (controller.signal.aborted) return;
     attempts.push(result);
-    if (result.ok && result.issues.length === 0) break;
-  }
+    if (result.ok && result.issues.length === 0) resolveValid(result);
+  }));
+  await Promise.race([firstValid,allDone]);
+  controller.abort();
 
   const successes = attempts.filter(attempt => attempt.ok);
   const failures = attempts.filter(attempt => !attempt.ok);
