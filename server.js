@@ -1850,7 +1850,8 @@ async function buildTelegramLockedFiles(plan,productBuffer){
 async function personalizeTelegramDraft(plan,body,onProgress){
   if(!plan||plan.slides?.length!==12||!plan.product?.imageBytes||!plan.projectContent)throw Error('Draft unavailable');
   setTelegramStudent(plan,body);
-  onProgress(85,'files','📦 Добавляем данные автора и собираем материалы...');
+  plan.telegramExtraNote=cleanText(body.extraRequirements,1200);
+  onProgress(85,'files','📦 Добавляем данные автора в готовый проект...');
   const built=await withTimeout(buildFiles(plan,undefined,true),55000,'Сборка файлов');
   if(typeof plan.defense!=='string'||plan.defense.length<500||!completeTelegramFiles(built.files,'no_blur'))throw Error('Incomplete project package');
   return {project:publicProject(plan),files:built.files,fileErrors:built.fileErrors};
