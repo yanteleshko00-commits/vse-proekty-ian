@@ -1,3 +1,4 @@
+import {stripGradeLabel,normalizeDefenseSpeech,defenseSpeechIssues} from './nexora/project-defense-quality.js';
 import {createBilling,mountBilling,verifyBillingReadiness} from './nexora/yookassa-billing.js';
 import {completeTelegramFiles, telegramProjectSections} from './nexora/telegram-project-standard.js';
 import {mountTelegramProjectCheckout} from './nexora/telegram-project-checkout.js';
@@ -143,7 +144,7 @@ function presentationText(value, depth = 0) {
   return [...new Set([label,detail].filter(Boolean))].join(': ');
 }
 function normalizeText(text, max = 240) {
-  const s = cleanText(presentationText(text), max * 2).replace(/\s+/g, ' ');
+  const s = stripGradeLabel(cleanText(presentationText(text), max * 2).replace(/\s+/g, ' '));
   if (s.length <= max) return s;
   const cut = s.slice(0, max - 1);
   const lastSpace = cut.lastIndexOf(' ');
@@ -180,8 +181,8 @@ function normalizeSlideType(type, index) {
   return allowed.includes(type) ? type : (index === 0 ? 'cover' : 'cards');
 }
 
-const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных проектов. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, theory [{heading,text}], practice {method,materials,steps,result,limitations}, mainPoints, conclusion, sources [{title,url}], defenseQuestions [{question,answer}]. Пиши по-русски на уровне указанного класса (если неизвестен — 9 класса). Введение раскрывает актуальность, проблему, цель, задачи, объект, предмет, гипотезу; теория объясняет тему, практика включает методику, материалы, шаги, результат и ограничения; заключение отвечает на цель, список источников содержит только известные достоверные материалы. Для сравнения используй конкретные данные из переданных материалов, один показатель и одинаковые единицы. Не выдумывай опросы, эксперименты, статистику, источники и ссылки. Если данных практики нет, предложи выполнимую работу и обозначь результат как планируемый.';
-const PRODUCT_INSTRUCTIONS = 'Ты — дизайнер учебных проектных продуктов. Создай самостоятельный готовый материал, который можно использовать отдельно от презентации. Верни только JSON: format, title, subtitle, audience, sections [{heading,body}], steps, checklist, takeaway. Выбери подходящий по практической части формат: памятка, буклет, чек-лист, мини-гайд, карточки, инструкция, анкета, квиз, сценарий, аналитический отчёт. Создавай реальные вопросы, задания, рекомендации или анализ в соответствии с выбранным форматом, а не описание будущего продукта. Материал должен целиком помещаться на ОДИН лист A4 и быть красивым и читаемым: ровно 3 коротких раздела, в каждом текст не длиннее 160 символов; до 3 коротких steps и до 3 коротких checklist по 85 символов; takeaway до 125 символов. Не выдумывай факты. Всё опирай на projectContent.';
+const PROJECT_CONTENT_INSTRUCTIONS = 'Ты — методист и автор школьных проектов. Верни только JSON с полями problem, goal, tasks (4-6), relevance, object, subject, hypothesis, theory [{heading,text}], practice {method,materials,steps,result,limitations}, mainPoints, conclusion, sources [{title,url}], defenseQuestions [{question,answer}]. Пиши по-русски понятно и содержательно, с учётом возраста автора, если класс указан. Уровень сложности — только внутренний ориентир: никогда не добавляй в готовые материалы служебные пометки «для 9 класса», «для школьников», «уровень 9 класса». Не указывай выдуманный класс или школу. Введение раскрывает актуальность, проблему, цель, задачи, объект, предмет, гипотезу; теория объясняет тему, практика включает методику, материалы, шаги, результат и ограничения; заключение отвечает на цель, список источников содержит только известные достоверные материалы. Для сравнения используй конкретные данные из переданных материалов, один показатель и одинаковые единицы. Не выдумывай опросы, эксперименты, статистику, источники и ссылки. Если данных практики нет, предложи выполнимую работу и обозначь результат как планируемый.';
+const PRODUCT_INSTRUCTIONS = 'Ты — дизайнер учебных проектных продуктов. Создай самостоятельный готовый материал, который можно использовать отдельно от презентации. Верни только JSON: format, title, subtitle, audience, sections [{heading,body}], steps, checklist, takeaway. Выбери подходящий по практической части формат: памятка, буклет, чек-лист, мини-гайд, карточки, инструкция, анкета, квиз, сценарий, аналитический отчёт. Не добавляй шаблонные надписи о классе или уровне обучения на обложку, в заголовок, подзаголовок и текст продукта. Целевая аудитория должна определяться темой, а не классом автора. Создавай реальные вопросы, задания, рекомендации или анализ в соответствии с выбранным форматом, а не описание будущего продукта. Материал должен целиком помещаться на ОДИН лист A4 и быть красивым и читаемым: ровно 3 коротких раздела, в каждом текст не длиннее 160 символов; до 3 коротких steps и до 3 коротких checklist по 85 символов; takeaway до 125 символов. Не выдумывай факты. Всё опирай на projectContent.';
 async function generateProjectContent(topic, body) {
   const raw=await aiJson(PROJECT_CONTENT_INSTRUCTIONS,{topic,student:{className:cleanText(body.className,30),school:cleanText(body.school,100)},requirements:cleanText(body.extraRequirements||body.requirements,1200)},55000);
   const practice=raw.practice&&typeof raw.practice==='object'?raw.practice:{};
@@ -214,7 +215,7 @@ async function generateFinalProduct(topic, projectContent, requestedFormat='') {
   const product={
     format:format||supportedProductFormat(raw.format)||'Памятка',title:normalizeText(raw.title||topic,80),
     subtitle:normalizeText(raw.subtitle||'Практический материал по теме проекта',110),
-    audience:normalizeText(raw.audience||'Для учащихся',60),
+    audience:normalizeText(raw.audience||'',60),
     sections:(Array.isArray(raw.sections)?raw.sections:[]).map(x=>({heading:normalizeText(x?.heading||'',55),
       body:normalizeText(x?.body||'',160)})).filter(x=>x.heading&&x.body).slice(0,3),
     steps:material(raw.steps),checklist:material(raw.checklist),
@@ -233,7 +234,13 @@ function createProductPdfBuffer(plan) {
 }
 
 
-const DEFENSE_INSTRUCTIONS = 'Ты — методист, который готовит школьника к защите индивидуального проекта. Верни только JSON: speech (связная речь на 3-5 минут, с приветствием, кратким описанием темы, причинами выбора и актуальностью, целью, задачами, объяснением проделанной работы, результатом, демонстрацией реального итогового продукта и содержательным выводом), questions [{question,answer}] (минимум 5 вероятных вопросов комиссии с точными, понятными ответами). Используй только переданные сведения. Не утверждай, что опрос или эксперимент уже проведён, если это не подтверждено. Пиши естественно, без канцелярита, от первого лица ученика.';
+const DEFENSE_INSTRUCTIONS = `
+Ты — редактор устных выступлений на защите индивидуального проекта. Напиши речь, которую ученик сможет произнести вслух перед комиссией, естественно и уверенно. Верни только JSON: speech (единая строка с абзацами), questions [{question,answer}].
+Речь рассчитана на 3–5 минут: ориентир 300–550 слов. Начни с короткого приветствия и названия темы. Сразу объясни, почему эта проблема важна, приведя конкретный факт или пример из проекта. Сформулируй цель своими словами; задачи не перечисляй механически, а объясни, как они помогали двигаться к цели.
+Следуй порядку переданных слайдов и плавно переходи между ними. Объясняй конкретные идеи, методы, реальные факты и примеры из текста проекта, а не пересказывай названия слайдов и не читай их дословно. Объясни, что именно представляет собой готовый продукт, как им пользоваться, какую проблему он решает и чем полезен. Разделяй уже созданный продукт и планируемые исследования. Заверши ясным выводом, отвечающим на цель, и словами благодарности комиссии.
+Пиши от первого лица, простыми, живыми, связными предложениями; по возможности используй нейтральные по роду формулировки («в своей работе я рассматриваю», «моя цель»). Не повторяй одинаковые мысли, не используй канцелярит, чрезмерно общие фразы, списки, Markdown, отдельные заголовки, номера слайдов, указания для чтения, скобки с подсказками и заполнитель. Не добавляй надписи «для 9 класса», «для школьников» или другие служебные пометки об уровне. Не описывай работу бота, генерацию ИИ, модели, оплату, обработку файлов или технический конвейер. Не придумывай личные мотивы, результаты опросов, измерения, эксперименты, статистику и источники. Если реальных измерений нет, говори о методе и возможном применении честно. Используй только сведения из проекта.
+В questions дай не менее 5 разных вероятных вопросов комиссии (о цели, методе, результате, полезности, ограничениях, применении) и короткие, конкретные ответы в 1–3 предложения. Не включай их в саму речь.
+`;
 async function generateDefenseMaterial(topic,projectContent,plan,product) {
   // Leave time for the 45-second relay attempt and for provider fallback.
   const raw=await aiJson(DEFENSE_INSTRUCTIONS,{
@@ -241,9 +248,10 @@ async function generateDefenseMaterial(topic,projectContent,plan,product) {
     slides:plan.slides.map((s,i)=>({number:i+1,title:s.title,summary:s.body||s.subtitle,bullets:s.bullets})),
     finalProduct:{format:product.format,title:product.title,sections:product.sections,takeaway:product.takeaway}
   },90000);
-  const speech=cleanText(raw.speech,9000);
+  const speech=cleanText(normalizeDefenseSpeech(raw.speech),9000);
   const questions=(Array.isArray(raw.questions)?raw.questions:[]).map(x=>({question:normalizeText(x?.question||'',220),answer:normalizeText(x?.answer||'',420)})).filter(x=>x.question&&x.answer).slice(0,10);
-  if(speech.length<500||questions.length<3)throw new Error('Не удалось подготовить полноценную речь для защиты и ответы на вопросы комиссии.');
+  const issues=defenseSpeechIssues(speech);
+  if(issues.length||questions.length<5)throw new Error('Не удалось подготовить полноценную речь для защиты: '+issues.join(' '));
   return {speech,questions};
 }
 
@@ -260,7 +268,7 @@ function normalizePlan(raw, topic, requestedCount, theme, diagramsOnly=false) {
   }
   const slides = inputSlides.map((s, i) => ({
     type: normalizeSlideType(s.type, i),
-    title: normalizeText(s.title || '', 90),
+    title: normalizeText(s.title || '', 90) || (i===0?cleanText(topic,90):''),
     subtitle: normalizeText(s.subtitle || '', 140),
     body: normalizeText(s.body || '', 300),
     bullets: (Array.isArray(s.bullets) ? s.bullets : []).slice(0, 4).map(x => normalizeText(x, 100)).filter(Boolean),
@@ -287,7 +295,7 @@ function normalizePlan(raw, topic, requestedCount, theme, diagramsOnly=false) {
       : { title: normalizeText(source?.title || source?.name || 'Источник', 160), url: cleanText(source?.url || '', 500) })
     .filter(source => source.title);
   return {
-    title: normalizeText(raw.title || topic, 140), theme,
+    title: normalizeText(raw.title || topic, 140) || cleanText(topic,140), theme,
     summary: normalizeText(raw.summary || '', 500),
     designDirection: normalizeText(raw.designDirection || 'Цельная редакционная композиция с тематическими фотографиями и разными макетами.', 500),
     colorMood: normalizeText(raw.colorMood || '', 120), slides, sources,
@@ -558,8 +566,8 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
         throw new Error('Неполный итоговый продукт.');
       }
       if (instructions === DEFENSE_INSTRUCTIONS &&
-          (cleanText(parsed.speech, 9000).length < 500 ||
-          (Array.isArray(parsed.questions) ? parsed.questions.filter(x => validText(x?.question) && validText(x?.answer)).length : 0) < 3)) {
+          (defenseSpeechIssues(parsed.speech).length > 0 ||
+          (Array.isArray(parsed.questions) ? parsed.questions.filter(x => validText(x?.question) && validText(x?.answer)).length : 0) < 5)) {
         throw new Error('Неполная речь для защиты.');
       }
       if (task === 'topic' && (typeof parsed.topic !== 'string' || parsed.topic.trim().length < 8 || parsed.topic.length > 240)) throw new Error('ИИ не вернул корректную тему проекта.');
@@ -654,7 +662,7 @@ const PLANNER_INSTRUCTIONS = `
 Ты — редактор школьных презентаций, исследователь и профессиональный арт-директор. Верни только один валидный JSON-объект, без Markdown и комментариев.
 ЦЕЛЬ: подготовить содержательную презентацию, которую ученик сможет понять и защитить. Это не набор карточек с общими словами. Сначала продумай сюжетную линию, затем напиши каждый слайд как отдельный законченный смысловой шаг.
 СОДЕРЖАНИЕ:
-- Пиши по-русски на школьном уровне, объясняй сложное простыми словами без искажения фактов.
+- Пиши по-русски понятно, объясняй сложное простыми словами без искажения фактов. Уровень обучения — внутренний ориентир, не помещай на слайды надписи «для 9 класса», «для школьников», «уровень 9 класса» и другие служебные пометки. Не подменяй тему названием учебного задания.
 - Верни ровно requestedSlides слайдов. Не пропускай, не объединяй и не добавляй слайды.
 - Логика: обложка → контекст/исследовательский вопрос → конкретные объяснения и факты → реальные примеры → практическое применение → ещё один содержательный аспект темы на последнем слайде.
 - Не делай отдельных слайдов «Источники», «Итоги», «Выводы». Источники укажи в поле sources. Последний слайд раскрывает тему, а не является пустым заключением.
@@ -1633,13 +1641,12 @@ function createDefensePdfBuffer(plan) {
     doc.moveDown(0.5);
     doc.fillColor('#' + theme.ink).fontSize(17).text(plan.title || 'Учебный проект');
     doc.moveDown();
-    doc.fillColor('#' + theme.muted).fontSize(10).text('Подготовленный текст выступления');
-    doc.moveDown();
+    if(!plan.telegramProject){doc.fillColor('#' + theme.muted).fontSize(10).text('Подготовленный текст выступления');doc.moveDown();}
     doc.fillColor('#' + theme.ink).fontSize(12).text(
-      plan.defense || ('Здравствуйте. Представляю проект на тему «' + plan.title + '». ' + (plan.summary || '') + ' ' + (plan.practicalPart || 'В ходе работы были рассмотрены основные аспекты темы и сформулированы выводы.')),
+      normalizeDefenseSpeech(plan.defense) || ('Здравствуйте. Представляю проект на тему «' + plan.title + '». ' + (plan.summary || '') + ' ' + (plan.practicalPart || 'В ходе работы были рассмотрены основные аспекты темы и сформулированы выводы.')),
       { lineGap: 5, paragraphGap: 8 }
     );
-    if (plan.practicalPart) {
+    if (!plan.telegramProject && plan.practicalPart) {
       doc.moveDown();
       doc.fillColor('#' + theme.accent).fontSize(15).text('Практическая часть');
       doc.moveDown(0.4);
@@ -1652,7 +1659,7 @@ function createDefensePdfBuffer(plan) {
         doc.moveDown(0.2).fillColor('#' + theme.ink).fontSize(10).text('Ответ: ' + item.answer, { lineGap: 3 });
       }
     }
-    if (plan.sources && plan.sources.length) {
+    if (!plan.telegramProject && plan.sources && plan.sources.length) {
       doc.moveDown();
       doc.fillColor('#' + theme.accent).fontSize(14).text('Источники');
       doc.moveDown(0.3);
