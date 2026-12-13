@@ -246,6 +246,7 @@ test('Project wizard selects AI design automatically and provisions Telegram ide
 import {createTelegramProjectFlow,finalTelegramNames} from '../telegram-project-flow.js';
 import {createTelegramProjectPayment,mountTelegramProjectCheckout} from '../telegram-project-checkout.js';
 const mockLockedFiles=()=>['Проект_текст_blur.pdf','Индивидуальный_проект_blur.docx','Презентация_проекта_blur.pdf','Презентация_проекта_blur.pptx','Итоговый_продукт_blur.pdf','Итоговый_продукт_blur.png','Текст_защиты_blur.pdf','Весь_проект_blur.zip'].map(name=>({name,base64:'YQ=='}));
+const expectedPreviewNames=['Индивидуальный_проект_blur.docx','Итоговый_продукт_blur.pdf','Презентация_проекта_blur.pptx','Текст_защиты_blur.pdf'];
 const paymentId='12345678-1234-4234-8234-123456789abc';
 const settleTasks=async()=>{for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));};
 test('Telegram checkout: only topic before blur, payment before questionnaire, paid files after questions',async()=>{
@@ -264,16 +265,16 @@ test('Telegram checkout: only topic before blur, payment before questionnaire, p
  });
  const ask=text=>flow.handle({chatId:7,text});const press=callback=>flow.handle({chatId:7,callback});
  await ask('/project');assert.match(messages.at(-1).text,/тему/);
- await ask('Космос');await settleTasks();assert.equal(photos.length,0);assert.deepEqual(files,mockLockedFiles().map(f=>f.name));assert.ok(messages.some(m=>/Генерируем проект/.test(m.text)));assert.ok(!messages.some(m=>/предварительн/i.test(m.text)));
+ await ask('Космос');await settleTasks();assert.equal(photos.length,0);assert.deepEqual(files,expectedPreviewNames);assert.ok(messages.some(m=>/Генерируем проект/.test(m.text)));assert.ok(!messages.some(m=>/предварительн/i.test(m.text)));
  assert.ok(!messages.some(m=>/В каком вы классе/.test(m.text)));
  const payButton=messages.at(-1).rows[0][0];assert.match(payButton.text,/299/);
- await press(payButton.callback_data);await settleTasks();assert.equal(files.length,8);
+ await press(payButton.callback_data);await settleTasks();assert.deepEqual(files,expectedPreviewNames);
  await press('tp_check_'+paymentId);await settleTasks();assert.match(messages.at(-1).text,/не подтверждён/);
  assert.equal(await ask('9А'),false);assert.ok(!actions.some(a=>a.action==='final-start'));
  paid=true;await press('tp_check_'+paymentId);await settleTasks();assert.match(messages.at(-1).text,/классе/);
  await ask('9А');assert.match(messages.at(-1).text,/имя и фамилию/);
  await ask('Иван Иванов');await ask('Школа 1');await press('tp_skip_'+paymentId);await settleTasks();
- assert.deepEqual(files,[...mockLockedFiles().map(f=>f.name),...finalTelegramNames]);assert.equal(deleted.length,2);assert.deepEqual(actions.find(a=>a.action==='final-start').d.params,{firstName:'Иван',lastName:'Иванов',className:'9А',school:'Школа 1',extraRequirements:''});
+ assert.deepEqual(files,[...expectedPreviewNames,...finalTelegramNames]);assert.equal(deleted.length,2);assert.deepEqual(actions.find(a=>a.action==='final-start').d.params,{firstName:'Иван',lastName:'Иванов',className:'9А',school:'Школа 1',extraRequirements:''});
  assert.ok(!messages.some(m=>/выберите дизайн|оформление предпочитаете|Шаг \d+ из \d+|\d+\/\d+/i.test(m.text)));
 });
 test('Telegram checkout verifies live YooKassa amount, owner and refund status before unlock',async()=>{
@@ -380,7 +381,7 @@ test('Project generation starts before the first Telegram message finishes sendi
   editText:async()=>{},sendPhoto:async()=>{throw Error('must not send photos');},sendFile:async(_chat,name,bytes)=>documents.push({name,bytes}),getBotUsername:async()=>'NexoraTestBot'
  });
  try{await flow.handle({chatId:7,text:'/project Деньги'});await settleTasks();assert.equal(started,true);assert.equal(documents.length,0);}finally{releaseMessage();}
- await settleTasks();assert.equal(documents.length,8);assert.ok(documents.every(p=>Buffer.isBuffer(p.bytes)&&p.name.includes('_blur.')));
+ await settleTasks();assert.deepEqual(documents.map(d=>d.name),expectedPreviewNames);assert.ok(documents.every(p=>Buffer.isBuffer(p.bytes)&&p.name.includes('_blur.')));
 });
 
 
