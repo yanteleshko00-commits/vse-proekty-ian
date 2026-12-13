@@ -449,6 +449,14 @@ test('Paid final checkout personalizes saved draft with extra note and refuses m
   await call({action:'pay',order,bot:'NexoraTestBot'});provider={...provider,status:'succeeded',paid:true};
   await call({action:'final-start',id:paymentId,params:{extraRequirements:'Примечание'}});await ready('final-status',{id:paymentId});
   assert.equal(generated,1);assert.equal(personalized,1);
+  assert.deepEqual((await call({action:'payment-status',id:paymentId})).data.delivered,[]);
+  const name=finalTelegramNames[0];
+  assert.deepEqual((await call({action:'delivery-ack',id:paymentId,name})).data.delivered,[name]);
+  assert.deepEqual((await call({action:'delivery-ack',id:paymentId,name})).data.delivered,[name]);
+  assert.deepEqual((await call({action:'payment-status',id:paymentId})).data.delivered,[name]);
+  assert.equal((await call({action:'delivery-ack',id:paymentId,name:'unapproved.zip'})).status,400);
+  assert.equal((await call({action:'delivery-ack',id:paymentId,name,chat:8})).status,404);
+
   // Remove saved files to simulate unavailable storage after restart.
   await rm(join(directory,order+'.draft'),{force:true});await rm(join(directory,paymentId+'.json'),{force:true});
   const missing=await call({action:'final-start',id:paymentId,params:{}});
