@@ -7,6 +7,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fail=(status,code='telegram_project_unavailable')=>Object.assign(Error(code),{status,code});
 const btn=(text,callback_data)=>({text,callback_data});
 const payRows=id=>[[btn('✅ Проверить оплату','tp_check_'+id)]];
+const deliveryRows=id=>[[btn('📦 Получить недостающие файлы','tp_check_'+id)]];
 const fields=[['className','В каком вы классе?',30],['fullName','Введите имя и фамилию автора.',120],['school','Введите название школы.',100],['extraRequirements','Дополнительные пожелания? Добавим их в документ как примечание, без изменения готового проекта.',1200]];
 export function createTelegramProjectClient({env=process.env,fetcher=fetch}={}){
  const key=env.NEXORA_LOBBY_BILLING_KEY||'';
@@ -24,8 +25,11 @@ export function selectFinalTelegramFiles(files,mode='no_blur'){
  if(!Array.isArray(files))throw fail(502);
  return finalTelegramNames.map(n=>n.replace('_no_blur.','_'+mode+'.')).map(name=>{const matches=files.filter(f=>f?.name===name);if(matches.length!==1)throw fail(502);const f=matches[0];if(typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64))throw fail(502);const bytes=Buffer.from(f.base64,'base64');if(!bytes.length||bytes.length>40*1024*1024)throw fail(502);return {name,bytes};});
 }
-export function createTelegramProjectFlow({request,sendText,editText,deleteMessage,sendFile,getBotUsername,sleep=wait,now=Date.now}){
- const states=new Map(),busy=new Set(),progressMessages=new Map();
+export function createTelegramProjectFlow({request,sendText,editText,deleteMessage,clearButtons,sendFile,getBotUsername,sleep=wait,now=Date.now}){
+ const states=new Map(),busy=new Set(),progressMessages=new Map(),localDelivered=new Map();
+ const deliveryKey=(chat,id)=>chat+':'+id;
+ async function hideButtons(chat,messageId){if(Number.isSafeInteger(messageId)&&messageId>0&&clearButtons)try{await clearButtons(chat,messageId);}catch{}}
+ function remembered(chat,id){return localDelivered.get(deliveryKey(chat,id))||new Set();}
  function rememberProgress(chat,messageId){if(!Number.isSafeInteger(messageId)||messageId<=0)return;let ids=progressMessages.get(chat);if(!ids){ids=new Set();progressMessages.set(chat,ids);}ids.add(messageId);}
  async function clearProgress(chat){const ids=progressMessages.get(chat);progressMessages.delete(chat);for(const id of ids||[]){try{if(!deleteMessage)throw Error('delete unavailable');await deleteMessage(chat,id);}catch{try{if(editText)await editText(chat,id,'Этап генерации завершён.');}catch{}}}}
  const say=(chat,text,rows)=>sendText(chat,text,rows);
@@ -75,13 +79,27 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   const f=fields[s.index];
   await say(chat,f[1],[[btn('Пропустить','tp_skip_'+s.id+'_'+s.index)]]);
  }
- async function deliver(chat,files,id){
+ async function deliver(chat,files,id,confirmed=[]){
   const selected=selectFinalTelegramFiles(files);
-  let failed=0,sent=0;
-  for(const f of selected){try{await sendFile(chat,f.name,f.bytes);sent++;}catch{failed++;}}
-  if(!sent)throw fail(502);
+  const known=new Set(Array.isArray(confirmed)?confirmed:[]),local=remembered(chat,id);
+  localDelivered.set(deliveryKey(chat,id),local);
+  // Acknowledge successful local sends before attempting any new document.
+  for(const name of local){if(!known.has(name)){await request('delivery-ack',chat,{id,name});known.add(name);}}
+  for(const f of selected){
+   if(known.has(f.name))continue;
+   try{await sendFile(chat,f.name,f.bytes);}catch{continue;}
+   local.add(f.name);
+   await request('delivery-ack',chat,{id,name:f.name});
+   known.add(f.name);
+  }
   await clearProgress(chat);
-  await say(chat,failed?'⚠️ Отправлено '+sent+' из 4 файлов. Нажмите проверку оплаты для повторной доставки.':'✅ Ваш полный комплект готов! 4 файла без блюра: текст проекта (Word), проектный продукт (PDF), презентация (PowerPoint) и текст защиты (PDF).',payRows(id));
+  const complete=selected.every(f=>known.has(f.name));
+  if(complete){
+   localDelivered.delete(deliveryKey(chat,id));
+   set(chat,{step:'done',id});
+   await say(chat,'✅ Ваш полный комплект готов! 4 файла без блюра: текст проекта (Word), проектный продукт (PDF), презентация (PowerPoint) и текст защиты (PDF).');
+  }else await say(chat,'⚠️ Отправлено '+selected.filter(f=>known.has(f.name)).length+' из 4 файлов. Повторно будут отправлены только недостающие файлы.',deliveryRows(id));
+  return complete;
  }
  async function finish(chat,s){
   const [firstName='',...last]=(s.answers.fullName||'').split(/\s+/);
@@ -89,24 +107,26 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   set(chat,{...s,step:'final'});
   const started=await request('final-start',chat,{id:s.id,params});
   const j=await poll(chat,'final-status',{id:s.id},started);
-  await deliver(chat,j.files,s.id);set(chat,{step:'done',id:s.id});
+  await deliver(chat,j.files,s.id);
  }
- async function check(chat,id){
+ async function check(chat,id,messageId){
   const p=await request('payment-status',chat,{id});
   if(p.paid!==true){await say(chat,p.status==='canceled'?'Платёж отменён. Создайте новый проект.':'Платёж ещё не подтверждён ЮKassa. После оплаты нажмите проверку.',payRows(id));return;}
-  // Existing completed jobs can be delivered again; after a restart the paid
-  // payment ID still lets the user recover the questionnaire without a new charge.
+  await hideButtons(chat,messageId);
+  const delivered=Array.isArray(p.delivered)?p.delivered:[];
+  if(finalTelegramNames.every(name=>delivered.includes(name))||get(chat)?.step==='done'&&get(chat)?.id===id){await say(chat,'✅ Оплата уже подтверждена. Все файлы проекта ранее отправлены.');return;}
+  // Recover incomplete deliveries, never resend acknowledged documents.
   let existing=null;
   try{existing=await request('final-status',chat,{id});}catch(e){if(e.status!==404)throw e;}
-  if(existing?.status==='completed'){await deliver(chat,existing.files,id);set(chat,{step:'done',id});return;}
-  if(existing?.status==='running'){const j=await poll(chat,'final-status',{id},existing);await deliver(chat,j.files,id);set(chat,{step:'done',id});return;}
+  if(existing?.status==='completed'){await deliver(chat,existing.files,id,delivered);return;}
+  if(existing?.status==='running'){const j=await poll(chat,'final-status',{id},existing);await deliver(chat,j.files,id,delivered);return;}
   const old=get(chat);
   if(old?.step==='final'&&old.id===id&&old.answers){await finish(chat,old);return;}
   const s=old?.step==='questions'&&old.id===id?old:set(chat,{step:'questions',id,index:0,answers:{}});
   await say(chat,'✅ Оплата 299 ₽ подтверждена. Теперь уточним данные для оформления проекта.');
   await question(chat,s);
  }
- async function handle({chatId:chat,text='',callback}){
+ async function handle({chatId:chat,text='',callback,messageId}){
   const t=typeof text==='string'?text.trim():'',s=get(chat),project=/^\/(?:project|presentation)(?:@[A-Za-z0-9_]+)?(?:\s+([\s\S]*))?$/i.exec(t);
   const start=callback==='gen_project'||callback==='gen_presentation'||(!callback&&(project||t==='🚀 Создать проект'));
   const ours=typeof callback==='string'&&callback.startsWith('tp_');
@@ -131,11 +151,11 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
      await say(chat,'💳 Стоимость полного проекта — 299 ₽. После оплаты вернитесь в бот и нажмите «Проверить оплату».',[...(p.url?[[{text:'Оплатить 299 ₽ через ЮKassa',url:p.url}]]:[]),...payRows(p.id)]);
     },[[btn('Повторить','tp_pay_'+id)]]);return true;
    }
-   if(action==='check'){run(chat,()=>check(chat,id),payRows(id));return true;}
+   if(action==='check'){run(chat,()=>check(chat,id,messageId),s?.step==='final'&&s.id===id?deliveryRows(id):payRows(id));return true;}
    if(action==='skip'&&s?.step==='questions'&&s.id===id&&(index===String(s.index)||(index===undefined&&s.index===3))){
     const f=fields[s.index];if(!f)return true;
     s.answers[f[0]]='';s.index++;set(chat,s);
-    if(s.index===fields.length)run(chat,()=>finish(chat,s),payRows(id));else await question(chat,s);
+    if(s.index===fields.length)run(chat,()=>finish(chat,s),deliveryRows(id));else await question(chat,s);
     return true;
    }
    return true;
@@ -148,7 +168,7 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   if(s?.step==='questions'){
    const f=fields[s.index];if(!f||t.length>f[2]||t.length<2){await say(chat,'Введите корректный ответ.');return true;}
    s.answers[f[0]]=t;s.index++;set(chat,s);
-   if(s.index===fields.length)run(chat,()=>finish(chat,s),payRows(s.id));else await question(chat,s);
+   if(s.index===fields.length)run(chat,()=>finish(chat,s),deliveryRows(s.id));else await question(chat,s);
    return true;
   }
   return false;
