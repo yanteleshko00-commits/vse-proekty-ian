@@ -14,6 +14,7 @@ export function telegramProjectSections(plan){
  {title:'Теоретическая часть',rows:rows((p.theory||[]).map(x=>x.heading+'\n'+x.text))},
  {title:'Практическая часть',rows:rows(label('Методика',v.method),label('Материалы',v.materials),(v.steps||[]).map((x,i)=>(i+1)+'. '+x),label('Результат',v.result),label('Ограничения',v.limitations),label('Созданный продукт',rows(product.format,product.title).join(' — ')),product.subtitle,(product.sections||[]).map(x=>x.heading+': '+x.body),product.takeaway)},
  {title:'Заключение',rows:rows(p.conclusion)},
- {title:'Список источников',rows:rows((p.sources||[]).map(x=>x.url?x.title+' — '+x.url:x.title))}
+ {title:'Список источников',rows:rows((p.sources||[]).map(x=>x.url?x.title+' — '+x.url:x.title))},
+ ...(plan.telegramExtraNote?[{title:'Примечание автора',rows:rows(plan.telegramExtraNote)}]:[])
  ];
 }

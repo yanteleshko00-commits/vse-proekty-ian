@@ -60,9 +60,9 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
  async function cachedFinal(id,chat){
   try{const data=JSON.parse(await readFile(fileFor(id),'utf8'));if(data.chat!==chat||!Array.isArray(data.files)||!data.files.length)return null;return data.files;}catch{return null;}
  }
- function prune(){for(const [k,v] of jobs)if(v.status!=='running'&&now()-v.updated>3600000){jobs.delete(k);if(v.file&&!env.NEXORA_TELEGRAM_ORDER_DIR)void rm(v.file,{force:true}).catch(()=>{});if(v.draftFile&&!env.NEXORA_TELEGRAM_ORDER_DIR)void rm(v.draftFile,{force:true}).catch(()=>{});}for(const [k,v] of rates)if(now()-v.at>3600000)rates.delete(k);}
+ function prune(){for(const [k,v] of jobs)if(v.status!=='running'&&now()-v.updated>3600000){jobs.delete(k);if(v.file&&!env.NEXORA_TELEGRAM_ORDER_DIR)void rm(v.file,{force:true}).catch(()=>{});/* Keep the original draft available after the in-memory preview expires. */}for(const [k,v] of rates)if(now()-v.at>3600000)rates.delete(k);}
  function rate(chat){const r=rates.get(chat)||{at:now(),n:0};if(++r.n>2)throw err(429);rates.set(chat,r);}
- function start(key,chat,topic,params,preview,order){
+ function start(key,chat,topic,params,preview,draft){
   const existing=jobs.get(key);if(existing){if(existing.chat!==chat||existing.topic!==topic)throw err(404);if(existing.status!=='failed')return existing;}
   if(running>=1||jobs.size>=20)throw err(429);
   if(preview&&!existing)rate(chat);
@@ -70,9 +70,11 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
   const progress=(n,_s,m)=>{j.progress=n;j.message=m;j.updated=now();};
   void Promise.resolve().then(async()=>{
    const body={topic,slidesCount:12,style:'',productType:'',...params};
-   const draft=!preview&&order&&typeof personalizeDraft==='function'&&!params.extraRequirements?await cachedDraft(order,chat,topic):null;
-   if(draft)return personalizeDraft(draft,body,progress);
-   return generateProject(body,progress,preview?plan=>saveDraft(key.slice(2),j,plan):undefined);
+   if(!preview){
+    if(!draft||typeof personalizeDraft!=='function')throw err(409,'telegram_draft_missing');
+    return personalizeDraft(draft,body,progress);
+   }
+   return generateProject(body,progress,plan=>saveDraft(key.slice(2),j,plan));
   })
    .then(async r=>{if(preview){if(!Array.isArray(r.lockedFiles)||!completeTelegramFiles(r.lockedFiles,'blur')||r.lockedFiles.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||!f.base64))throw err(502);j.lockedFiles=r.lockedFiles;}else{if(!completeTelegramFiles(r.files,'no_blur'))throw err(502);await saveFinal(key.slice(2),j,r.files);}j.status='completed';j.progress=100;j.message='Материалы готовы';})
    .catch(e=>{console.warn('[telegram-project-generation]',preview?'preview':'final',Number(e?.status)||500,e?.name||'Error');j.status='failed';j.message='Не удалось завершить генерацию';}).finally(()=>{j.updated=now();running--;});
@@ -99,7 +101,11 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
     const saved=await cachedFinal(id,chat);if(saved)return res.json({status:'completed',progress:100,files:saved});
     const q=req.body.params||{},bounded=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
     const params={firstName:bounded(q.firstName,60),lastName:bounded(q.lastName,60),className:bounded(q.className,30),school:bounded(q.school,100),extraRequirements:bounded(q.extraRequirements,1200)};
-    return res.json(await statusOf(start('f:'+id,chat,p.topic,params,false,p.order),false));
+    const existing=jobs.get('f:'+id);
+    if(existing?.status==='running'&&existing.chat===chat&&existing.topic===p.topic)return res.json(await statusOf(existing,false));
+    const draft=await cachedDraft(p.order,chat,p.topic);
+    if(!draft||typeof personalizeDraft!=='function')throw err(409,'telegram_draft_missing');
+    return res.json(await statusOf(start('f:'+id,chat,p.topic,params,false,draft),false));
    }
    if(action==='final-status'){
     if(!uuid.test(id||''))throw err(400);

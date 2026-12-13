@@ -7,7 +7,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fail=(status,code='telegram_project_unavailable')=>Object.assign(Error(code),{status,code});
 const btn=(text,callback_data)=>({text,callback_data});
 const payRows=id=>[[btn('✅ Проверить оплату','tp_check_'+id)]];
-const fields=[['className','В каком вы классе?',30],['fullName','Введите имя и фамилию автора.',120],['school','Введите название школы.',100],['extraRequirements','Есть дополнительные требования?',1200]];
+const fields=[['className','В каком вы классе?',30],['fullName','Введите имя и фамилию автора.',120],['school','Введите название школы.',100],['extraRequirements','Дополнительные пожелания? Добавим их в документ как примечание, без изменения готового проекта.',1200]];
 export function createTelegramProjectClient({env=process.env,fetcher=fetch}={}){
  const key=env.NEXORA_LOBBY_BILLING_KEY||'';
  const endpoint='https://vse-proekty-ian.onrender.com/internal/telegram-project';
@@ -37,7 +37,7 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   void Promise.resolve().then(task).catch(async e=>{
    const s=get(chat),beforePayment=s?.step==='preview'||s?.step==='ready';
    console.warn('[telegram-project-flow]',s?.step||'unknown',Number(e.status)||500,e.code||e.name);
-   const msg=e.status===429?'⏳ Генератор занят. Попробуйте чуть позже.':beforePayment?'⚠️ Не удалось завершить генерацию. Ничего не списано. Нажмите «Повторить».':'⚠️ Не удалось завершить действие. Если вы уже оплатили, повторите проверку — повторно платить не нужно.';
+   const msg=e.code==='telegram_draft_missing'?'⚠️ Сохранённый проект недоступен. Повторно платить не нужно. Обратитесь в поддержку — проект не будет создан заново автоматически.':e.status===429?'⏳ Генератор занят. Попробуйте чуть позже.':beforePayment?'⚠️ Не удалось завершить генерацию. Ничего не списано. Нажмите «Повторить».':'⚠️ Не удалось завершить действие. Если вы уже оплатили, повторите проверку — повторно платить не нужно.';
    await say(chat,msg,retryRows||(beforePayment&&s?.topic?[[btn('🔄 Повторить','tp_retry_'+s.order)]]:undefined)).catch(()=>{});
   }).finally(async()=>{try{await clearProgress(chat);}finally{busy.delete(chat);}});return true;
  }
@@ -73,7 +73,7 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
  }
  async function question(chat,s){
   const f=fields[s.index];
-  await say(chat,f[1],s.index===3?[[btn('Пропустить','tp_skip_'+s.id)]]:undefined);
+  await say(chat,f[1],[[btn('Пропустить','tp_skip_'+s.id+'_'+s.index)]]);
  }
  async function deliver(chat,files,id){
   const selected=selectFinalTelegramFiles(files);
@@ -84,9 +84,9 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   await say(chat,failed?'⚠️ Отправлено '+sent+' из 4 файлов. Нажмите проверку оплаты для повторной доставки.':'✅ Ваш полный комплект готов! 4 файла без блюра: текст проекта (Word), проектный продукт (PDF), презентация (PowerPoint) и текст защиты (PDF).',payRows(id));
  }
  async function finish(chat,s){
-  const [firstName='',...last]=s.answers.fullName.split(/\s+/);
-  const params={firstName,lastName:last.join(' '),className:s.answers.className,school:s.answers.school,extraRequirements:s.answers.extraRequirements||''};
-  set(chat,{step:'final',id:s.id});
+  const [firstName='',...last]=(s.answers.fullName||'').split(/\s+/);
+  const params={firstName,lastName:last.join(' '),className:s.answers.className||'',school:s.answers.school||'',extraRequirements:s.answers.extraRequirements||''};
+  set(chat,{...s,step:'final'});
   const started=await request('final-start',chat,{id:s.id,params});
   const j=await poll(chat,'final-status',{id:s.id},started);
   await deliver(chat,j.files,s.id);set(chat,{step:'done',id:s.id});
@@ -101,6 +101,7 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   if(existing?.status==='completed'){await deliver(chat,existing.files,id);set(chat,{step:'done',id});return;}
   if(existing?.status==='running'){const j=await poll(chat,'final-status',{id},existing);await deliver(chat,j.files,id);set(chat,{step:'done',id});return;}
   const old=get(chat);
+  if(old?.step==='final'&&old.id===id&&old.answers){await finish(chat,old);return;}
   const s=old?.step==='questions'&&old.id===id?old:set(chat,{step:'questions',id,index:0,answers:{}});
   await say(chat,'✅ Оплата 299 ₽ подтверждена. Теперь уточним данные для оформления проекта.');
   await question(chat,s);
@@ -116,9 +117,10 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
    set(chat,{step:'topic'});await say(chat,'📚 Напишите тему школьного проекта.');return true;
   }
   if(ours){
-   const m=/^tp_(pay|check|skip|retry)_([a-f0-9-]{36})$/i.exec(callback);
+   const m=/^tp_(pay|check|skip|retry)_([a-f0-9-]{36})(?:_([0-3]))?$/i.exec(callback);
    if(!m||!uuid.test(m[2]))return true;
-   const [,action,id]=m;
+   const [,action,id,index]=m;
+   if(index!==undefined&&action!=='skip')return true;
    if(action==='retry'){if(s?.order===id&&s.topic&&s.step==='preview')run(chat,()=>preview(chat,s.topic,id));else await say(chat,'Начните новый проект командой /project.');return true;}
    if(action==='pay'){
     if(s?.step!=='ready'||s.order!==id){await say(chat,'Срок хранения проекта истёк. Начните новый проект.');return true;}
@@ -130,7 +132,12 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
     },[[btn('Повторить','tp_pay_'+id)]]);return true;
    }
    if(action==='check'){run(chat,()=>check(chat,id),payRows(id));return true;}
-   if(action==='skip'&&s?.step==='questions'&&s.id===id&&s.index===3){s.answers.extraRequirements='';run(chat,()=>finish(chat,s),payRows(id));return true;}
+   if(action==='skip'&&s?.step==='questions'&&s.id===id&&(index===String(s.index)||(index===undefined&&s.index===3))){
+    const f=fields[s.index];if(!f)return true;
+    s.answers[f[0]]='';s.index++;set(chat,s);
+    if(s.index===fields.length)run(chat,()=>finish(chat,s),payRows(id));else await question(chat,s);
+    return true;
+   }
    return true;
   }
   if(callback||!t||t.startsWith('/')||['👤 Мой профиль','📈 Заработать','💳 Стоимость проекта','📢 Новости','❓ Помощь','📷 Сканировать QR'].includes(t))return false;
