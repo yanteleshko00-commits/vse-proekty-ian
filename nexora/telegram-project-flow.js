@@ -81,7 +81,8 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
  }
  async function deliver(chat,files,id,confirmed=[]){
   const selected=selectFinalTelegramFiles(files);
-  const known=new Set(Array.isArray(confirmed)?confirmed:[]),local=remembered(chat,id);
+  const payment=await request('payment-status',chat,{id});if(payment.paid!==true)throw fail(402);
+  const known=new Set([...(Array.isArray(confirmed)?confirmed:[]),...(Array.isArray(payment.delivered)?payment.delivered:[])]),local=remembered(chat,id);
   localDelivered.set(deliveryKey(chat,id),local);
   // Acknowledge successful local sends before attempting any new document.
   for(const name of local){if(!known.has(name)){await request('delivery-ack',chat,{id,name});known.add(name);}}
