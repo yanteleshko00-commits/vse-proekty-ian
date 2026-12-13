@@ -30,7 +30,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
  const token=String(env.TELEGRAM_BOT_TOKEN||'').trim();
  const enabled=/^\d+:[A-Za-z0-9_-]{20,}$/.test(token);
  const secret=createHmac('sha256',token).update('nexora-user-webhook-v1').digest('hex');
- const methods=new Set(['getMe','getWebhookInfo','setWebhook','setMyCommands','setMyName','getChat','setChatTitle','setChatDescription','setMyDescription','setMyShortDescription','setChatMenuButton','sendMessage','editMessageText','deleteMessage','answerCallbackQuery','getChatMember']);
+ const methods=new Set(['getMe','getWebhookInfo','setWebhook','setMyCommands','setMyName','getChat','setChatTitle','setChatDescription','setMyDescription','setMyShortDescription','setChatMenuButton','sendMessage','editMessageText','editMessageReplyMarkup','deleteMessage','answerCallbackQuery','getChatMember']);
  const seen=new Map(),chatQueues=new Map(),visitorWindows=new Map();let active=0,windowStart=0,windowCount=0,identity=null,identityPromise=null,identityRetry=0;
  async function api(method,body={}){
   if(!enabled||!methods.has(method))throw Error('bot_unavailable');
@@ -63,6 +63,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   getBotUsername:async()=>{if(identity?.username)return identity.username;const info=await api('getMe');if(!info?.is_bot||!/^[A-Za-z0-9_]{5,32}$/.test(info.username||''))throw Error('bot_unavailable');identity={username:info.username,id:info.id};return info.username;},
   sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),
   editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}}),
+  clearButtons:(chat,messageId)=>api('editMessageReplyMarkup',{chat_id:chat,message_id:messageId,reply_markup:{inline_keyboard:[]}}),
   deleteMessage:(chat,messageId)=>api('deleteMessage',{chat_id:chat,message_id:messageId})
  }):null;
  const menuPayload=(chat,text)=>({chat_id:chat,text,reply_markup:{keyboard:[[{text:'🚀 Создать проект'}],[{text:'👤 Мой профиль'},{text:'📈 Заработать'}],[{text:'💳 Стоимость проекта'},{text:'📢 Новости'}],[{text:'❓ Помощь'},{text:'📷 Сканировать QR'}]],resize_keyboard:true,is_persistent:true,one_time_keyboard:false}});
@@ -195,7 +196,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
     return reply(200);
    }
    if(cb?.data==='qr'||(!cb&&route(m.text)==='qr')){await api('sendMessage',{chat_id:m.chat.id,text:'📷 Откройте сканер и наведите камеру на QR-код входа NEXORA. Подтверждайте только свой вход. После сканирования нажмите «Подтвердить мой вход» — браузер войдёт автоматически.',reply_markup:{keyboard:[[{text:'📷 Сканировать QR',web_app:{url:SITE+'/telegram-qr'}}]],resize_keyboard:true,one_time_keyboard:false}});return reply(200);}
-   if(projectFlow&&await projectFlow.handle({chatId:m.chat.id,text:m.text,callback:cb?.data}))return reply(200);
+   if(projectFlow&&await projectFlow.handle({chatId:m.chat.id,text:m.text,callback:cb?.data,messageId:cb?.message?.message_id}))return reply(200);
    if(studioMenu&&await studioMenu.handle({chatId:m.chat.id,text:m.text,callback:cb?.data,replyMenu:fast?(chat,text)=>fastMessage(menuPayload(chat,text)):undefined,updateId:u.update_id,name:[from.first_name,from.last_name].filter(x=>typeof x==='string').join(' ').slice(0,120)}))return reply(200);
    const name=cb?(Object.hasOwn(screens,cb.data)?cb.data:'help'):route(m.text);
    const screen=screens[name];
