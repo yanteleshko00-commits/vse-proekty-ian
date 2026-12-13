@@ -273,7 +273,7 @@ test('Telegram checkout: only topic before blur, payment before questionnaire, p
  assert.equal(await ask('9А'),false);assert.ok(!actions.some(a=>a.action==='final-start'));
  paid=true;await press('tp_check_'+paymentId);await settleTasks();assert.match(messages.at(-1).text,/классе/);
  await ask('9А');assert.match(messages.at(-1).text,/имя и фамилию/);
- await ask('Иван Иванов');await ask('Школа 1');await press('tp_skip_'+paymentId);await settleTasks();
+ await ask('Иван Иванов');await ask('Школа 1');await press('tp_skip_'+paymentId+'_3');await settleTasks();
  assert.deepEqual(files,[...expectedPreviewNames,...finalTelegramNames]);assert.equal(deleted.length,2);assert.deepEqual(actions.find(a=>a.action==='final-start').d.params,{firstName:'Иван',lastName:'Иванов',className:'9А',school:'Школа 1',extraRequirements:''});
  assert.ok(!messages.some(m=>/выберите дизайн|оформление предпочитаете|Шаг \d+ из \d+|\d+\/\d+/i.test(m.text)));
 });
@@ -403,4 +403,53 @@ test('Before payment Telegram refuses a response containing unblurred project fi
  await flow.handle({chatId:7,text:'/project Проверка'});await settleTasks();
  assert.equal(files.length,0);assert.match(messages.at(-1).text,/Не удалось завершить генерацию/);
  assert.ok(!messages.some(m=>m.rows?.flat().some(b=>b.callback_data?.startsWith('tp_pay_'))));
+});
+
+test('Every paid question can be skipped and stale skip buttons cannot skip the next question',async()=>{
+ const messages=[],actions=[],files=[];
+ const flow=createTelegramProjectFlow({
+  request:async(action,chat,d)=>{actions.push({action,d});
+   if(action==='payment-status')return {paid:true,status:'succeeded'};
+   if(action==='final-status')throw Object.assign(Error('missing'),{status:404});
+   if(action==='final-start')return {status:'completed',files:mockLockedFiles().map(f=>({...f,name:f.name.replace('_blur.','_no_blur.')}))};
+   throw Error(action);
+  },
+  sendText:async(_c,text,rows)=>{messages.push({text,rows});return {message_id:messages.length};},
+  editText:async()=>{},deleteMessage:async()=>{},sendFile:async(_c,name)=>files.push(name)
+ });
+ const press=callback=>flow.handle({chatId:7,callback});
+ await press('tp_check_'+paymentId);await settleTasks();
+ for(let i=0;i<4;i++){
+  const button=messages.at(-1).rows[0][0];assert.equal(button.text,'Пропустить');assert.equal(button.callback_data,'tp_skip_'+paymentId+'_'+i);
+  if(i>0){const count=messages.length;await press('tp_skip_'+paymentId+'_'+(i-1));assert.equal(messages.length,count);}
+  await press(button.callback_data);
+ }
+ await settleTasks();assert.deepEqual(files,finalTelegramNames);
+ assert.equal(actions.filter(a=>a.action==='final-start').length,1);
+ assert.deepEqual(actions.find(a=>a.action==='final-start').d.params,{firstName:'',lastName:'',className:'',school:'',extraRequirements:''});
+});
+test('Paid final checkout personalizes saved draft with extra note and refuses missing drafts without regeneration',async()=>{
+ const {mkdtemp,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');const {join}=await import('node:path');
+ const directory=await mkdtemp(join(tmpdir(),'telegram-draft-test-'));
+ const env={NEXORA_TELEGRAM_ORDER_DIR:directory,NEXORA_TELEGRAM_PROJECT_CHECKOUT:'1',NEXORA_LOBBY_BILLING_ONLY:'1',NEXORA_LOBBY_BILLING_KEY:'k'.repeat(32),YOOKASSA_SHOP_ID:'123',YOOKASSA_SECRET_KEY:'live_test',PAYMENT_WEBHOOK_SECRET:'s'.repeat(32),YOOKASSA_MODE:'live',YOOKASSA_LIVE_APPROVED:'1',YOOKASSA_PUBLIC_PURCHASES:'1'};
+ let provider,handler,generated=0,personalized=0;
+ const fetcher=async(_url,opts)=>{
+  if(opts.method==='POST'){const body=JSON.parse(opts.body);provider={id:paymentId,amount:body.amount,metadata:body.metadata,test:false,recipient:{account_id:'123'},status:'pending',paid:false,confirmation:{confirmation_url:'https://yookassa.ru/pay'}};}
+  return {ok:true,json:async()=>provider};
+ };
+ const order='22345678-1234-4234-8234-123456789abc';
+ mountTelegramProjectCheckout({post:(_p,h)=>{handler=h;}},{env,fetcher,generateProject:async(_body,_progress,onDraft)=>{generated++;await onDraft({original:'unchanged'});return {lockedFiles:mockLockedFiles()};},personalizeDraft:async(draft,body)=>{personalized++;assert.deepEqual(draft,{original:'unchanged'});assert.equal(body.extraRequirements,'Примечание');return {files:mockLockedFiles().map(f=>({...f,name:f.name.replace('_blur.','_no_blur.')}))};}});
+ async function call(body){let status=200,data;const res={set(){},status(n){status=n;return this;},json(d){data=d;return this;}};await handler({get:()=>env.NEXORA_LOBBY_BILLING_KEY,is:()=>true,body:{chat:7,...body}},res);return {status,data};}
+ async function ready(action,key){for(let i=0;i<100;i++){const r=await call({action,...key});if(r.data.status==='completed')return r;assert.notEqual(r.data.status,'failed');await new Promise(r=>setTimeout(r,10));}throw Error('timeout');}
+ try{
+  await call({action:'preview-start',order,topic:'Космос'});await ready('preview-status',{order});
+  await call({action:'pay',order,bot:'NexoraTestBot'});provider={...provider,status:'succeeded',paid:true};
+  await call({action:'final-start',id:paymentId,params:{extraRequirements:'Примечание'}});await ready('final-status',{id:paymentId});
+  assert.equal(generated,1);assert.equal(personalized,1);
+  // Remove saved files to simulate unavailable storage after restart.
+  await rm(join(directory,order+'.draft'),{force:true});await rm(join(directory,paymentId+'.json'),{force:true});
+  const missing=await call({action:'final-start',id:paymentId,params:{}});
+  assert.equal(missing.status,409);assert.equal(missing.data.error,'telegram_draft_missing');assert.equal(generated,1);
+ }finally{await rm(directory,{recursive:true,force:true});}
 });
