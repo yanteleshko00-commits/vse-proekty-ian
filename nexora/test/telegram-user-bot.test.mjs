@@ -257,6 +257,7 @@ test('Telegram checkout: only topic before blur, payment before questionnaire, p
    if(action==='pay')return {id:paymentId,url:'https://yookassa.ru/pay'};
    if(action==='payment-status')return {id:paymentId,paid,status:paid?'succeeded':'pending'};
    if(action==='final-status')throw Object.assign(Error('missing'),{status:404});
+   if(action==='delivery-ack')return {delivered:[d.name]};
    if(action==='final-start')return {status:'completed',files:mockLockedFiles().map(f=>({...f,name:f.name.replace('_blur.','_no_blur.')}))};
    throw Error(action);
   },
@@ -411,6 +412,7 @@ test('Every paid question can be skipped and stale skip buttons cannot skip the 
   request:async(action,chat,d)=>{actions.push({action,d});
    if(action==='payment-status')return {paid:true,status:'succeeded'};
    if(action==='final-status')throw Object.assign(Error('missing'),{status:404});
+   if(action==='delivery-ack')return {delivered:[d.name]};
    if(action==='final-start')return {status:'completed',files:mockLockedFiles().map(f=>({...f,name:f.name.replace('_blur.','_no_blur.')}))};
    throw Error(action);
   },
@@ -447,9 +449,45 @@ test('Paid final checkout personalizes saved draft with extra note and refuses m
   await call({action:'pay',order,bot:'NexoraTestBot'});provider={...provider,status:'succeeded',paid:true};
   await call({action:'final-start',id:paymentId,params:{extraRequirements:'Примечание'}});await ready('final-status',{id:paymentId});
   assert.equal(generated,1);assert.equal(personalized,1);
+  assert.deepEqual((await call({action:'payment-status',id:paymentId})).data.delivered,[]);
+  const name=finalTelegramNames[0];
+  assert.deepEqual((await call({action:'delivery-ack',id:paymentId,name})).data.delivered,[name]);
+  assert.deepEqual((await call({action:'delivery-ack',id:paymentId,name})).data.delivered,[name]);
+  assert.deepEqual((await call({action:'payment-status',id:paymentId})).data.delivered,[name]);
+  assert.equal((await call({action:'delivery-ack',id:paymentId,name:'unapproved.zip'})).status,400);
+  assert.equal((await call({action:'delivery-ack',id:paymentId,name,chat:8})).status,404);
+
   // Remove saved files to simulate unavailable storage after restart.
   await rm(join(directory,order+'.draft'),{force:true});await rm(join(directory,paymentId+'.json'),{force:true});
   const missing=await call({action:'final-start',id:paymentId,params:{}});
   assert.equal(missing.status,409);assert.equal(missing.data.error,'telegram_draft_missing');assert.equal(generated,1);
  }finally{await rm(directory,{recursive:true,force:true});}
+});
+
+test('Confirmed payment removes old buttons and delivers each final file only once',async()=>{
+ const delivered=[],messages=[],sent=[],hidden=[];let failOne=true;
+ const finalFiles=mockLockedFiles().map(f=>({...f,name:f.name.replace('_blur.','_no_blur.')}));
+ const makeFlow=()=>createTelegramProjectFlow({
+  request:async(action,chat,d)=>{
+   if(action==='payment-status')return {paid:true,status:'succeeded',delivered:[...delivered]};
+   if(action==='final-status')return {status:'completed',files:finalFiles};
+   if(action==='delivery-ack'){if(!delivered.includes(d.name))delivered.push(d.name);return {delivered:[...delivered]};}
+   throw Error(action);
+  },
+  sendText:async(_c,text,rows)=>{messages.push({text,rows});return {message_id:messages.length};},
+  clearButtons:async(_c,id)=>hidden.push(id),editText:async()=>{},deleteMessage:async()=>{},
+  sendFile:async(_c,name)=>{if(name===finalTelegramNames[1]&&failOne){failOne=false;throw Error('temporary error');}sent.push(name);}
+ });
+ const press=async(flow,messageId)=>{await flow.handle({chatId:7,callback:'tp_check_'+paymentId,messageId});await settleTasks();};
+ const first=makeFlow();
+ await press(first,10);
+ assert.equal(sent.length,3);assert.equal(delivered.length,3);
+ assert.match(messages.at(-1).rows[0][0].text,/недостающие/);
+ await press(first,11);
+ assert.equal(sent.length,4);assert.deepEqual(new Set(sent),new Set(finalTelegramNames));
+ assert.equal(messages.at(-1).rows,undefined);
+ await press(first,10);
+ assert.equal(sent.length,4);assert.match(messages.at(-1).text,/ранее отправлены/);
+ await press(makeFlow(),12);
+ assert.equal(sent.length,4);assert.deepEqual(hidden,[10,11,10,12]);
 });

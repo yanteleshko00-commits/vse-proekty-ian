@@ -1,6 +1,6 @@
 // Separate Telegram-only checkout. No package credits or web login are involved.
 import {completeTelegramFiles} from './telegram-project-standard.js';
-import {createHmac,timingSafeEqual} from 'node:crypto';
+import {createHmac,timingSafeEqual,randomUUID} from 'node:crypto';
 import {mkdir,readFile,writeFile,rename,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -45,6 +45,29 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
  const configured=env.NEXORA_TELEGRAM_PROJECT_CHECKOUT==='1'&&env.NEXORA_LOBBY_BILLING_ONLY==='1'&&secret.length>=32;
  if(env.NEXORA_TELEGRAM_PROJECT_CHECKOUT==='1')console.info('[telegram-project-readiness] endpoint='+configured+' checkout='+payment.enabled);
  const fileFor=id=>join(directory,id+'.json');
+ const deliveryFor=id=>join(directory,id+'.delivery.json');
+ const deliveryNames=['Индивидуальный_проект_no_blur.docx','Итоговый_продукт_no_blur.pdf','Презентация_проекта_no_blur.pptx','Текст_защиты_no_blur.pdf'];
+ const deliveryLocks=new Map();
+ async function readDelivery(id,chat){
+  let record;try{record=JSON.parse(await readFile(deliveryFor(id),'utf8'));}catch(e){if(e.code==='ENOENT')return [];throw err(503,'delivery_storage_unavailable');}
+  if(record.chat!==chat||!Array.isArray(record.names)||record.names.some(n=>!deliveryNames.includes(n)))throw err(503,'delivery_storage_unavailable');
+  return [...new Set(record.names)];
+ }
+ async function recordDelivery(id,chat,name){
+  if(!deliveryNames.includes(name))throw err(400);
+  const previous=deliveryLocks.get(id)||Promise.resolve();
+  const next=previous.catch(()=>{}).then(async()=>{
+   const names=await readDelivery(id,chat);
+   if(names.includes(name))return names;
+   names.push(name);
+   await mkdir(directory,{recursive:true,mode:0o700});
+   const target=deliveryFor(id),tmp=target+'.'+randomUUID()+'.tmp';
+   try{await writeFile(tmp,JSON.stringify({chat,names}),{mode:0o600});await rename(tmp,target);}finally{await rm(tmp,{force:true}).catch(()=>{});}
+   return names;
+  });
+  deliveryLocks.set(id,next);
+  try{return await next;}finally{if(deliveryLocks.get(id)===next)deliveryLocks.delete(id);}
+ }
  const draftFor=id=>join(directory,id+'.draft');
  async function saveDraft(id,j,plan){
   const data=serialize({chat:j.chat,topic:j.topic,plan});if(data.length>48*1024*1024)throw err(502);
@@ -95,7 +118,15 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
    if(action==='preview-start'){const topic=topicOf(req.body.topic);if(!uuid.test(order||'')||topic.length<2)throw err(400);return res.json(await statusOf(start('p:'+order,chat,topic,{},true),true));}
    if(action==='preview-status'){if(!uuid.test(order||''))throw err(400);return res.json(await statusOf(lookup('p:'+order,chat),true));}
    if(action==='pay'){if(!uuid.test(order||''))throw err(400);const j=lookup('p:'+order,chat);if(j.status!=='completed')throw err(409);return res.json(await payment.create(chat,order,j.topic,bot));}
-   if(action==='payment-status')return res.json(await payment.status(chat,id));
+   if(action==='payment-status'){
+    const p=await payment.status(chat,id);
+    return res.json({...p,...(p.paid?{delivered:await readDelivery(id,chat)}:{})});
+   }
+   if(action==='delivery-ack'){
+    const p=await payment.status(chat,id);if(!p.paid)throw err(402);
+    const name=req.body.name;
+    return res.json({delivered:await recordDelivery(id,chat,name)});
+   }
    if(action==='final-start'){
     const p=await payment.status(chat,id);if(!p.paid)throw err(402);
     const saved=await cachedFinal(id,chat);if(saved)return res.json({status:'completed',progress:100,files:saved});
