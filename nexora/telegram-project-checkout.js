@@ -95,6 +95,7 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
    const {action,chat,order,id,bot}=req.body||{};
    if(action==='health')return res.json({ok:true,paymentEnabled:payment.enabled});
    if(!tg(chat))throw err(400);
+   if(action==='catalog-list')return res.json(await catalog.prepare(running===0));
    if(action==='catalog-generate'){if(running)throw err(429);return res.json(await catalog.start(req.body.slug));}
    if(action==='editor-link'){const p=await payment.status(chat,id);if(!p.paid)throw err(402);if(!await cachedFinal(id,chat))throw err(404);const editorUrl=await editor.link(id,chat);if(!editorUrl)throw err(404);return res.json({editorUrl});}
    if(!action?.startsWith('preview-')&&!payment.enabled)throw err(503,'payment_not_configured');
