@@ -64,6 +64,13 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
  }
  const editor=mountPaidEditor(app,{directory,secret,payment,cachedFinal,rebuild:rebuildEditedProject,enabled:configured&&payment.enabled&&typeof rebuildEditedProject==='function',now});
  const catalog=mountExampleCatalog(app,{directory,generateProject,personalizeDraft,now});
+ // Prepare the two curated demonstrations on the configured checkout service only.
+ // No paid customer data is used. A bounded worker stops when both files exist.
+ if(configured&&env.RENDER==='true'){
+  const until=now()+20*60*1000;let checking=false;
+  const seed=setInterval(async()=>{if(checking)return;checking=true;try{if(now()>=until){clearInterval(seed);return;}const ready=await catalog.prepare(running===0);if(ready.items.length>=2)clearInterval(seed);}catch(e){console.warn('[catalog-seed]',e?.name||'Error');}finally{checking=false;}},20000);
+  seed.unref();
+ }
  const completed=async(id,chat,files)=>({status:'completed',progress:100,files,editorUrl:await editor.link(id,chat)});
  function prune(){for(const [k,v] of jobs)if(v.status!=='running'&&now()-v.updated>3600000){jobs.delete(k);/* Paid files remain for the editor until the deployment's storage is reset. *//* Keep the original draft available after the in-memory preview expires. */}for(const [k,v] of rates)if(now()-v.at>3600000)rates.delete(k);}
  function rate(chat){const r=rates.get(chat)||{at:now(),n:0};if(++r.n>2)throw err(429);rates.set(chat,r);}
