@@ -108,7 +108,7 @@ app.use(express.urlencoded({ extended: false, limit: '256kb' }));
 const billing=createBilling({authOrigin:AUTH_PUBLIC_URL});
 mountBilling(app,{billing,liveProjectAccount,takeRate,lobbyOnly:lobbyBillingOnly()});
 mountLobbyBillingRelay(app,{billing,projectAuthCall,takeRate});
-mountTelegramProjectCheckout(app,{generateProject:(body,progress,onDraft)=>generateProject(body,progress,undefined,undefined,{telegram:true,onDraft}),personalizeDraft:personalizeTelegramDraft,sharp});
+mountTelegramProjectCheckout(app,{generateProject:(body,progress,onDraft)=>generateProject(body,progress,undefined,undefined,{telegram:true,onDraft}),personalizeDraft:personalizeTelegramDraft,rebuildEditedProject,sharp});
 void verifyBillingReadiness({authOrigin:AUTH_PUBLIC_URL});
 
 
@@ -1853,6 +1853,14 @@ async function buildTelegramLockedFiles(plan,productBuffer){
   ];
   parts.push({name:'Весь_проект_blur.zip',mime:'application/zip',buffer:await createZip(parts)});
   return parts.map(f=>toFile(f.name,f.mime,f.buffer));
+}
+async function rebuildEditedProject(plan){
+  if(plan?.slides?.length!==12||!plan.product||!plan.projectContent)throw Error('Invalid saved project');
+  plan.product.imageBytes=await renderProductImageFallback(plan.product,plan.theme);
+  const slide=plan.slides.find(s=>s.isProductSlide);
+  if(!slide||!Buffer.isBuffer(plan.product.imageBytes))throw Error('Missing product');
+  Object.assign(slide,{title:plan.product.title,subtitle:plan.product.format,body:plan.product.subtitle,bullets:[plan.product.takeaway,plan.product.steps?.[0]||plan.product.checklist?.[0]].filter(Boolean),imageBytes:plan.product.imageBytes,imageMime:'image/png'});
+  return withTimeout(buildFiles(plan,undefined,true),55000,'Сборка изменённых файлов');
 }
 async function personalizeTelegramDraft(plan,body,onProgress){
   if(!plan||plan.slides?.length!==12||!plan.product?.imageBytes||!plan.projectContent)throw Error('Draft unavailable');

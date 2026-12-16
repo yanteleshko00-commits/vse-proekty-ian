@@ -1,0 +1,23 @@
+name: Paid project editor checks
+on:
+  pull_request:
+    paths:
+      - 'nexora/**'
+      - 'public/**'
+      - 'server.js'
+      - '.github/workflows/paid-project-editor.yml'
+  push:
+    branches: [feature/project-examples-paid-editor]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check server.js && node --check nexora/telegram-project-checkout.js && node --check nexora/telegram-project-flow.js && node --check nexora/telegram-admin.js && node --check nexora/project-example-catalog.js && node --check nexora/paid-project-editor.js && node --check public/assets/paid-project-editor.js && node --check public/assets/project-examples.js
+      - run: node --test nexora/test/paid-project-editor.test.mjs nexora/test/telegram-project-delivery.test.mjs
