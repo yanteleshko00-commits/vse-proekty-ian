@@ -29,7 +29,7 @@ function update(){
  for(const b of buttons){
   b.disabled=!enabled||busy;
   b.setAttribute('aria-busy',String(busy&&activePlan===b.dataset.plan));
-  b.querySelector('.action-label').textContent=busy&&activePlan===b.dataset.plan?'Открываем оплату…':'Выбрать '+labels[b.dataset.plan];
+  b.querySelector('.action-label').textContent=busy&&activePlan===b.dataset.plan?'Открываем оплату…':'Получить '+({mini:5,pro:20,max:50}[b.dataset.plan])+' генераций';
  }
  check.hidden=!userId||!state()?.id;check.disabled=busy;retry.disabled=busy;
  feedback.hidden=!message.textContent&&login.hidden&&check.hidden&&retry.hidden;
@@ -45,7 +45,7 @@ async function api(url,options={}){
  finally{clearTimeout(timer);}
 }
 function errorNotice(e){
- notice(e.status===401?'Войдите в аккаунт NEXORA, чтобы купить генерации.':e.message,'error');
+ notice(e.status===401?'Войдите в аккаунт NEXORA, чтобы пополнить баланс генераций.':e.message,'error');
  if(e.status===401){enabled=false;login.hidden=false;}
 }
 async function status(){

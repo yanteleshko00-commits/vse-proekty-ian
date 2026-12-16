@@ -69,7 +69,7 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   for(const f of selectFinalTelegramFiles(files,'blur'))await sendFile(chat,f.name,f.bytes);
   await clearProgress(chat);
   set(chat,{step:'ready',order,topic});
-  await say(chat,'🔒 Проект готов! В комплекте: текст проекта, проектный продукт, презентация (12 слайдов), текст защиты (4 файла). Первые 1–2 страницы и первые 2 слайда открыты; у одностраничного продукта видна начальная часть. После оплаты заполните данные автора и получите файлы без блюра.',[[btn('💳 Убрать блюр — 299 ₽','tp_pay_'+order)]]);
+  await say(chat,'✨ Ваш персональный проект уже подготовлен!\n\nВ полном комплекте 4 материала:\n📄 Текст проекта (Word)\n🎨 Проектный продукт (PDF)\n📊 Презентация — 12 слайдов (PowerPoint)\n🎤 Текст устной защиты (PDF)\n\nОцените открытые фрагменты: первые 1–2 страницы, 2 слайда и начало одностраничного продукта.\n\nВесь комплект — 299 ₽. После оплаты уточните данные автора и получите полную версию без размытия.',[[btn('🔓 Получить весь проект — 299 ₽','tp_pay_'+order)]]);
  }
  async function question(chat,s){
   const f=fields[s.index];
@@ -81,7 +81,7 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   for(const f of selected){try{await sendFile(chat,f.name,f.bytes);sent++;}catch{failed++;}}
   if(!sent)throw fail(502);
   await clearProgress(chat);
-  await say(chat,failed?'⚠️ Отправлено '+sent+' из 4 файлов. Нажмите проверку оплаты для повторной доставки.':'✅ Ваш полный комплект готов! 4 файла без блюра: текст проекта (Word), проектный продукт (PDF), презентация (PowerPoint) и текст защиты (PDF).',payRows(id));
+  await say(chat,failed?'⚠️ Отправлено '+sent+' из 4 файлов. Нажмите проверку оплаты для повторной доставки.':'🎉 Ваш персональный проект готов! Все 4 материала доступны без размытия: текст проекта (Word), проектный продукт (PDF), презентация (PowerPoint) и текст защиты (PDF).',payRows(id));
  }
  async function finish(chat,s){
   const [firstName='',...last]=(s.answers.fullName||'').split(/\s+/);
@@ -103,7 +103,7 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   const old=get(chat);
   if(old?.step==='final'&&old.id===id&&old.answers){await finish(chat,old);return;}
   const s=old?.step==='questions'&&old.id===id?old:set(chat,{step:'questions',id,index:0,answers:{}});
-  await say(chat,'✅ Оплата 299 ₽ подтверждена. Теперь уточним данные для оформления проекта.');
+  await say(chat,'✅ Полная версия разблокирована! Оплата 299 ₽ подтверждена. Осталось уточнить данные автора для персонального оформления.');
   await question(chat,s);
  }
  async function handle({chatId:chat,text='',callback}){
@@ -128,7 +128,7 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
      const bot=await getBotUsername();const p=await request('pay',chat,{order:id,bot});
      if(!uuid.test(p.id||''))throw fail(502);
      set(chat,{step:'payment',id:p.id,order:id});
-     await say(chat,'💳 Стоимость полного проекта — 299 ₽. После оплаты вернитесь в бот и нажмите «Проверить оплату».',[...(p.url?[[{text:'Оплатить 299 ₽ через ЮKassa',url:p.url}]]:[]),...payRows(p.id)]);
+     await say(chat,'✨ Персональный проект — 299 ₽ за все 4 материала.\n\nОдин платёж, без подписки. Оплата через ЮKassa. После оплаты вернитесь в бот и нажмите «Проверить оплату», чтобы продолжить.',[...(p.url?[[{text:'Получить проект — 299 ₽',url:p.url}]]:[]),...payRows(p.id)]);
     },[[btn('Повторить','tp_pay_'+id)]]);return true;
    }
    if(action==='check'){run(chat,()=>check(chat,id),payRows(id));return true;}
