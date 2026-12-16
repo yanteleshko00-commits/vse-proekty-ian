@@ -1,6 +1,6 @@
 // Fixed-origin demo-only delivery; never accept user-supplied URLs or private order IDs.
 const base='https://vse-proekty-ian.onrender.com';
-const slugPattern=/^(ecology|technology|health|space|art)$/;
+const slugPattern=/^(nexora|survival|ecology|technology|health|space|art)$/;
 const maxBytes=40*1024*1024;
 export function selectExamples(data){
  const seen=new Set(),items=[];
