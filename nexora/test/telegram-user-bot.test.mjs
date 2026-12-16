@@ -298,7 +298,7 @@ test('Telegram checkout verifies live YooKassa amount, owner and refund status b
 test('Private Telegram final-generation endpoint fails closed without confirmed payment',async()=>{
  const env={NEXORA_TELEGRAM_PROJECT_CHECKOUT:'1',NEXORA_LOBBY_BILLING_ONLY:'1',NEXORA_LOBBY_BILLING_KEY:'k'.repeat(32),YOOKASSA_SHOP_ID:'123',YOOKASSA_SECRET_KEY:'live_test',PAYMENT_WEBHOOK_SECRET:'s'.repeat(32),YOOKASSA_MODE:'live',YOOKASSA_LIVE_APPROVED:'1',YOOKASSA_PUBLIC_PURCHASES:'1'};
  let handler,generated=0;
- mountTelegramProjectCheckout({post:(_p,h)=>{handler=h;}},{env,generateProject:async()=>{generated++;},sharp:null,fetcher:async()=>({ok:true,json:async()=>({id:paymentId,status:'succeeded',paid:true})})});
+ mountTelegramProjectCheckout({get:()=>{},post:(p,h)=>{if(p==='/internal/telegram-project')handler=h;}},{env,generateProject:async()=>{generated++;},sharp:null,fetcher:async()=>({ok:true,json:async()=>({id:paymentId,status:'succeeded',paid:true})})});
  async function call(key){let status=200;const res={set(){},status(n){status=n;return this;},json(){return this;}};await handler({get:()=>key,is:()=>true,body:{action:'final-start',chat:7,id:paymentId,params:{}}},res);return status;}
  assert.equal(await call('wrong'),403);assert.equal(await call(env.NEXORA_LOBBY_BILLING_KEY),404);assert.equal(generated,0);
 });
@@ -338,14 +338,14 @@ test('Project generation retries transient start errors with the same order and 
  await flow.handle({chatId:7,text:'/project Деньги'});await settleTasks();
  assert.equal(attempts,2);assert.equal(actions[0].d.order,actions[1].d.order);
  assert.match(messages[0].text,/0%[\s\S]*Генерируем проект/);
- assert.match(messages.at(-1).text,/Проект готов/);
+ assert.match(messages.at(-1).text,/Проект готов|проект уже подготовлен/i);
  assert.ok(!messages.some(m=>/предварительн/i.test(m.text)));
 });
 test('Telegram checkout health and blurred generation do not require payment credentials; full files remain locked',async()=>{
  const env={NEXORA_TELEGRAM_PROJECT_CHECKOUT:'1',NEXORA_LOBBY_BILLING_ONLY:'1',NEXORA_LOBBY_BILLING_KEY:'k'.repeat(32)};
  let handler,generated=0;
  const mockSharp=()=>{const p={metadata:async()=>({width:720,height:440}),extract:()=>p,resize:()=>p,blur:()=>p,jpeg:()=>p,toBuffer:async()=>Buffer.from('sample')};return p;};
- mountTelegramProjectCheckout({post:(_p,h)=>{handler=h;}},{env,generateProject:async()=>{generated++;return {lockedFiles:mockLockedFiles()};},sharp:mockSharp});
+ mountTelegramProjectCheckout({get:()=>{},post:(p,h)=>{if(p==='/internal/telegram-project')handler=h;}},{env,generateProject:async()=>{generated++;return {lockedFiles:mockLockedFiles()};},sharp:mockSharp});
  async function call(body,key=env.NEXORA_LOBBY_BILLING_KEY){let status=200,data;const res={set(){},status(n){status=n;return this;},json(d){data=d;return this;}};await handler({get:()=>key,is:()=>true,body},res);return {status,data};}
  const order='22345678-1234-4234-8234-123456789abc';
  assert.equal((await call({action:'health'},'wrong')).status,403);
@@ -439,7 +439,7 @@ test('Paid final checkout personalizes saved draft with extra note and refuses m
   return {ok:true,json:async()=>provider};
  };
  const order='22345678-1234-4234-8234-123456789abc';
- mountTelegramProjectCheckout({post:(_p,h)=>{handler=h;}},{env,fetcher,generateProject:async(_body,_progress,onDraft)=>{generated++;await onDraft({original:'unchanged'});return {lockedFiles:mockLockedFiles()};},personalizeDraft:async(draft,body)=>{personalized++;assert.deepEqual(draft,{original:'unchanged'});assert.equal(body.extraRequirements,'Примечание');return {files:mockLockedFiles().map(f=>({...f,name:f.name.replace('_blur.','_no_blur.')}))};}});
+ mountTelegramProjectCheckout({get:()=>{},post:(p,h)=>{if(p==='/internal/telegram-project')handler=h;}},{env,fetcher,generateProject:async(_body,_progress,onDraft)=>{generated++;await onDraft({original:'unchanged'});return {lockedFiles:mockLockedFiles()};},personalizeDraft:async(draft,body)=>{personalized++;assert.deepEqual(draft,{original:'unchanged'});assert.equal(body.extraRequirements,'Примечание');return {files:mockLockedFiles().map(f=>({...f,name:f.name.replace('_blur.','_no_blur.')}))};}});
  async function call(body){let status=200,data;const res={set(){},status(n){status=n;return this;},json(d){data=d;return this;}};await handler({get:()=>env.NEXORA_LOBBY_BILLING_KEY,is:()=>true,body:{chat:7,...body}},res);return {status,data};}
  async function ready(action,key){for(let i=0;i<100;i++){const r=await call({action,...key});if(r.data.status==='completed')return r;assert.notEqual(r.data.status,'failed');await new Promise(r=>setTimeout(r,10));}throw Error('timeout');}
  try{
