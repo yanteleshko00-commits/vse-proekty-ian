@@ -1,5 +1,7 @@
 // Separate Telegram-only checkout. No package credits or web login are involved.
 import {completeTelegramFiles} from './telegram-project-standard.js';
+import {mountPaidEditor} from './paid-project-editor.js';
+import {mountExampleCatalog} from './project-example-catalog.js';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 import {mkdir,readFile,writeFile,rename,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -38,7 +40,7 @@ export function createTelegramProjectPayment({env=process.env,fetcher=fetch}={})
  return {enabled,create,status};
 }
 // No public/gateway routes: trusted lobby only, with existing server-to-server billing key.
-export function mountTelegramProjectCheckout(app,{generateProject,personalizeDraft,sharp,env=process.env,fetcher=fetch,now=Date.now}){
+export function mountTelegramProjectCheckout(app,{generateProject,personalizeDraft,rebuildEditedProject,sharp,env=process.env,fetcher=fetch,now=Date.now}){
  const payment=createTelegramProjectPayment({env,fetcher}),jobs=new Map(),rates=new Map();let running=0;
  const secret=env.NEXORA_LOBBY_BILLING_KEY||'';
  const directory=env.NEXORA_TELEGRAM_ORDER_DIR||join(tmpdir(),'nexora-telegram-paid-projects');
@@ -60,11 +62,14 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
  async function cachedFinal(id,chat){
   try{const data=JSON.parse(await readFile(fileFor(id),'utf8'));if(data.chat!==chat||!Array.isArray(data.files)||!data.files.length)return null;return data.files;}catch{return null;}
  }
- function prune(){for(const [k,v] of jobs)if(v.status!=='running'&&now()-v.updated>3600000){jobs.delete(k);if(v.file&&!env.NEXORA_TELEGRAM_ORDER_DIR)void rm(v.file,{force:true}).catch(()=>{});/* Keep the original draft available after the in-memory preview expires. */}for(const [k,v] of rates)if(now()-v.at>3600000)rates.delete(k);}
+ const editor=mountPaidEditor(app,{directory,secret,payment,cachedFinal,rebuild:rebuildEditedProject,enabled:configured&&payment.enabled&&typeof rebuildEditedProject==='function',now});
+ const catalog=mountExampleCatalog(app,{directory,generateProject,personalizeDraft,now});
+ const completed=async(id,chat,files)=>({status:'completed',progress:100,files,editorUrl:await editor.link(id,chat)});
+ function prune(){for(const [k,v] of jobs)if(v.status!=='running'&&now()-v.updated>3600000){jobs.delete(k);/* Paid files are retained alongside their editor snapshot. Configure a persistent order directory for restart durability. *//* Keep the original draft available after the in-memory preview expires. */}for(const [k,v] of rates)if(now()-v.at>3600000)rates.delete(k);}
  function rate(chat){const r=rates.get(chat)||{at:now(),n:0};if(++r.n>2)throw err(429);rates.set(chat,r);}
  function start(key,chat,topic,params,preview,draft){
   const existing=jobs.get(key);if(existing){if(existing.chat!==chat||existing.topic!==topic)throw err(404);if(existing.status!=='failed')return existing;}
-  if(running>=1||jobs.size>=20)throw err(429);
+  if(running>=1||catalog.isRunning()||jobs.size>=20)throw err(429);
   if(preview&&!existing)rate(chat);
   const j={chat,topic,status:'running',progress:0,message:'Готовим проект',updated:now()};jobs.set(key,j);running++;
   const progress=(n,_s,m)=>{j.progress=n;j.message=m;j.updated=now();};
@@ -76,11 +81,11 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
    }
    return generateProject(body,progress,plan=>saveDraft(key.slice(2),j,plan));
   })
-   .then(async r=>{if(preview){if(!Array.isArray(r.lockedFiles)||!completeTelegramFiles(r.lockedFiles,'blur')||r.lockedFiles.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||!f.base64))throw err(502);j.lockedFiles=r.lockedFiles;}else{if(!completeTelegramFiles(r.files,'no_blur'))throw err(502);await saveFinal(key.slice(2),j,r.files);}j.status='completed';j.progress=100;j.message='Материалы готовы';})
+   .then(async r=>{if(preview){if(!Array.isArray(r.lockedFiles)||!completeTelegramFiles(r.lockedFiles,'blur')||r.lockedFiles.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||!f.base64))throw err(502);j.lockedFiles=r.lockedFiles;}else{if(!completeTelegramFiles(r.files,'no_blur'))throw err(502);await editor.initialize(key.slice(2),j.chat,draft);await saveFinal(key.slice(2),j,r.files);}j.status='completed';j.progress=100;j.message='Материалы готовы';})
    .catch(e=>{console.warn('[telegram-project-generation]',preview?'preview':'final',Number(e?.status)||500,e?.name||'Error');j.status='failed';j.message='Не удалось завершить генерацию';}).finally(()=>{j.updated=now();running--;});
   return j;
  }
- const statusOf=async(j,preview)=>({status:j.status,progress:j.progress,message:j.message,...(j.status==='completed'?(preview?{lockedFiles:j.lockedFiles}:{files:JSON.parse(await readFile(j.file,'utf8')).files}):{})});
+ const statusOf=async(j,preview)=>({status:j.status,progress:j.progress,message:j.message,...(j.status==='completed'?(preview?{lockedFiles:j.lockedFiles}:{files:JSON.parse(await readFile(j.file,'utf8')).files,editorUrl:await editor.link(j.file.slice(directory.length+1,-5),j.chat)}):{})});
  const lookup=(key,chat)=>{const j=jobs.get(key);if(!j||j.chat!==chat)throw err(404);return j;};
  app.post('/internal/telegram-project',async(req,res)=>{
   res.set('Cache-Control','no-store');
@@ -90,6 +95,8 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
    const {action,chat,order,id,bot}=req.body||{};
    if(action==='health')return res.json({ok:true,paymentEnabled:payment.enabled});
    if(!tg(chat))throw err(400);
+   if(action==='catalog-generate'){if(running)throw err(429);return res.json(await catalog.start(req.body.slug));}
+   if(action==='editor-link'){const p=await payment.status(chat,id);if(!p.paid)throw err(402);if(!await cachedFinal(id,chat))throw err(404);const editorUrl=await editor.link(id,chat);if(!editorUrl)throw err(404);return res.json({editorUrl});}
    if(!action?.startsWith('preview-')&&!payment.enabled)throw err(503,'payment_not_configured');
    prune();
    if(action==='preview-start'){const topic=topicOf(req.body.topic);if(!uuid.test(order||'')||topic.length<2)throw err(400);return res.json(await statusOf(start('p:'+order,chat,topic,{},true),true));}
@@ -98,7 +105,7 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
    if(action==='payment-status')return res.json(await payment.status(chat,id));
    if(action==='final-start'){
     const p=await payment.status(chat,id);if(!p.paid)throw err(402);
-    const saved=await cachedFinal(id,chat);if(saved)return res.json({status:'completed',progress:100,files:saved});
+    const saved=await cachedFinal(id,chat);if(saved)return res.json(await completed(id,chat,saved));
     const q=req.body.params||{},bounded=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
     const params={firstName:bounded(q.firstName,60),lastName:bounded(q.lastName,60),className:bounded(q.className,30),school:bounded(q.school,100),extraRequirements:bounded(q.extraRequirements,1200)};
     const existing=jobs.get('f:'+id);
@@ -112,7 +119,7 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
     const j=jobs.get('f:'+id);if(j&&j.chat!==chat)throw err(404);
     if(j&&j.status!=='completed')return res.json(await statusOf(j,false));
     const p=await payment.status(chat,id);if(!p.paid)throw err(402);
-    const saved=await cachedFinal(id,chat);if(saved)return res.json({status:'completed',progress:100,files:saved});
+    const saved=await cachedFinal(id,chat);if(saved)return res.json(await completed(id,chat,saved));
     throw err(404);
    }
    throw err(400);

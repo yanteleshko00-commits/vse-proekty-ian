@@ -65,7 +65,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}}),
   deleteMessage:(chat,messageId)=>api('deleteMessage',{chat_id:chat,message_id:messageId})
  }):null;
- const menuPayload=(chat,text)=>({chat_id:chat,text,reply_markup:{keyboard:[[{text:'🚀 Создать проект'}],[{text:'👤 Мой профиль'},{text:'📈 Заработать'}],[{text:'💳 Стоимость проекта'},{text:'📢 Новости'}],[{text:'❓ Помощь'},{text:'📷 Сканировать QR'}]],resize_keyboard:true,is_persistent:true,one_time_keyboard:false}});
+ const menuPayload=(chat,text)=>({chat_id:chat,text,reply_markup:{keyboard:[[{text:'🚀 Создать проект'}],[{text:'📚 Примеры проектов'}],[{text:'👤 Мой профиль'},{text:'📈 Заработать'}],[{text:'💳 Стоимость проекта'},{text:'📢 Новости'}],[{text:'❓ Помощь'},{text:'📷 Сканировать QR'}]],resize_keyboard:true,is_persistent:true,one_time_keyboard:false}});
  // Every studio action below is reached only after a fresh subscription check.
  const studioMenu=generation?createTelegramStudioMenu({...generation,checkoutOnly:!!projectFlow||env.RENDER==='true'||env.NEXORA_TELEGRAM_PROJECT_CHECKOUT==='1',now,sendMenu:(chat,text)=>api('sendMessage',menuPayload(chat,text)),sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}}),sendFile}):null;
  const botCommands=studioMenu?[...commands,...[
@@ -195,6 +195,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
     return reply(200);
    }
    if(cb?.data==='qr'||(!cb&&route(m.text)==='qr')){await api('sendMessage',{chat_id:m.chat.id,text:'📷 Откройте сканер и наведите камеру на QR-код входа NEXORA. Подтверждайте только свой вход. После сканирования нажмите «Подтвердить мой вход» — браузер войдёт автоматически.',reply_markup:{keyboard:[[{text:'📷 Сканировать QR',web_app:{url:SITE+'/telegram-qr'}}]],resize_keyboard:true,one_time_keyboard:false}});return reply(200);}
+   if(!cb&&(m.text==='📚 Примеры проектов'||/^\/examples(?:@[a-z0-9_]+)?\s*$/i.test(m.text||''))){await loginScreen(m.chat.id,'📚 Реальные демонстрационные проекты, созданные NEXORA. Откройте каталог и посмотрите презентации и продукты.',[[{text:'Открыть каталог',url:'https://vse-proekty-ian.onrender.com/project-examples.html'}]]);return reply(200);}
    if(projectFlow&&await projectFlow.handle({chatId:m.chat.id,text:m.text,callback:cb?.data}))return reply(200);
    if(studioMenu&&await studioMenu.handle({chatId:m.chat.id,text:m.text,callback:cb?.data,replyMenu:fast?(chat,text)=>fastMessage(menuPayload(chat,text)):undefined,updateId:u.update_id,name:[from.first_name,from.last_name].filter(x=>typeof x==='string').join(' ').slice(0,120)}))return reply(200);
    const name=cb?(Object.hasOwn(screens,cb.data)?cb.data:'help'):route(m.text);

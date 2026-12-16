@@ -21,7 +21,7 @@ const telegramGeneratorsEnabled=process.env.NEXORA_TELEGRAM_GENERATORS==='1';
 const telegramProjectClient=createTelegramProjectClient();
 const telegramStudioClient=createTelegramStudioClient({services:serviceUrls,localOrigin:()=> 'http://127.0.0.1:'+port,makeCookie:a=>{if(sessionSecret.length<32)throw Error('session not configured');return makeSessionCookie(a.user,a.usage,null,a.sessionId);}});
 const telegramUserBot=createTelegramUserBot({
- admin:createTelegramAdmin({authOrigin:()=>authBase,resolveAccount:(telegramId,updateId)=>authSessionCall('/v1/internal/telegram/session',{telegramId,updateId}),revokeAccount:a=>authSessionCall('/v1/internal/session/revoke',{userId:a.user.id,sessionId:a.sessionId})}),
+ admin:createTelegramAdmin({catalogRequest:telegramProjectClient,authOrigin:()=>authBase,resolveAccount:(telegramId,updateId)=>authSessionCall('/v1/internal/telegram/session',{telegramId,updateId}),revokeAccount:a=>authSessionCall('/v1/internal/session/revoke',{userId:a.user.id,sessionId:a.sessionId})}),
  confirmLogin:body=>authSessionCall('/v1/internal/telegram-login/confirm',body),
  confirmLink:telegramGeneratorsEnabled?body=>authSessionCall('/v1/internal/telegram-link/confirm',body):null,
  generation:telegramGeneratorsEnabled?{

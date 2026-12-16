@@ -3,10 +3,11 @@ import {randomBytes} from 'node:crypto';
 import {visitorSnapshot} from './visitor-analytics.js';
 const button=(text,callback_data)=>({text,callback_data});
 const menu=[[button('📊 Сводка','nxadm:stats'),button('👥 Пользователи','nxadm:users')],[button('💳 Платежи','nxadm:payments'),button('🟢 Онлайн','nxadm:online')],[{text:'🔐 Полная админ-панель',url:'https://nexora-lobby.onrender.com/developer'}]];
+menu.push([button('📚 Каталог проектов','nxadm:catalog')]);
 const back=[[button('← Админ-меню','nxadm:menu')]];
 const clean=(value,max=65)=>String(value??'').replace(/[\u0000-\u001f\u007f]/g,' ').slice(0,max);
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-export function createTelegramAdmin({env=process.env,resolveAccount,revokeAccount,authOrigin,fetcher=fetch,visitors=visitorSnapshot}={}){
+export function createTelegramAdmin({env=process.env,resolveAccount,revokeAccount,authOrigin,catalogRequest,fetcher=fetch,visitors=visitorSnapshot}={}){
  const approvals=new Map();
  async function request(path,body){
   const key=String(env.NEXORA_CONSOLE_SECRET||'');
@@ -34,6 +35,8 @@ export function createTelegramAdmin({env=process.env,resolveAccount,revokeAccoun
    else {for(const [key,value] of approvals)if(value.chatId===chatId)approvals.delete(key);}
    if(action.startsWith('confirm')&&!approved){await send(chatId,'Требуется новое подтверждение.',back);return true;}
    if(action==='menu'){await send(chatId,'🛡 NEXORA • Администратор\nВыберите раздел.',menu);return true;}
+   if(action==='catalog'){await send(chatId,'📚 Создать новый демонстрационный проект без данных покупателей. Выберите тему. Повторное нажатие проверит статус.',[[button('Экология','nxadm:catalog:ecology')],[button('ИИ в жизни','nxadm:catalog:technology')],[button('Сон и учёба','nxadm:catalog:health')],[{text:'Открыть каталог',url:'https://vse-proekty-ian.onrender.com/project-examples.html'}],...back]);return true;}
+   if(/^catalog:(ecology|technology|health)$/.test(action)){if(typeof catalogRequest!=='function')throw Error('unavailable');const r=await catalogRequest('catalog-generate',chatId,{slug:action.split(':')[1]});await send(chatId,r.status==='completed'?'✅ Реальный пример опубликован.':'⏳ Генерация демонстрационного проекта запущена. Нажмите тему снова для проверки.',[[button('← Каталог','nxadm:catalog')]]);return true;}
    if(action==='online'){
     const v=visitors(),t=v.totals||{};await send(chatId,'🟢 Посещаемость\nАктивных браузеров: '+(t.online??0)+'\nГостей: '+(t.guests??0)+'\nС аккаунтом: '+(t.registered??0)+'\nПросмотров за 24 часа: '+(t.views24h??0)+'\n\n'+(v.sites||[]).map(s=>clean(s.name)+': '+s.online).join('\n')+'\n\nДанные текущего процесса, не уникальные люди.',back);return true;
    }

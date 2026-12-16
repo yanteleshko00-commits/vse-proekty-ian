@@ -7,6 +7,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fail=(status,code='telegram_project_unavailable')=>Object.assign(Error(code),{status,code});
 const btn=(text,callback_data)=>({text,callback_data});
 const payRows=id=>[[btn('✅ Проверить оплату','tp_check_'+id)]];
+const editorRows=(id,url)=>{try{const u=new URL(url);if(u.origin==='https://vse-proekty-ian.onrender.com'&&u.pathname==='/project-editor.html'&&!u.search&&/^#[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(u.hash))return [[{text:'✏️ Онлайн-редактор проекта',url:u.href}],[btn('🔄 Обновить ссылку редактора','tp_editor_'+id)]];}catch{}return [];};
 const fields=[['className','В каком вы классе?',30],['fullName','Введите имя и фамилию автора.',120],['school','Введите название школы.',100],['extraRequirements','Дополнительные пожелания? Добавим их в документ как примечание, без изменения готового проекта.',1200]];
 export function createTelegramProjectClient({env=process.env,fetcher=fetch}={}){
  const key=env.NEXORA_LOBBY_BILLING_KEY||'';
@@ -75,13 +76,13 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   const f=fields[s.index];
   await say(chat,f[1],[[btn('Пропустить','tp_skip_'+s.id+'_'+s.index)]]);
  }
- async function deliver(chat,files,id){
+ async function deliver(chat,files,id,editorUrl){
   const selected=selectFinalTelegramFiles(files);
   let failed=0,sent=0;
   for(const f of selected){try{await sendFile(chat,f.name,f.bytes);sent++;}catch{failed++;}}
   if(!sent)throw fail(502);
   await clearProgress(chat);
-  await say(chat,failed?'⚠️ Отправлено '+sent+' из 4 файлов. Нажмите проверку оплаты для повторной доставки.':'🎉 Ваш персональный проект готов! Все 4 материала доступны без размытия: текст проекта (Word), проектный продукт (PDF), презентация (PowerPoint) и текст защиты (PDF).',payRows(id));
+  await say(chat,failed?'⚠️ Отправлено '+sent+' из 4 файлов. Нажмите проверку оплаты для повторной доставки.':'🎉 Ваш персональный проект готов! Все 4 материала доступны без размытия: текст проекта (Word), проектный продукт (PDF), презентация (PowerPoint) и текст защиты (PDF).',[...editorRows(id,editorUrl),...(failed||!editorRows(id,editorUrl).length?payRows(id):[])]);
  }
  async function finish(chat,s){
   const [firstName='',...last]=(s.answers.fullName||'').split(/\s+/);
@@ -89,7 +90,7 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   set(chat,{...s,step:'final'});
   const started=await request('final-start',chat,{id:s.id,params});
   const j=await poll(chat,'final-status',{id:s.id},started);
-  await deliver(chat,j.files,s.id);set(chat,{step:'done',id:s.id});
+  await deliver(chat,j.files,s.id,j.editorUrl);set(chat,{step:'done',id:s.id});
  }
  async function check(chat,id){
   const p=await request('payment-status',chat,{id});
@@ -98,8 +99,8 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   // payment ID still lets the user recover the questionnaire without a new charge.
   let existing=null;
   try{existing=await request('final-status',chat,{id});}catch(e){if(e.status!==404)throw e;}
-  if(existing?.status==='completed'){await deliver(chat,existing.files,id);set(chat,{step:'done',id});return;}
-  if(existing?.status==='running'){const j=await poll(chat,'final-status',{id},existing);await deliver(chat,j.files,id);set(chat,{step:'done',id});return;}
+  if(existing?.status==='completed'){await deliver(chat,existing.files,id,existing.editorUrl);set(chat,{step:'done',id});return;}
+  if(existing?.status==='running'){const j=await poll(chat,'final-status',{id},existing);await deliver(chat,j.files,id,j.editorUrl);set(chat,{step:'done',id});return;}
   const old=get(chat);
   if(old?.step==='final'&&old.id===id&&old.answers){await finish(chat,old);return;}
   const s=old?.step==='questions'&&old.id===id?old:set(chat,{step:'questions',id,index:0,answers:{}});
@@ -117,7 +118,7 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
    set(chat,{step:'topic'});await say(chat,'📚 Напишите тему школьного проекта.');return true;
   }
   if(ours){
-   const m=/^tp_(pay|check|skip|retry)_([a-f0-9-]{36})(?:_([0-3]))?$/i.exec(callback);
+   const m=/^tp_(pay|check|skip|retry|editor)_([a-f0-9-]{36})(?:_([0-3]))?$/i.exec(callback);
    if(!m||!uuid.test(m[2]))return true;
    const [,action,id,index]=m;
    if(index!==undefined&&action!=='skip')return true;
@@ -131,6 +132,7 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
      await say(chat,'✨ Персональный проект — 299 ₽ за все 4 материала.\n\nОдин платёж, без подписки. Оплата через ЮKassa. После оплаты вернитесь в бот и нажмите «Проверить оплату», чтобы продолжить.',[...(p.url?[[{text:'Получить проект — 299 ₽',url:p.url}]]:[]),...payRows(p.id)]);
     },[[btn('Повторить','tp_pay_'+id)]]);return true;
    }
+   if(action==='editor'){run(chat,async()=>{const r=await request('editor-link',chat,{id});const rows=editorRows(id,r.editorUrl);if(!rows.length)throw fail(404);await say(chat,'✏️ Откройте онлайн-редактор своего оплаченного проекта. Ссылка действует 24 часа.',rows);});return true;}
    if(action==='check'){run(chat,()=>check(chat,id),payRows(id));return true;}
    if(action==='skip'&&s?.step==='questions'&&s.id===id&&(index===String(s.index)||(index===undefined&&s.index===3))){
     const f=fields[s.index];if(!f)return true;
