@@ -65,13 +65,13 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
  const editor=mountPaidEditor(app,{directory,secret,payment,cachedFinal,rebuild:rebuildEditedProject,enabled:configured&&payment.enabled&&typeof rebuildEditedProject==='function',now});
  const catalog=mountExampleCatalog(app,{directory,generateProject,personalizeDraft,now});
  const completed=async(id,chat,files)=>({status:'completed',progress:100,files,editorUrl:await editor.link(id,chat)});
- function prune(){for(const [k,v] of jobs)if(v.status!=='running'&&now()-v.updated>3600000){jobs.delete(k);/* Paid files are retained alongside their editor snapshot. Configure a persistent order directory for restart durability. *//* Keep the original draft available after the in-memory preview expires. */}for(const [k,v] of rates)if(now()-v.at>3600000)rates.delete(k);}
+ function prune(){for(const [k,v] of jobs)if(v.status!=='running'&&now()-v.updated>3600000){jobs.delete(k);/* Paid files remain for the editor until the deployment's storage is reset. *//* Keep the original draft available after the in-memory preview expires. */}for(const [k,v] of rates)if(now()-v.at>3600000)rates.delete(k);}
  function rate(chat){const r=rates.get(chat)||{at:now(),n:0};if(++r.n>2)throw err(429);rates.set(chat,r);}
  function start(key,chat,topic,params,preview,draft){
   const existing=jobs.get(key);if(existing){if(existing.chat!==chat||existing.topic!==topic)throw err(404);if(existing.status!=='failed')return existing;}
   if(running>=1||catalog.isRunning()||jobs.size>=20)throw err(429);
   if(preview&&!existing)rate(chat);
-  const j={chat,topic,status:'running',progress:0,message:'Готовим проект',updated:now()};jobs.set(key,j);running++;
+  const j={id:key.slice(2),chat,topic,status:'running',progress:0,message:'Готовим проект',updated:now()};jobs.set(key,j);running++;
   const progress=(n,_s,m)=>{j.progress=n;j.message=m;j.updated=now();};
   void Promise.resolve().then(async()=>{
    const body={topic,slidesCount:12,style:'',productType:'',...params};
@@ -81,11 +81,11 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
    }
    return generateProject(body,progress,plan=>saveDraft(key.slice(2),j,plan));
   })
-   .then(async r=>{if(preview){if(!Array.isArray(r.lockedFiles)||!completeTelegramFiles(r.lockedFiles,'blur')||r.lockedFiles.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||!f.base64))throw err(502);j.lockedFiles=r.lockedFiles;}else{if(!completeTelegramFiles(r.files,'no_blur'))throw err(502);await editor.initialize(key.slice(2),j.chat,draft);await saveFinal(key.slice(2),j,r.files);}j.status='completed';j.progress=100;j.message='Материалы готовы';})
+   .then(async r=>{if(preview){if(!Array.isArray(r.lockedFiles)||!completeTelegramFiles(r.lockedFiles,'blur')||r.lockedFiles.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||!f.base64))throw err(502);j.lockedFiles=r.lockedFiles;}else{if(!completeTelegramFiles(r.files,'no_blur'))throw err(502);await saveFinal(key.slice(2),j,r.files);try{await editor.initialize(key.slice(2),j.chat,draft);}catch(e){console.warn('[paid-editor-initialize]',e?.name||'Error');}}j.status='completed';j.progress=100;j.message='Материалы готовы';})
    .catch(e=>{console.warn('[telegram-project-generation]',preview?'preview':'final',Number(e?.status)||500,e?.name||'Error');j.status='failed';j.message='Не удалось завершить генерацию';}).finally(()=>{j.updated=now();running--;});
   return j;
  }
- const statusOf=async(j,preview)=>({status:j.status,progress:j.progress,message:j.message,...(j.status==='completed'?(preview?{lockedFiles:j.lockedFiles}:{files:JSON.parse(await readFile(j.file,'utf8')).files,editorUrl:await editor.link(j.file.slice(directory.length+1,-5),j.chat)}):{})});
+ const statusOf=async(j,preview)=>({status:j.status,progress:j.progress,message:j.message,...(j.status==='completed'?(preview?{lockedFiles:j.lockedFiles}:{files:JSON.parse(await readFile(j.file,'utf8')).files,editorUrl:await editor.link(j.id,j.chat)}):{})});
  const lookup=(key,chat)=>{const j=jobs.get(key);if(!j||j.chat!==chat)throw err(404);return j;};
  app.post('/internal/telegram-project',async(req,res)=>{
   res.set('Cache-Control','no-store');

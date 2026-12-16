@@ -77,11 +77,11 @@ export function mountPaidEditor(app,{directory,secret,payment,cachedFinal,rebuil
    const paid=await payment.status(p.chat,p.id);if(!paid.paid)throw error(402);
    const action=req.body?.action;
    if(action==='save'){if(busy.has(key)||busy.size>=1)throw error(429);busy.add(key);active=key;}
-   const d=await load(key,p.chat);if(!d||!await cachedFinal(key,p.chat))throw error(404);
+   const d=await load(key,p.chat);if(!d)throw error(404);const originalFiles=await cachedFinal(key,p.chat);if(!originalFiles)throw error(404);
    if(action==='load')return res.json({title:d.plan.title,revision:d.revision,fields:editorFields(d.plan).map(({apply,...r})=>r),downloads:editorDownloads});
    if(action==='download'){
     const name=req.body.name;if(!editorDownloads.includes(name))throw error(400);
-    const files=d.files||await cachedFinal(key,p.chat),f=files?.find(x=>x.name===name);if(!f)throw error(404);
+    const files=d.files||originalFiles,f=files?.find(x=>x.name===name);if(!f)throw error(404);
     res.set({'Content-Type':f.mime||'application/octet-stream','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(name)});return res.send(Buffer.from(f.base64,'base64'));
    }
    if(action!=='save')throw error(400);
