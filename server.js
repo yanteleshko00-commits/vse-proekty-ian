@@ -326,6 +326,10 @@ function configuredAIProviders() {
   const geminiApiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY;
   // Every configured provider is attempted independently in the parallel competition.
   if (geminiApiKey) providers.push({ name: 'Google Gemini', type: 'gemini', key: geminiApiKey, model: process.env.GEMINI_MODEL || 'gemini-3.8-flash' });
+  // Pallas is an unverified third-party router. Explicit opt-in is required.
+  if (process.env.PALLAS_ENABLED === '1' && process.env.PALLAS_API_KEY?.trim()) {
+    providers.push({ name: 'Pallas', type: 'openai-compatible', key: process.env.PALLAS_API_KEY.trim(), baseURL: 'https://router.pallass.store/v1', model: process.env.PALLAS_MODEL?.trim() || 'gpt-6.2-sol' });
+  }
   if (process.env.OPENROUTER_API_KEY) providers.push({ name: 'OpenRouter Free', type: 'openai-compatible', key: process.env.OPENROUTER_API_KEY, baseURL: 'https://openrouter.ai/api/v1', model: process.env.OPENROUTER_MODEL || 'openrouter/free', freeOnly: true });
   if (process.env.GROQ_API_KEY) providers.push({ name: 'Groq', type: 'openai-compatible', key: process.env.GROQ_API_KEY, baseURL: 'https://api.groq.com/openai/v1', model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b' });
   if(String(process.env.NEXORA_CHAT_INTERNAL_TOKEN||'').length>=32)providers.unshift({name:'DeepSeek',type:'deepseek-proxy',model:'deepseek-flash'});
@@ -428,7 +432,7 @@ async function callAIProvider(provider, instructions, input, jsonMode, timeout, 
     let retriedWithoutJsonMode = false;
     // OpenRouter's free router can select a model that does not implement JSON mode.
     // Retry at most once without response_format; extractJson still validates the result.
-    if (!response.ok && provider.name === 'OpenRouter Free' && jsonMode && [400, 404, 422].includes(response.status)) {
+    if (!response.ok && ['OpenRouter Free', 'Pallas'].includes(provider.name) && jsonMode && [400, 404, 422].includes(response.status)) {
       const fallbackBody = { ...requestBody };
       delete fallbackBody.response_format;
       retriedWithoutJsonMode = true;
@@ -445,7 +449,7 @@ async function callAIProvider(provider, instructions, input, jsonMode, timeout, 
         : '';
     // Some free routed models return HTTP 200 but no content when JSON mode is requested.
     // Retry once without response_format before treating that provider as unavailable.
-    if ((!response.ok || !output.trim()) && provider.name === 'OpenRouter Free' && jsonMode && !retriedWithoutJsonMode) {
+    if ((!response.ok || !output.trim()) && ['OpenRouter Free', 'Pallas'].includes(provider.name) && jsonMode && !retriedWithoutJsonMode) {
       const retryBody = { ...requestBody };
       retriedWithoutJsonMode = true;
       delete retryBody.response_format;
@@ -460,7 +464,7 @@ async function callAIProvider(provider, instructions, input, jsonMode, timeout, 
           ? message.content.map(part => typeof part === 'string' ? part : (part?.text || '')).join('')
           : '';
     }
-    if (!response.ok) throw Object.assign(new Error(provider.name + ': ' + providerErrorMessage(data, response.status)),{status:response.status});
+    if (!response.ok) throw Object.assign(new Error(provider.name + ': ' + (provider.name === 'Pallas' ? 'HTTP ' + response.status : providerErrorMessage(data, response.status))),{status:response.status});
     if (!output.trim()) {
       const finishReason = data.choices?.[0]?.finish_reason;
       throw new Error(provider.name + ': пустой ответ от модели' + (finishReason ? ' (finish_reason: ' + finishReason + ')' : '') + '.');
@@ -596,7 +600,7 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
   };
   const attempts = [];
   // Keep DeepSeek first, then Alice/Gemini, then the remaining configured services.
-  const rank = p => p.taskPriority === 0 ? 0 : p.name === 'DeepSeek' ? 1 : p.name==='Muse AI'?2:p.type === 'gemini' ? 3 : p.name === 'OpenAI' ? 4 : p.type.startsWith('alice') ? 4 : 5;
+  const rank = p => p.taskPriority === 0 ? 0 : p.name === 'DeepSeek' ? 1 : p.name==='Muse AI'?2:p.type === 'gemini' ? 3 : p.name === 'Pallas' ? 3.5 : p.name === 'OpenAI' ? 4 : p.type.startsWith('alice') ? 4 : 5;
   const ordered = [...providers].sort((a,b) => rank(a)-rank(b)).slice(0,4);
   // Hedge slow requests instead of dividing the deadline between sequential attempts.
   // The preferred provider gets a short head start; every backup gets the remaining
@@ -627,7 +631,7 @@ async function aiJson(instructions, payload, timeout = REQUEST_TIMEOUT_MS, task 
       || 'Провайдеры не успели ответить в отведённое время.';
     const safeReasons = failures.map(attempt => {
       let detail = cleanText(attempt.error || 'неизвестная ошибка', 180);
-      for (const secret of [process.env.OPENAI_API_KEY, process.env.GEMINI_API_KEY, process.env.OPENROUTER_API_KEY, process.env.GROQ_API_KEY, process.env.DEEPSEEK_API_KEY, process.env.MUSE_API_KEY, process.env.MISTRAL_API_KEY, process.env.ANTHROPIC_API_KEY, process.env.CLOUDFLARE_API_TOKEN, process.env.ALICE_INTERNAL_TOKEN].filter(Boolean)) {
+      for (const secret of [process.env.OPENAI_API_KEY, process.env.PALLAS_API_KEY, process.env.GEMINI_API_KEY, process.env.OPENROUTER_API_KEY, process.env.GROQ_API_KEY, process.env.DEEPSEEK_API_KEY, process.env.MUSE_API_KEY, process.env.MISTRAL_API_KEY, process.env.ANTHROPIC_API_KEY, process.env.CLOUDFLARE_API_TOKEN, process.env.ALICE_INTERNAL_TOKEN].filter(Boolean)) {
         detail = detail.split(secret).join('[ключ скрыт]');
       }
       return attempt.provider + ': ' + detail;
