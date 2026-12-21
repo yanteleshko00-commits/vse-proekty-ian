@@ -36,7 +36,13 @@ export async function lockedDeckPlan(plan,sharp){
    const {notes,imageUrl,imageCredit,...visible}=s;
    slides.push(visible);
   }else{
-   const raster=await lockedRaster(sharp,Buffer.from(lockedSlideSvg(s,plan.theme,i)),960,540);
+   let source=Buffer.from(lockedSlideSvg(s,plan.theme,i));
+   if(Buffer.isBuffer(s.imageBytes)){
+    // Composite before destructive blur. The source photo must never enter preview media.
+    const picture=await sharp(s.imageBytes).resize(322,340,{fit:'cover'}).png().toBuffer();
+    source=await sharp(source).composite([{input:picture,top:112,left:604}]).png().toBuffer();
+   }
+   const raster=await lockedRaster(sharp,source,960,540);
    slides.push({type:'text',telegramLockedRaster:raster});
   }
  }

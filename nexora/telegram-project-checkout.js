@@ -37,7 +37,20 @@ export function createTelegramProjectPayment({env=process.env,fetcher=fetch}={})
   return {...info,url};
  }
  async function status(chat,id){if(!tg(chat)||!uuid.test(id||''))throw err(400);const p=await request('/'+id);if(p.id!==id)throw err(502);return verify(p,chat);}
- return {enabled,create,status};
+ // Read-only check of the actual shop. Never create a test invoice on live credentials.
+ async function checkShop(){
+  if(!enabled)return 'not_configured';
+  try{
+   const r=await fetcher('https://api.yookassa.ru/v3/me',{method:'GET',redirect:'error',
+    headers:{Authorization:'Basic '+Buffer.from(shop+':'+key).toString('base64')},
+    signal:AbortSignal.timeout(8000)});
+   if(!r.ok)return [401,403].includes(r.status)?'auth_failed':'unavailable';
+   const account=await r.json();
+   if(String(account?.account_id)!==shop||account.test!==false)return 'wrong_shop';
+   return account.status==='enabled'?'verified':'not_enabled';
+  }catch{return 'unavailable';}
+ }
+ return {enabled,create,status,checkShop};
 }
 // No public/gateway routes: trusted lobby only, with existing server-to-server billing key.
 export function mountTelegramProjectCheckout(app,{generateProject,personalizeDraft,rebuildEditedProject,sharp,env=process.env,fetcher=fetch,now=Date.now}){
@@ -46,6 +59,9 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
  const directory=env.NEXORA_TELEGRAM_ORDER_DIR||join(tmpdir(),'nexora-telegram-paid-projects');
  const configured=env.NEXORA_TELEGRAM_PROJECT_CHECKOUT==='1'&&env.NEXORA_LOBBY_BILLING_ONLY==='1'&&secret.length>=32;
  if(env.NEXORA_TELEGRAM_PROJECT_CHECKOUT==='1')console.info('[telegram-project-readiness] endpoint='+configured+' checkout='+payment.enabled);
+ if(configured&&env.NEXORA_AMVERA_BOT==='1'&&payment.enabled){
+  void payment.checkShop().then(status=>console.info('[telegram-project] shop='+status));
+ }
  const fileFor=id=>join(directory,id+'.json');
  const draftFor=id=>join(directory,id+'.draft');
  async function saveDraft(id,j,plan){

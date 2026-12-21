@@ -1,3 +1,4 @@
+import {subjects as shortSubjects,articlePhoto,natureScene,photoId,safePhoto,userAgent} from './presentation-photo-search.js';
 import {stripGradeLabel,normalizeDefenseSpeech,defenseSpeechIssues} from './nexora/project-defense-quality.js';
 import {createBilling,mountBilling,verifyBillingReadiness} from './nexora/yookassa-billing.js';
 import {completeTelegramFiles, telegramProjectSections} from './nexora/telegram-project-standard.js';
@@ -33,7 +34,7 @@ import {playableGameHTML,isWebGLGame} from './nexora/game-code.js';
 import {parseGameDesign} from './nexora/game-design.js';
 import {parseGameVerdict} from './nexora/game-review.js';
 import { validateChatRequest, validInternalToken, chatModelProviders, chatPrompt, safeChatFailure, CHAT_POLICY, chatRequestStudio, chatStudioReply, enforceChatReply } from './nexora/chat-core.js';
-import { contentSlideCount, appendProductSlide, imageFrameRatio, imageSearchQueries, imageCandidateScore, isTrustedWikimediaImageUrl } from './presentation-design.js';
+import { contentSlideCount, appendProductSlide, imageFrameRatio, imageCandidateScore } from './presentation-design.js';
 import { presentationQueryKey } from './presentation-query.js';
 
 const app = express();
@@ -684,6 +685,7 @@ const PLANNER_INSTRUCTIONS = `
 - Используй только type из: cover,cards,comparison,stat,process,quote,image,table.
 - Планируй разнообразие композиций как арт-директор: полноэкранная фотография с короткой подписью, крупный тезис + визуальное доказательство, асимметричная фотография, карточки, сравнение, процесс, таблица или инфографика. Выбирай макет по смыслу, а не чередуй типы механически. Один type не должен использоваться более двух раз подряд.
 - Не размещай на каждом слайде изображение в одинаковой правой колонке. Чередуй визуальный центр: фото на всю ширину, слева, справа, сверху, крупная фоновая фотография, схема или крупная типографика.
+- Начинай imageQuery с конкретного предмета или собственного имени из 1–2 слов, например brown bear, solar panels. Описание и ракурс укажи после предмета. Сначала назови главный объект темы на обложке и один характерный пример на втором слайде.
 - Каждый слайд обязан иметь отдельный imageQuery на английском: конкретная фотореалистичная сцена по содержанию именно этого слайда (объект + действие/место/условие + желаемый ракурс). Запросы различаются по объекту, ракурсу и сцене. Не используй один общий запрос для всей темы, логотипы, флаги, клипарт, схемы и изображения с надписями.
 - Для презентации из 12 слайдов ориентир — 7–9 разных тематических фотографий или иллюстраций, включая обложку; остальные слайды — самостоятельные содержательные схемы, сравнения или крупные цифры. Для других размеров ориентируйся на 60–80% слайдов с иллюстрациями, если тема позволяет. Используй один главный объект, нейтральный фон, композицию по правилу третей. Фотография должна быть смысловым доказательством тезиса, а не украшением. Если фото неуместно (например, формула, таблица, точное сравнение), предпочитай схему, данные или типографику.
 - Для каждого type заполняй нужные поля реальным содержанием. Не создавай фиктивные статистические карточки и декоративные диаграммы без данных.
@@ -875,11 +877,13 @@ ${issues.map((issue, i) => `${i + 1}. ${issue}`).join('\n')}
   return raw;
 }
 
-async function commonsImage(query, used, additionalSubjects = [], deadline = Date.now() + 15000, acceptImage = null) {
+async function commonsImage(query, used, additionalSubjects = [], deadline = Date.now() + 15000, acceptImage = null, cache = new Map()) {
   // Wikipedia's public API is accessible to Render; Commons API sometimes
   // responds with HTTP 429 from shared hosting IPs. Keep both as fallbacks.
   const subjects = [query, ...additionalSubjects].filter(Boolean);
-  const queries = [...new Set(subjects.flatMap(value => imageSearchQueries(value)))].slice(0, 8);
+  const queries = [...new Set(subjects.flatMap(shortSubjects))];
+  const main=shortSubjects(query);
+  const local=queries.filter(q=>/[а-яё]/i.test(q));
   const relevance = (title, q, index) => Math.max(imageCandidateScore(title, query, index), imageCandidateScore(title, q, index));
   const endpoints = [
     'https://en.wikipedia.org/w/api.php',
@@ -888,7 +892,8 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
   ];
   for (const [sourceIndex, endpoint] of endpoints.entries()) {
     // Do not repeatedly hammer an already rate-limited Commons endpoint.
-    for (const q of (sourceIndex === 1 ? queries.slice(0, 3) : sourceIndex === 2 ? queries.filter(q => /[а-яё]/i.test(q)).slice(0, 2) : queries.slice(0, 2))) {
+    const requested=sourceIndex===0?main.slice(0,1):sourceIndex===1?queries.slice(0,3):local.slice(0,1);
+    for (const q of requested) {
       const remaining = deadline - Date.now();
       if (remaining < 500) return null;
       try {
@@ -896,21 +901,22 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
         url.search = new URLSearchParams({
           action: 'query', generator: 'search', gsrsearch: q,
           gsrnamespace: '6', gsrlimit: '15', prop: 'imageinfo',
-          iiprop: 'url|mime|size', iiurlwidth: '1600', format: 'json'
+          iiprop: 'url|mime|size', iiurlwidth: '1280', format: 'json'
         }).toString();
-        const res = await withTimeout(fetch(url, {
-          headers: {
-            'User-Agent': 'NEXORA/1.3 (https://vse-proekty-ian.onrender.com; educational presentations)',
-            'Accept': 'application/json'
-          },
-          signal: AbortSignal.timeout(Math.min(5500, remaining))
-        }), Math.min(6000, remaining), 'Поиск изображения');
-        if (!res.ok) {
-          console.warn('[image-source] ' + url.hostname + ' HTTP ' + res.status);
-          if (res.status === 429) break;
-          continue;
-        }
-        const data = await res.json();
+        // Share public search results for repeated subjects within this deck only.
+        const cacheKey=url.href;
+        if(!cache.has(cacheKey))cache.set(cacheKey,(async()=>{
+          const res=await fetch(url,{headers:{'User-Agent':userAgent,'Accept':'application/json'},
+            redirect:'error',signal:AbortSignal.timeout(Math.min(3600,remaining))});
+          if(!res.ok){
+            console.warn('[image-source] '+url.hostname+' HTTP '+res.status);
+            return {status:res.status};
+          }
+          return {data:await res.json()};
+        })());
+        const {status,data}=await cache.get(cacheKey);
+        if(status===429)break;
+        if(!data)continue;
         const pages = Object.values(data.query?.pages || {});
         // Select meaningful real photographs, not flags, icons, diagrams or PDFs.
         pages.sort((a, b) => {
@@ -928,16 +934,16 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
           if (Date.now() >= deadline - 500) return null;
           const info = page.imageinfo?.[0];
           const candidate = info?.thumburl || info?.url;
-          if (!candidate || !isTrustedWikimediaImageUrl(candidate)) continue;
-          if (used.has(candidate)) continue;
+          if (!candidate || !safePhoto(candidate)) continue;
+          if (used.has(candidate)||used.has(photoId(candidate))) continue;
           if (!['image/jpeg', 'image/png'].includes(info?.mime || '')) continue;
           const width = info.thumbwidth || info.width, height = info.thumbheight || info.height;
           if (width && height && (Math.min(width,height)<400 || Math.max(width,height)<800)) continue;
           if (relevance(page.title, q, page.index || 0) <= -50) continue;
-          used.add(candidate);
+          used.add(candidate);used.add(photoId(candidate));
           let downloaded;
           if (acceptImage) {
-            try { downloaded = await acceptImage(candidate); }
+            try { downloaded = await acceptImage(candidate,deadline); }
             catch (err) { console.warn('[image-download]', cleanText(err?.message,150)); continue; }
           }
           return {
@@ -954,15 +960,28 @@ async function commonsImage(query, used, additionalSubjects = [], deadline = Dat
   }
   return null;
 }
-async function downloadImage(url) {
-  const response = await withTimeout(fetch(url, { signal: AbortSignal.timeout(6500) }), 7000, 'Загрузка изображения');
+async function downloadImage(url,until=Date.now()+6500) {
+  if(!safePhoto(url))throw Error('image source rejected');
+  const timeout=Math.min(6500,Math.max(1,until-Date.now()));
+  const response=await fetch(url,{headers:{'User-Agent':userAgent},redirect:'error',signal:AbortSignal.timeout(timeout)});
   if (!response.ok) throw new Error(`Изображение вернуло HTTP ${response.status}`);
   const mime = (response.headers.get('content-type') || '').split(';')[0].trim();
   // Не переименовываем WebP в PNG: это повреждает файл при встраивании в PPTX.
   if (!['image/jpeg', 'image/png', 'image/gif'].includes(mime)) throw new Error('Формат изображения не поддерживается для PPTX');
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) throw new Error('Недопустимый размер изображения');
-  return { bytes, mime };
+  if(Number(response.headers.get('content-length'))>MAX_IMAGE_BYTES){await response.body?.cancel();throw Error('image too large');}
+  const chunks=[];let size=0;
+  for await(const part of response.body){
+    if((size+=part.byteLength)>MAX_IMAGE_BYTES)throw Error('image too large');
+    chunks.push(part);
+  }
+  const bytes=Buffer.concat(chunks,size);
+  // A 200 response may still be a broken file. Fully decode before accepting the candidate.
+  const input=sharp(bytes,{limitInputPixels:24000000,failOn:'warning'});
+  const meta=await input.metadata();
+  if(!['jpeg','png','gif'].includes(meta.format)||meta.width<100||meta.height<100)throw Error('bad image');
+  const normalized=await input.rotate().resize({width:1800,height:1800,fit:'inside',withoutEnlargement:true})
+    .flatten({background:'#ffffff'}).jpeg({quality:91}).toBuffer();
+  return {bytes:normalized,mime:'image/jpeg'};
 }
 function presentationAliceConfig(env=process.env) {
   const token=String(env.ALICE_INTERNAL_TOKEN||'').trim();
@@ -1000,40 +1019,53 @@ async function generateImageBuffer(prompt) {
   const b64 = result.data?.[0]?.b64_json;
   return b64 ? { bytes: Buffer.from(b64, 'base64'), mime: 'image/png',provider:'OpenAI' } : null;
 }
-async function attachImages(plan) {
+export async function attachImages(plan) {
   const used = new Set();
-  const deadline = Date.now() + 75000;
+  for(const s of plan.slides)if(s.imageBytes&&safePhoto(s.imageUrl))used.add(photoId(s.imageUrl));
+  const cache=new Map();
+  const deadline = Date.now() + 63000;
   // Ограниченный пул: не перегружаем Wikimedia и уменьшаем вероятность тайм-аутов.
   // commonsImage резервирует URL в Set сразу после ответа, поэтому повторов меньше.
-  let nextSlide = 0;
-  const workerCount = Math.min(4, plan.slides.length);
-  const workers = Array.from({ length: workerCount }, async () => {
-    while (nextSlide < plan.slides.length && Date.now() < deadline) {
-      const slide = plan.slides[nextSlide++];
-      if (slide.isProductSlide) continue;
-      try {
-        const query = cleanText(slide.imageQuery || slide.title, 180).toLocaleLowerCase('en');
-        const subjects = slide.type === 'cover' ? [plan.title] : [slide.title];
-        const slideDeadline = Math.min(deadline, Date.now() + 24000);
-        let found = await commonsImage(query, used, subjects, Math.min(slideDeadline, Date.now() + 14000), url => downloadImage(url));
-        const alternateQuery = cleanText(slide.title, 180).toLocaleLowerCase('en');
-        if (!found && alternateQuery && alternateQuery !== query && Date.now() < slideDeadline - 1500) {
-          found = await commonsImage(alternateQuery, used, subjects, slideDeadline, url => downloadImage(url));
+  // Let the two visible slides claim their matches before later workers
+  // can reserve the same photos for a fallback. Keep a single deck budget.
+  async function fillRange(start,end){
+    let nextSlide=start;
+    const workerCount = Math.min(4,end-start);
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (nextSlide < end && Date.now() < deadline) {
+        const index=nextSlide++;
+        const slide = plan.slides[index];
+        if (slide.isProductSlide||slide.imageBytes) continue;
+        try {
+          const query = cleanText(slide.imageQuery || slide.title, 180).toLocaleLowerCase('en');
+          const slideDeadline=Math.min(deadline,Date.now()+19600);
+          const first=index<2;
+          let found=await commonsImage(query,used,[slide.title],Math.min(slideDeadline,Date.now()+9200),downloadImage,cache);
+          if(!found)found=await articlePhoto(query,used,slideDeadline,downloadImage);
+          if(!found)found=await articlePhoto(slide.title,used,slideDeadline,downloadImage);
+          // Keep the preview on topic even if an elaborate scene has no photographs.
+          if(!found && (first||Date.now()<slideDeadline-1800)){
+            const themeQuery=plan.slides[0].imageQuery||plan.title;
+            found=await commonsImage(shortSubjects(themeQuery)[0]||plan.title,used,[plan.title],slideDeadline,downloadImage,cache);
+          }
+          if(!found)continue;
+          const image = found.downloaded;
+          slide.imageUrl = found.url;
+          slide.imageCredit = found.credit;
+          slide.imageMime = image.mime;
+          slide.imageBytes = image.bytes;
+        } catch (err) {
+          console.warn('Image lookup failed:', err.message);
         }
-        if (!found || Date.now() >= deadline) continue;
-        const image = found.downloaded;
-        slide.imageUrl = found.url;
-        slide.imageCredit = found.credit;
-        slide.imageMime = image.mime;
-        slide.imageBytes = image.bytes;
-      } catch (err) {
-        console.warn('Image lookup failed:', err.message);
       }
-    }
-  });
-  await Promise.all(workers);
-  const realImageCount = plan.slides.filter(slide => Boolean(slide.imageBytes)).length;
-  console.log(`[images] Найдено реальных изображений: ${realImageCount}/${plan.slides.length}`);
+    });
+    await Promise.all(workers);
+  }
+  const split=Math.min(2,plan.slides.length);
+  await fillRange(0,split);
+  await fillRange(split,plan.slides.length);
+  const realImageCount = plan.slides.filter(slide => !slide.isProductSlide&&Boolean(slide.imageBytes)).length;
+  console.log(`[images] Найдено реальных изображений: ${realImageCount}/${plan.slides.filter(s=>!s.isProductSlide).length}`);
   // Alice is used only for missing images; never replace found photographs.
   const alice=presentationAliceConfig();
   const openAIEnabled=process.env.ENABLE_AI_IMAGE_GENERATION==='true' && Boolean(openai);
@@ -1099,6 +1131,15 @@ async function preparePhotosForDeck(plan) {
   await Promise.all(workers);
   const content = plan.slides.filter(s=>!s.isProductSlide);
   const found = content.filter(s=>Boolean(s.imageBytes)).length;
+  for(const [index,s] of plan.slides.slice(0,2).entries()){
+    if(s.imageBytes||s.isProductSlide)continue;
+    const art=natureScene(plan,index);
+    if(!art)continue;
+    const w=index?960:1600,h=Math.round(w/imageFrameRatio(s,index));
+    s.imageBytes=await sharp(art).resize(w,h,{fit:'cover',position:'centre'}).jpeg({quality:90}).toBuffer();
+    s.imageMime='image/jpeg';s.imageUrl='';s.imageCredit='Авторская иллюстрация к проекту';
+  }
+  console.info('[presentation-photos] prepared='+content.filter(s=>s.imageBytes).length+'/'+content.length+' preview='+content.slice(0,2).filter(s=>s.imageBytes).length+'/2');
   if (found < Math.ceil(content.length * 0.6)) plan.imageWarning = `Найдено ${found} тематических изображений на ${content.length} слайдов. Часть слайдов оформлена без фото; источники изображений были ограничены.`;
 }
 function addText(slide, text, x, y, w, h, opts = {}) {
