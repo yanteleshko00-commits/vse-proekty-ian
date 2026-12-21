@@ -870,6 +870,24 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
   let url;
   try { url = new URL(req.url, base); } catch { return send(res, 400, 'Bad Request'); }
 
+  // Public discovery endpoints for the Amvera Lobby. Keep the legacy Render verification below.
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    const origin = 'https://nexora-lobby-yan12312.msk1.amvera.tech';
+    const publicPage = (type, body) => send(res, 200, req.method === 'HEAD' ? '' : body, {
+      'Content-Type': type + '; charset=utf-8', 'X-Robots-Tag': 'noindex'
+    });
+    if (url.pathname === '/yandex_4103ce2d5ec2b851.html') {
+      return publicPage('text/html', '<html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"></head><body>Verification: 4103ce2d5ec2b851</body></html>');
+    }
+    if (url.pathname === '/robots.txt') {
+      return publicPage('text/plain', 'User-agent: *\nDisallow: /api/\nDisallow: /internal/\nDisallow: /auth/\nDisallow: /telegram-link\nDisallow: /admin\nDisallow: /billing.html\n\nSitemap: ' + origin + '/sitemap.xml\n');
+    }
+    if (url.pathname === '/sitemap.xml') {
+      const entries = ['/', '/chat', '/earn'].map(path => '  <url><loc>' + origin + path + '</loc></url>');
+      return publicPage('application/xml', ['<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', ...entries, '</urlset>', ''].join('\n'));
+    }
+  }
   if(localProjectApp && publicProjectRoute(req.method,req.url))return localProjectApp(req,res);
   // Public Yandex Webmaster ownership verification (no account required).
   if (url.pathname === '/yandex_dc196f54d420bfa9.html' && ['GET','HEAD'].includes(req.method)) {
