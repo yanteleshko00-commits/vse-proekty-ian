@@ -7,7 +7,85 @@ main{max-width:1580px;margin-left:256px;padding:24px clamp(20px,3vw,48px) 56px;m
 section,.tile{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px;margin:18px 0;min-width:0;box-shadow:var(--shadow)}main>section{margin:0}section>.toolbar h2{margin:0}section>.toolbar{margin-bottom:14px}.hero{position:relative;isolation:isolate;overflow:hidden;min-height:205px;padding:28px 30px;display:flex;flex-direction:column;justify-content:center;background:var(--hero);border-color:var(--border)}.hero:after{content:'';position:absolute;inset:0;z-index:-1;background-image:linear-gradient(90deg,transparent 96%,var(--border) 96%),linear-gradient(transparent 96%,var(--border) 96%);background-size:32px 32px;opacity:.4;mask-image:linear-gradient(90deg,transparent 15%,#000)}.hero .eyebrow{color:var(--accent)}.hero h1{max-width:72%;margin:13px 0 8px;font-size:clamp(26px,4vw,44px)}.hero p{max-width:72%;margin:0}.hero #orb{display:none}.hero:before{content:'';position:absolute;right:5%;top:50%;width:clamp(100px,18vw,225px);aspect-ratio:1;transform:translateY(-50%) rotate(-20deg);border-radius:50%;border:1px solid var(--accent);box-shadow:inset 0 0 35px var(--selected),0 0 0 15px var(--selected),0 0 0 32px var(--selected);opacity:.34;z-index:-1}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0}.tile{margin:0;min-height:132px;padding:18px;display:flex;flex-direction:column;justify-content:center}.tile small:first-child{font-size:13px;font-weight:650}.number{font-size:clamp(26px,3vw,38px);font-weight:700;letter-spacing:-.045em;line-height:1.15;margin:10px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.row{display:flex;align-items:center;justify-content:space-between;gap:14px;border-top:1px solid var(--border);padding:17px 4px;min-width:0}.row:first-child{border-top:0}.row>div{min-width:0;overflow-wrap:anywhere}.row>div:first-child{flex:1}.row strong{font-size:15px;font-weight:650}.row p{margin:4px 0;font-size:12px;line-height:1.5}.row .actions{flex:none;justify-content:flex-end}.row .actions button{font-size:12px;min-height:38px;padding:8px 10px}.status{display:inline-flex;align-items:center;gap:6px;flex:none;max-width:100%;overflow-wrap:anywhere;border-radius:999px;background:var(--selected);color:var(--accent);padding:6px 10px;font-size:12px;font-weight:650}.status:before{content:'';width:6px;height:6px;background:currentColor;border-radius:50%;flex:none}.status.bad{background:var(--danger-bg);color:var(--danger)}.actionlink{display:inline-flex;align-items:center;min-height:44px;padding:10px 14px;border:1px solid var(--border);border-radius:12px;text-decoration:none;font-weight:600;font-size:13px}.linkbutton{background:transparent;color:var(--accent);padding:8px;font-size:13px}.summaryline{margin:14px 0;color:var(--muted);font-size:13px}.accountid{font-size:11px;overflow-wrap:anywhere;color:var(--muted)}#search{width:min(100%,440px)}#message:not(:empty){border:1px solid var(--border);border-radius:12px;background:var(--surface);padding:12px 15px;margin-bottom:16px;overflow-wrap:anywhere;color:var(--accent)}.chartrow{display:grid;grid-template-columns:58px minmax(0,1fr) 48px;align-items:center;gap:12px;margin:14px 0;font-variant-numeric:tabular-nums}.chartrow>span:last-child{text-align:right}.charttrack{height:10px;background:var(--raised);border-radius:20px;overflow:hidden}.chartfill{height:100%;background:var(--accent);border-radius:20px}.renderrow a{white-space:normal}#shade{position:fixed;inset:0;background:#0009;z-index:29;backdrop-filter:blur(3px)}.hidden,[hidden]{display:none!important}
 @media(min-width:1500px){main{padding-left:56px;padding-right:56px}}@media(max-width:1120px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.row{flex-wrap:wrap}.row .actions{justify-content:flex-start}.hero h1,.hero p{max-width:80%}}@media(max-width:800px){html{scrollbar-gutter:auto}#sidebar{width:min(86vw,300px);transform:translateX(-105%);transition:transform .2s ease;box-shadow:var(--shadow)}#sidebar.open{transform:none}.menu.icon-control{display:grid}main{margin:0;padding:0 14px max(36px,env(safe-area-inset-bottom))}.topbar{margin-bottom:16px;padding:12px 0}.topbar h1{font-size:21px}.topbar .eyebrow{font-size:9px}.top-actions{gap:6px}.top-actions button{font-size:12px;padding:8px 10px}.top-actions .icon-control{padding:0}.hero{padding:22px 18px;min-height:185px}.hero h1{font-size:29px;max-width:90%}.hero p{max-width:90%;font-size:13px}.hero:before{right:0;opacity:.16}section,.tile{padding:16px;border-radius:15px}.grid{gap:9px}.tile{min-height:117px}.number{font-size:30px}.row{gap:10px;padding:14px 0}.row>div:first-child{flex:1 1 145px}.row .actions{flex:1 1 100%;justify-content:flex-start}.row strong{font-size:14px}.overview-actions small{margin-left:0}.overview-actions{gap:8px}.actions input,.actions select{max-width:100%}}@media(max-width:365px){.topbar h1{font-size:18px}.top-actions button{padding:7px}.topstart{gap:6px}.hero h1{font-size:26px}.tile{padding:12px}.status{font-size:11px}.row .actions{gap:5px}}@media(prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
-</style><style>#user-workspace{border:1px solid var(--border);padding:18px;border-radius:16px;margin:16px 0;background:var(--raised)}#workspace-form label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}#workspace-form textarea,#workspace-form input,#workspace-form select{width:100%;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text);font:inherit;font-size:16px;padding:12px}#workspace-form button{margin-top:14px}#workspace-items p{white-space:pre-wrap}</style></head><body class="nx-redesign"><div id="shade" hidden></div><aside id="sidebar" aria-label="Навигация"><a class="brand" href="#overview"><span class="mark"><img class="nx-brand-img" src="/nexora-admin-mark.svg?v=4" alt="" aria-hidden="true" decoding="async"></span><div>NEXORA<small>DEVELOPER CONSOLE</small></div></a><div class="navlabel">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav><button data-tab="overview"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>Обзор</button><button data-tab="system"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/></svg></span>Сервисы</button><button data-tab="ai"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/></svg></span>AI-проверки</button><button data-tab="chat"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/><path d="M8 11h8M8 14h5"/></svg></span>AI-чат</button><button data-tab="images"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="8" r="2"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg></span>Изображения</button><button data-tab="games"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10c4 0 6 10 3 11-2 1-4-3-5-3H9c-1 0-3 4-5 3C1 17 3 7 7 7Z"/><path d="M7 10v4m-2-2h4m7 0h.01m3-2h.01"/></svg></span>Игры</button><div class="navlabel">УПРАВЛЕНИЕ</div><button data-tab="visitors"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-7 5 14 3-7h5"/><circle cx="19" cy="5" r="2"/></svg></span>Посетители онлайн</button><button data-tab="users"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 4 5v2"/></svg></span>Пользователи и подписки</button><button data-tab="logs"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/></svg></span>Ошибки и журнал</button><button data-tab="analytics"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v17h17M8 16v-5m5 5V7m5 9v-8"/></svg></span>Аналитика аккаунтов</button><button data-tab="history"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg></span>История использования</button><button data-tab="maintenance"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6 4-3 3 3-3 4-4 1-8 9-3-3 9-8 2-3Z"/></svg></span>Техобслуживание</button><button data-tab="infrastructure"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M12 9v3H6v3m6-3h6v3"/></svg></span>Инфраструктура</button><button data-tab="security"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z"/><path d="m9 12 2 2 4-5"/></svg></span>Безопасность</button></nav><div class="sidebarfoot"><span class="dot"></span> Защищённая консоль<br><small>Только для разработчика</small></div></aside><main><div class="toolbar topbar"><div class="topstart"><button class="secondary menu icon-control" id="menu" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div><span class="eyebrow">NEXORA / DEVELOPER</span><h1 id="section-title">Обзор</h1></div></div><div class="top-actions"><button type="button" class="secondary icon-control" id="console-theme" aria-label="Переключить тему" title="Переключить тему"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg></button><form method="post" action="/developer/logout"><button class="secondary">Выйти</button></form></div></div><div id="message" role="status"></div><div id="overview"><div class="overview-actions"><button id="refresh">↻ Проверить сервисы</button><small>Автообновление · 10 мин</small></div><section class="hero"><canvas id="orb" aria-hidden="true"></canvas><span class="eyebrow">● СИСТЕМНЫЙ МОНИТОР</span><h1 id="hero">Ожидание проверки</h1><p id="last">Данные сервера загружаются</p></section><div class="grid"><div class="tile"><small>Сервисы</small><div class="number" id="count">—</div><small>HTTP-ответы</small></div><div class="tile"><small>AI-проверки</small><div class="number">—</div><small>Не запускались</small></div><div class="tile"><small>Ошибки</small><div class="number" id="errcount">—</div><small>Журнал текущего процесса</small></div><div class="tile"><small>Пользователи</small><div class="number" id="usercount">—</div><small>Данные NEXORA ID</small></div><div class="tile"><small>Онлайн сейчас</small><div class="number" id="visitor-online">—</div><small>Активные браузеры</small></div><div class="tile"><small>Гости онлайн</small><div class="number" id="visitor-guests">—</div><small>Без распознанной сессии</small></div></div><section><div class="toolbar"><h2>Статус сервисов</h2><button class="linkbutton" data-tab="system">Все сервисы →</button></div><div id="services"></div><p>Проверка HTTP каждые 10 минут, пока сервер работает. Ответ HTTP не подтверждает работу всех функций.</p></section></div><section id="system" class="hidden"><div class="toolbar"><h2>Мониторинг сервисов</h2><button id="refresh-all">↻ Проверить</button></div><p id="system-time">Данные загружаются</p><div id="service-details"></div><p>HTTP-статус показывает ответ проверяемого адреса, но не подтверждает генерацию или доступность из конкретной страны.</p></section><section id="chat" class="hidden"><h2>AI-чат</h2><p>Проверка доступности интерфейса чата без расхода токенов.</p><div class="actions"><button data-probe="/chat">Проверить страницу</button><a class="actionlink" href="/chat" target="_blank" rel="noopener">Открыть чат ↗</a></div><p id="probe-chat" role="status">Не проверялось</p></section><section id="images" class="hidden"><h2>Генерация изображений</h2><p>Проверка входной страницы. Для проверки генерации открой Image Studio и выполни запрос вручную.</p><div class="actions"><button data-probe="/image">Проверить страницу</button><a class="actionlink" href="https://nexora-image-studio.onrender.com" target="_blank" rel="noopener">Открыть Image Studio ↗</a></div><p id="probe-image" role="status">Не проверялось</p></section><section id="games" class="hidden"><h2>Создание игр</h2><p>Проверка интерфейса Game Studio. Генерацию и запуск игры нужно проверять отдельно.</p><div class="actions"><button data-probe="/game">Проверить страницу</button><a class="actionlink" href="/game" target="_blank" rel="noopener">Открыть Game Studio ↗</a></div><p id="probe-game" role="status">Не проверялось</p></section><section id="analytics" class="hidden"><div class="toolbar"><h2>Аналитика аккаунтов</h2><button id="analytics-refresh">↻ Обновить</button></div><p>Статистика зарегистрированных пользователей NEXORA ID. Посещения без аккаунта и точное число людей онлайн пока не собираются.</p><div id="analytics-stats" class="grid"></div><h2 style="margin-top:24px">Регистрации за 7 дней</h2><div id="registration-chart"></div></section><section id="history" class="hidden"><div class="toolbar"><h2>История использования · 30 дней</h2><button id="history-refresh">↻ Обновить</button></div><p>Данные PostgreSQL NEXORA ID, UTC. Учитываются только зарегистрированные события резервирования запросов. Это не просмотры страниц и не статистика всех AI-провайдеров.</p><div id="history-summary" class="grid"></div><h2 style="margin-top:24px">По сервисам</h2><div id="history-services"></div><h2 style="margin-top:24px">По дням</h2><div id="history-days"></div><p id="history-message" role="status"></p></section><section id="maintenance" class="hidden"><div class="toolbar"><h2>Техническое обслуживание</h2><button id="maintenance-refresh">↻ Обновить</button></div><p>Временно останавливает новые запросы генерации чата или игр на текущем сервере Lobby. Не прерывает уже начатые запросы, не останавливает сайт и не блокирует отдельные студии. Режим сбрасывается при перезапуске и автоматически истекает через 120 минут максимум.</p><div id="maintenance-list"></div><p id="maintenance-message" role="status"></p></section><section id="infrastructure" class="hidden"><h2>Инфраструктура</h2><p>Прямой доступ к управлению деплоями и журналам Render. Требуется вход в аккаунт владельца Render.</p><div id="render-links"></div><div class="actions"><a class="actionlink" href="https://github.com/yanteleshko00-commits/vse-proekty-ian" target="_blank" rel="noopener">GitHub · NEXORA ↗</a><a class="actionlink" href="https://github.com/yanteleshko00-commits/ecosystem-auth-service" target="_blank" rel="noopener">GitHub · NEXORA ID ↗</a></div></section><section id="security" class="hidden"><h2>Безопасность</h2><div class="row"><div><strong>Вход по одноразовому коду TOTP</strong><p>Вход по шестизначному коду из приложения «Пароли».</p></div><span class="status">Сессия активна</span></div><p>Секретный ключ хранится на сервере и не выводится в интерфейс. Сессия сбрасывается при перезапуске сервера.</p><div class="actions"><button id="revoke-sessions" class="secondary">Завершить остальные сессии</button><form method="post" action="/developer/logout"><button class="secondary">Завершить текущую сессию</button></form></div><div id="sessions-list"></div></section><section id="visitors" class="hidden"><div class="toolbar"><h2>Посетители в реальном времени</h2><button id="visitors-refresh" class="secondary">↻ Обновить</button></div><p id="visitor-status" role="status">Загрузка данных…</p><div id="visitor-totals" class="grid"></div><h2>Активность по сайтам</h2><div id="visitor-sites"></div><p>Онлайн — браузеры, передавшие сигнал за последние 90 секунд. Считаются видимые страницы. Один браузер на разных сайтах учитывается отдельно. Гость — посетитель без распознанной сессии на данном сайте. Сигналы обновляются примерно каждые 30 секунд, панель — каждые 15 секунд.</p><p>Счётчики просмотров и браузеров за последние 24 часа ограничены временем работы текущего Lobby. При перезапуске данные сбрасываются; блокировщики и настройки приватности могут исключать часть посещений. IP-адреса, почта и содержание запросов в статистику не записываются.</p></section><section id="users" class="hidden"><h2>Пользователи и подписки</h2><input id="search" placeholder="Поиск по имени или почте" aria-label="Поиск пользователей"><div class="actions" style="margin-top:12px"><select id="userfilter" aria-label="Фильтр аккаунтов"><option value="all">Все аккаунты</option><option value="banned">Заблокированные</option><option value="subscribed">С подпиской</option><option value="recent">Активность за 7 дней</option></select><button id="reload-users" class="secondary">↻ Обновить</button></div><div id="userstats" class="summaryline"></div><div id="user-workspace" hidden><div class="toolbar"><h2 id="workspace-name">Аккаунт</h2><button id="workspace-close" class="secondary" type="button">Закрыть</button></div><p id="workspace-summary"></p><form id="workspace-form"><div class="actions"><select id="workspace-kind" aria-label="Действие поддержки"><option value="message">Сообщение пользователю</option><option value="project">Создать проект для пользователя</option><option value="credits">Выдать генерации</option><option value="note">Приватная заметка</option></select></div><div id="workspace-text"><label for="workspace-body">Текст</label><textarea id="workspace-body" maxlength="2000" rows="4"></textarea></div><div id="workspace-project" hidden><label for="workspace-topic">Тема проекта</label><input id="workspace-topic" maxlength="180" placeholder="Тема"><label for="workspace-slides">Количество слайдов</label><input id="workspace-slides" type="number" min="7" max="30" value="12"><p>Генерация использует ресурсы сервиса, не списывает баланс получателя. Ссылка на результат появится в его личном разделе.</p></div><div id="workspace-credits" hidden><label for="workspace-amount">Количество генераций</label><input id="workspace-amount" type="number" min="1" max="1000" value="5"></div><button id="workspace-submit" type="submit">Выполнить</button></form><p id="workspace-status" role="status"></p><h2>История взаимодействия</h2><div id="workspace-items"></div><a href="https://ecosystem-auth-service.onrender.com/workspace" target="_blank" rel="noopener">Личный раздел получателя ↗</a></div><div id="userlist"></div></section><section id="logs" class="hidden"><h2>Ошибки и действия администратора</h2><div id="events"></div><p>Журнал хранится в памяти до перезапуска.</p></section><section id="ai" class="hidden"><h2>Нейросети</h2><p>Конфигурация ключей в текущем процессе Lobby. Наличие ключа не гарантирует работоспособность провайдера. Значения ключей скрыты.</p><div id="providers"></div><h2 style="margin-top:24px">Расход DeepSeek</h2><p id="usage-scope">Загрузка…</p><div id="usage-stats" class="grid"></div><div id="usage-services"></div><button id="reload-owner" class="secondary">↻ Обновить диагностику</button></section></main><script>
+#userlist button.secondary.warn{color:var(--danger);border-color:var(--danger)}
+</style><style>#user-workspace{border:1px solid var(--border);padding:18px;border-radius:16px;margin:16px 0;background:var(--raised)}#workspace-summary{overflow-wrap:anywhere}#workspace-form label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}#workspace-form textarea,#workspace-form input,#workspace-form select{width:100%;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text);font:inherit;font-size:16px;padding:12px}#workspace-form button{margin-top:14px}#workspace-items p{white-space:pre-wrap}</style><style id="nx-desktop-layout-v1">
+
+/* NEXORA desktop layout: keep mobile rules and application behavior intact. */
+@media screen and (min-width: 1000px) {
+  .nx-redesign { -webkit-font-smoothing: antialiased; }
+  .nx-redesign :where(button,a,input,select,textarea):focus-visible { outline: 2px solid var(--nx-accent,#6867dc); outline-offset: 3px; }
+  .nx-redesign :where(pre) { max-width:100%; overflow-x:auto; }
+  .nx-redesign :where(.workspace,.layout,.ai-workspace,.grid) > * { min-width:0; }
+  .nx-redesign :where(.result,.message-body) { overflow-wrap:anywhere; }
+}
+@media screen and (min-width:1000px){
+.nx-redesign main{max-width:1900px;min-width:0}
+.nx-redesign .grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.nx-redesign :where(.tile,.card,.user-workspace){min-width:0;overflow-wrap:anywhere}
+.nx-redesign #sidebar{overscroll-behavior-y:contain}
+}
+@media screen and (min-width:1000px) and (max-height:850px){.nx-redesign main{padding-top:14px}.nx-redesign .topbar{margin-bottom:16px;padding-block:8px 12px}.nx-redesign .hero{min-height:165px;padding:20px 24px}.nx-redesign .tile{min-height:104px}}
+</style>
+<style id="nx-desktop-refinement-v2">
+/* Desktop refinement: preserve existing mobile and fullscreen behavior. */
+@media (min-width:1024px) and (pointer:fine){
+body{background-attachment:scroll}
+button,a,input,textarea,select{scroll-margin:20px}
+button:focus-visible,a:focus-visible{outline-offset:3px}
+:where(.card,.panel,.tile,.workspace,.layout,.ai-workspace)>*{min-width:0}
+:where(.card,.panel,.message-body) pre{max-width:100%;overflow:auto}
+:where(.card,.panel,.tile){-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media (prefers-reduced-motion:reduce){
+html{scroll-behavior:auto!important}
+:where(button,a,.card,.tile,.panel){transition:none!important}
+}
+@supports not (height:100dvh){.nx-view-expanded,.nx-gallery,#ai-game-view.nx-game-playing{height:100vh!important}}
+
+@media(min-width:1024px){main{min-width:0} .grid{gap:16px} .actions{flex-wrap:wrap} }
+</style>
+
+<style id="nx-desktop-layout-v5">
+/* Desktop layout v5: scoped to desktop; no touch or mobile changes. */
+@media screen and (min-width: 1000px) {
+  body.nx-redesign { -webkit-font-smoothing: antialiased; }
+  body.nx-redesign :where(button, a, input, select, textarea, summary):focus-visible {
+    outline: 2px solid var(--nx-accent, #3578e5); outline-offset: 3px;
+  }
+  body.nx-redesign :where(input, select, textarea) { max-width: 100%; min-width: 0; }
+  body.nx-redesign :where(pre) { max-width: 100%; overflow: auto; }
+  body.nx-redesign :where(.field, .card, .panel, .preview, .preview-card, .composer, .workspace, .layout, .ai-workspace) { min-width: 0; }
+  body.nx-redesign :where(.result, .message-body, .project-result) { overflow-wrap: anywhere; }
+  body.nx-redesign :where(.result-actions, .preview-head, .preview-top) { min-width: 0; flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.nx-redesign :where(button, a, summary, .tile, .card, .panel) { transition: none !important; }
+}
+@media screen and (min-width:1000px) {
+ body.nx-redesign #sidebar { width:240px; overscroll-behavior-y:contain; }
+ body.nx-redesign main { margin-left:240px; max-width:1900px; padding-inline:clamp(22px,2.6vw,48px); }
+ body.nx-redesign .grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+ body.nx-redesign .row { flex-wrap:wrap; align-items:flex-start; }
+ body.nx-redesign .row>div:first-child { flex:1 1 200px; min-width:0; overflow-wrap:anywhere; }
+ body.nx-redesign .row .actions,body.nx-redesign .top-actions { flex-wrap:wrap; min-width:0; gap:8px; }
+ body.nx-redesign .topbar { flex-wrap:wrap; gap:10px; }
+ body.nx-redesign .renderrow a { overflow-wrap:anywhere; }
+ body.nx-redesign #workspace-form :where(input,select,textarea) { box-sizing:border-box; }
+}
+@media screen and (min-width:1000px) and (max-width:1370px) {
+ body.nx-redesign .grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media screen and (min-width:1000px) and (max-height:800px) {
+ body.nx-redesign .topbar { padding-block:8px; margin-bottom:14px; }
+ body.nx-redesign .hero { min-height:145px; padding:20px 24px; }
+}
+</style>
+<style id="nexora-visual-refresh">
+body.nx-redesign :is(main h1,.page-title) {font-size:clamp(28px,4vw,49px)!important;letter-spacing:-.05em;line-height:1.08}
+body.nx-redesign :is(.panel,.card,.table-wrap) {box-shadow:none!important}
+body.nx-redesign #sidebar :is(button,a):focus-visible {outline:2px solid #8b5cf6;outline-offset:3px}
+</style>
+</head><body class="nx-redesign"><div id="shade" hidden></div><aside id="sidebar" aria-label="Навигация"><a class="brand" href="#overview"><span class="mark"><img class="nx-brand-img" src="/nexora-admin-mark.svg?v=4" alt="" aria-hidden="true" decoding="async"></span><div>NEXORA<small>DEVELOPER CONSOLE</small></div></a><div class="navlabel">РАБОЧЕЕ ПРОСТРАНСТВО</div><nav><button data-tab="overview"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span>Обзор</button><button data-tab="system"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/></svg></span>Сервисы</button><button data-tab="ai"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/></svg></span>AI-проверки</button><button data-tab="chat"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/><path d="M8 11h8M8 14h5"/></svg></span>AI-чат</button><button data-tab="images"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="8" r="2"/><path d="m3 17 6-6 4 4 3-3 5 5"/></svg></span>Изображения</button><button data-tab="games"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10c4 0 6 10 3 11-2 1-4-3-5-3H9c-1 0-3 4-5 3C1 17 3 7 7 7Z"/><path d="M7 10v4m-2-2h4m7 0h.01m3-2h.01"/></svg></span>Игры</button><div class="navlabel">УПРАВЛЕНИЕ</div><button data-tab="visitors"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l3-7 5 14 3-7h5"/><circle cx="19" cy="5" r="2"/></svg></span>Посетители онлайн</button><button data-tab="users"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M2 21v-2a7 7 0 0 1 14 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 4 5v2"/></svg></span>Пользователи и подписки</button><button data-tab="payments"><span aria-hidden="true">₽</span>Платежи</button><button data-tab="logs"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7"/></svg></span>Ошибки и журнал</button><button data-tab="analytics"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v17h17M8 16v-5m5 5V7m5 9v-8"/></svg></span>Аналитика аккаунтов</button><button data-tab="history"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg></span>История использования</button><button data-tab="maintenance"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6 4-3 3 3-3 4-4 1-8 9-3-3 9-8 2-3Z"/></svg></span>Техобслуживание</button><button data-tab="infrastructure"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M12 9v3H6v3m6-3h6v3"/></svg></span>Инфраструктура</button><button data-tab="security"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z"/><path d="m9 12 2 2 4-5"/></svg></span>Настройки</button></nav><div class="sidebarfoot"><span class="dot"></span> Защищённая консоль<br><small>Только для разработчика</small></div></aside><main><div class="toolbar topbar"><div class="topstart"><button class="secondary menu icon-control" id="menu" aria-label="Открыть меню" aria-controls="sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div><span class="eyebrow">NEXORA / DEVELOPER</span><h1 id="section-title">Обзор</h1></div></div><div class="top-actions"><a class="secondary icon-control settings-control" href="#security" aria-label="Настройки" title="Настройки"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M9.5 3h5l.7 2.5 2.4 1.4 2.5-.6 2.5 4.3-1.8 1.9v2l1.8 1.9-2.5 4.3-2.5-.6-2.4 1.4-.7 2.5h-5l-.7-2.5-2.4-1.4-2.5.6-2.5-4.3 1.8-1.9v-2L1.4 10.6l2.5-4.3 2.5.6 2.4-1.4z" transform="translate(1 0) scale(.9)"/></svg></a><button type="button" class="secondary icon-control" id="console-theme" aria-label="Переключить тему" title="Переключить тему"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/></svg></button><form method="post" action="/developer/logout"><button class="secondary">Выйти</button></form></div></div><div id="message" role="status"></div><div id="overview"><div class="overview-actions"><a class="actionlink" href="#security">Настройки · Face ID</a><button id="refresh">↻ Проверить сервисы</button><small>Автообновление · 10 мин</small></div><section class="hero"><canvas id="orb" aria-hidden="true"></canvas><span class="eyebrow">● СИСТЕМНЫЙ МОНИТОР</span><h1 id="hero">Ожидание проверки</h1><p id="last">Данные сервера загружаются</p></section><div class="grid"><div class="tile"><small>Сервисы</small><div class="number" id="count">—</div><small>HTTP-ответы</small></div><div class="tile"><small>AI-проверки</small><div class="number">—</div><small>Не запускались</small></div><div class="tile"><small>Ошибки</small><div class="number" id="errcount">—</div><small>Журнал текущего процесса</small></div><div class="tile"><small>Пользователи</small><div class="number" id="usercount">—</div><small>Данные NEXORA ID</small></div><div class="tile"><small>Онлайн сейчас</small><div class="number" id="visitor-online">—</div><small>Активные браузеры</small></div><div class="tile"><small>Гости онлайн</small><div class="number" id="visitor-guests">—</div><small>Без распознанной сессии</small></div></div><section><div class="toolbar"><h2>Статус сервисов</h2><button class="linkbutton" data-tab="system">Все сервисы →</button></div><div id="services"></div><p>Проверка HTTP каждые 10 минут, пока сервер работает. Ответ HTTP не подтверждает работу всех функций.</p></section></div><section id="system" class="hidden"><div class="toolbar"><h2>Мониторинг сервисов</h2><button id="refresh-all">↻ Проверить</button></div><p id="system-time">Данные загружаются</p><div id="service-details"></div><p>HTTP-статус показывает ответ проверяемого адреса, но не подтверждает генерацию или доступность из конкретной страны.</p></section><section id="chat" class="hidden"><h2>AI-чат</h2><p>Проверка доступности интерфейса чата без расхода токенов.</p><div class="actions"><button data-probe="/chat">Проверить страницу</button><a class="actionlink" href="/chat" target="_blank" rel="noopener">Открыть чат ↗</a></div><p id="probe-chat" role="status">Не проверялось</p></section><section id="images" class="hidden"><h2>Генерация изображений</h2><p>Проверка входной страницы. Для проверки генерации открой Image Studio и выполни запрос вручную.</p><div class="actions"><button data-probe="/image">Проверить страницу</button><a class="actionlink" href="https://nexora-image-studio.onrender.com" target="_blank" rel="noopener">Открыть Image Studio ↗</a></div><p id="probe-image" role="status">Не проверялось</p></section><section id="games" class="hidden"><h2>Создание игр</h2><p>Проверка интерфейса Game Studio. Генерацию и запуск игры нужно проверять отдельно.</p><div class="actions"><button data-probe="/game">Проверить страницу</button><a class="actionlink" href="/game" target="_blank" rel="noopener">Открыть Game Studio ↗</a></div><p id="probe-game" role="status">Не проверялось</p></section><section id="analytics" class="hidden"><div class="toolbar"><h2>Аналитика аккаунтов</h2><button id="analytics-refresh">↻ Обновить</button></div><p>Статистика зарегистрированных пользователей NEXORA ID. Посещения без аккаунта и точное число людей онлайн пока не собираются.</p><div id="analytics-stats" class="grid"></div><h2 style="margin-top:24px">Регистрации за 7 дней</h2><div id="registration-chart"></div></section><section id="payments" class="hidden"><div class="toolbar"><h2>Платежи ЮKассы</h2><button id="payments-refresh" type="button">↻ Обновить</button></div><p>Имя и почта аккаунта NEXORA, с которого начата покупка. Это не обязательно владелец банковского счёта.</p><form id="payments-search"><label for="payment-id">Номер платежа из ЮKассы</label><input id="payment-id" type="search" placeholder="ID платежа" autocomplete="off" style="width:100%"><button type="submit" class="secondary">Найти платёж</button></form><p id="payments-message" role="status"></p><div id="payments-list" style="overflow-wrap:anywhere"></div><button id="payments-more" type="button" class="secondary" hidden>Следующая страница</button></section><section id="history" class="hidden"><div class="toolbar"><h2>История использования · 30 дней</h2><button id="history-refresh">↻ Обновить</button></div><p>Данные PostgreSQL NEXORA ID, UTC. Учитываются только зарегистрированные события резервирования запросов. Это не просмотры страниц и не статистика всех AI-провайдеров.</p><div id="history-summary" class="grid"></div><h2 style="margin-top:24px">По сервисам</h2><div id="history-services"></div><h2 style="margin-top:24px">По дням</h2><div id="history-days"></div><p id="history-message" role="status"></p></section><section id="maintenance" class="hidden"><div class="toolbar"><h2>Техническое обслуживание</h2><button id="maintenance-refresh">↻ Обновить</button></div><p>Временно останавливает новые запросы генерации чата или игр на текущем сервере Lobby. Не прерывает уже начатые запросы, не останавливает сайт и не блокирует отдельные студии. Режим сбрасывается при перезапуске и автоматически истекает через 120 минут максимум.</p><div id="maintenance-list"></div><p id="maintenance-message" role="status"></p></section><section id="infrastructure" class="hidden"><h2>Инфраструктура</h2><p>Прямой доступ к управлению деплоями и журналам Render. Требуется вход в аккаунт владельца Render.</p><div id="render-links"></div><div class="actions"><a class="actionlink" href="https://github.com/yanteleshko00-commits/vse-proekty-ian" target="_blank" rel="noopener">GitHub · NEXORA ↗</a><a class="actionlink" href="https://github.com/yanteleshko00-commits/ecosystem-auth-service" target="_blank" rel="noopener">GitHub · NEXORA ID ↗</a></div></section><section id="security" class="hidden"><h2>Настройки входа</h2><div class="row"><div><strong>Вход через Face ID</strong><p>Добавьте ключ доступа на iPhone. Подтверждение выполняет устройство, биометрия не передаётся на сервер.</p></div><a class="actionlink" href="/developer/passkeys">Настроить Face ID →</a></div><h2>Безопасность</h2><div class="row"><div><strong>Вход по одноразовому коду TOTP</strong><p>Вход по шестизначному коду из приложения «Пароли».</p></div><span class="status">Сессия активна</span></div><p>Секретный ключ хранится на сервере и не выводится в интерфейс. Сессия сбрасывается при перезапуске сервера.</p><div class="actions"><button id="revoke-sessions" class="secondary">Завершить остальные сессии</button><form method="post" action="/developer/logout"><button class="secondary">Завершить текущую сессию</button></form></div><div id="sessions-list"></div></section><section id="visitors" class="hidden"><div class="toolbar"><h2>Посетители в реальном времени</h2><button id="visitors-refresh" class="secondary">↻ Обновить</button></div><p id="visitor-status" role="status">Загрузка данных…</p><div id="visitor-totals" class="grid"></div><h2>Активность по сайтам</h2><div id="visitor-sites"></div><p>Онлайн — браузеры, передавшие сигнал за последние 90 секунд. Считаются видимые страницы. Один браузер на разных сайтах учитывается отдельно. Гость — посетитель без распознанной сессии на данном сайте. Сигналы обновляются примерно каждые 30 секунд, панель — каждые 15 секунд.</p><p>Счётчики просмотров и браузеров за последние 24 часа ограничены временем работы текущего Lobby. При перезапуске данные сбрасываются; блокировщики и настройки приватности могут исключать часть посещений. IP-адреса, почта и содержание запросов в статистику не записываются.</p></section><section id="users" class="hidden"><h2>Пользователи и подписки</h2><input id="search" placeholder="Поиск по имени или почте" aria-label="Поиск пользователей"><div class="actions" style="margin-top:12px"><select id="userfilter" aria-label="Фильтр аккаунтов"><option value="all">Все аккаунты</option><option value="banned">Заблокированные</option><option value="subscribed">С подпиской</option><option value="recent">Активность за 7 дней</option></select><button id="reload-users" class="secondary">↻ Обновить</button></div><div id="userstats" class="summaryline"></div><div id="account-action-result" role="status" aria-live="polite" hidden></div><div id="user-workspace" hidden><div class="toolbar"><h2 id="workspace-name">Аккаунт</h2><button id="workspace-close" class="secondary" type="button">Закрыть</button></div><p id="workspace-summary"></p><div id="workspace-balances" class="grid"></div><h2>История покупок</h2><p id="workspace-purchase-summary"></p><div id="workspace-purchases"></div><h2>Управление аккаунтом</h2><form id="workspace-form"><div class="actions"><select id="workspace-kind" aria-label="Действие поддержки"><option value="message">Сообщение пользователю</option><option value="project">Создать проект для пользователя</option><option value="credits">Выдать генерации</option><option value="debit">Списать бонусные генерации</option><option value="announcement">Личное объявление</option><option value="unlimited">Безлимит генераций</option><option value="note">Приватная заметка</option></select></div><div id="workspace-text"><label for="workspace-body">Текст</label><textarea id="workspace-body" maxlength="2000" rows="4"></textarea></div><div id="workspace-project" hidden><label for="workspace-topic">Тема проекта</label><input id="workspace-topic" maxlength="180" placeholder="Тема"><label for="workspace-slides">Количество слайдов</label><input id="workspace-slides" type="number" min="7" max="30" value="12"><p>Генерация использует ресурсы сервиса, не списывает баланс получателя. Ссылка на результат появится в его личном разделе.</p></div><div id="workspace-credits" hidden><label for="workspace-amount">Количество генераций</label><input id="workspace-amount" type="text" inputmode="numeric" maxlength="100" value="5" autocomplete="off"><div id="workspace-debit-reason" hidden><label for="workspace-reason">Причина корректировки</label><input id="workspace-reason" maxlength="300" placeholder="Например, ошибочное начисление"><p>Списываются только бонусные генерации, купленные и бесплатные не затрагиваются.</p></div></div><p id="workspace-announcement-info" hidden>Личное объявление на сайте: получатель может закрыть его или открыть на весь экран. Автоматический полноэкранный режим включается получателем. Текст до 200 символов.</p><p id="workspace-unlimited" hidden></p><button id="workspace-submit" type="submit">Выполнить</button></form><p id="workspace-status" role="status"></p><h2>История взаимодействия</h2><div id="workspace-items"></div><a href="https://ecosystem-auth-service.onrender.com/workspace" target="_blank" rel="noopener">Личный раздел получателя ↗</a></div><div id="userlist"></div></section><section id="logs" class="hidden"><h2>Ошибки и действия администратора</h2><div id="events"></div><p>Журнал хранится в памяти до перезапуска.</p></section><section id="ai" class="hidden"><h2>Нейросети</h2><p>Конфигурация ключей в текущем процессе Lobby. Наличие ключа не гарантирует работоспособность провайдера. Значения ключей скрыты.</p><div id="providers"></div><h2 style="margin-top:24px">Расход DeepSeek</h2><p id="usage-scope">Загрузка…</p><div id="usage-stats" class="grid"></div><div id="usage-services"></div><button id="reload-owner" class="secondary">↻ Обновить диагностику</button></section></main><script>
 const el=id=>document.getElementById(id);let users=[];let latestSnapshot=null;
 function setConsoleTheme(theme){document.documentElement.dataset.theme=theme;el('console-theme').setAttribute('aria-pressed',String(theme==='light'));el('console-theme').title=theme==='light'?'Включить тёмную тему':'Включить светлую тему';}
 try{setConsoleTheme(localStorage.getItem('nexora-console-theme')==='light'?'light':'dark');}catch{setConsoleTheme('dark');}
@@ -20,10 +98,112 @@ function row(target,title,detail,status,good){const r=node('div','','row'),left=
 function show(d){const list=el('services');list.replaceChildren();const rows=d.snapshot?.services||[];latestSnapshot=d.snapshot;const good=rows.filter(x=>x.status==='ok').length;el('hero').textContent=rows.length?good+' из '+rows.length+' сервисов доступны':'Ожидание проверки';el('count').textContent=rows.length?good+'/'+rows.length:'—';el('last').textContent=d.snapshot?'Последняя проверка · '+new Date(d.snapshot.checkedAt).toLocaleString('ru-RU'):'Первая проверка может занять до минуты';el('errcount').textContent=d.errors.length;rows.forEach(s=>row(list,s.name,s.url+' · '+s.ms+' мс',s.status==='ok'?'HTTP '+s.http:s.http?'HTTP '+s.http:'Не подтверждено',s.status==='ok'));const details=el('service-details');details.replaceChildren();el('system-time').textContent=el('last').textContent;rows.forEach(s=>row(details,s.name,s.url+s.path+' · '+s.ms+' мс',s.status==='ok'?'Доступен':s.http?'HTTP '+s.http:'Не подтверждено',s.status==='ok'));const events=el('events');events.replaceChildren();[...d.errors,...d.audit].sort((a,b)=>b.time.localeCompare(a.time)).forEach(s=>row(events,s.name,new Date(s.time).toLocaleString('ru-RU'),s.detail,false));}
 async function load(){try{show(await api('status'));}catch(e){msg(e.message);}}
 async function getUsers(){try{const data=await api('users');users=data.users;renderAnalytics();el('usercount').textContent=users.length;el('userstats').textContent='Всего: '+users.length+' · Заблокированы: '+users.filter(u=>u.banned).length+' · Активные подписки: '+users.filter(u=>Date.parse(u.subscribed_until)>Date.now()).length;renderUsers();}catch(e){el('userlist').textContent='API пользователей недоступен: '+e.message;el('usercount').textContent='—';el('analytics-stats').textContent='API пользователей недоступен';el('registration-chart').replaceChildren();}}
-function renderUsers(){const t=el('userlist'),q=el('search').value.toLowerCase();t.replaceChildren();const filtered=users.filter(u=>String(u.name+' '+u.email+' '+u.id).toLowerCase().includes(q)&&matchesFilter(u));if(!filtered.length)t.append(node('p','Нет аккаунтов по выбранному фильтру.'));filtered.forEach(u=>{const r=node('div','','row'),info=node('div',''),buttons=node('div','','actions');info.append(node('strong',u.name||'Без имени'),node('p',u.email||''),node('div','ID: '+u.id,'accountid'),node('small','Последняя активность: '+(u.last_usage?new Date(u.last_usage).toLocaleString('ru-RU'):'нет данных')+' · Подписка: '+(u.subscribed_until?new Date(u.subscribed_until).toLocaleDateString('ru-RU'):'нет')));[[u.banned?'unban':'ban',u.banned?'Разбанить':'Заблокировать'],['subscribe','Подписка'],['revoke','Отменить']].forEach(([a,label])=>{const b=node('button',label,'secondary');b.onclick=async()=>{let until;if(a==='subscribe'){const days=Number(prompt('Срок подписки в днях (1–365)','30'));if(!Number.isInteger(days)||days<1||days>365)return;until=new Date(Date.now()+days*86400000).toISOString();}if(!confirm(label+' для '+u.email+'?'))return;b.disabled=true;try{await api('users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:u.id,action:a,until})});await getUsers();await load();msg('Изменение подтверждено сервером');}catch(e){msg(e.message);}finally{b.disabled=false;}};buttons.append(b);});const support=node('button','Карточка и поддержка');support.onclick=()=>openWorkspace(u.id);buttons.prepend(support);r.append(info,buttons);t.append(r);});}
-const tabs={overview:'Обзор',system:'Сервисы',ai:'AI-проверки',chat:'AI-чат',images:'Изображения',games:'Игры',visitors:'Посетители онлайн',users:'Пользователи и подписки',logs:'Ошибки и журнал',analytics:'Аналитика аккаунтов',history:'История использования',maintenance:'Техобслуживание',infrastructure:'Инфраструктура',security:'Безопасность'};
+const pendingUserActions = new Set();
+
+let accountActionDialog=null;
+function askAccountAction(user,action,label){
+ if(accountActionDialog)return Promise.resolve(null);
+ return new Promise(resolve=>{
+  const d=node('dialog','','account-confirm-dialog');accountActionDialog=d;d.setAttribute('aria-label',label);
+  const form=node('form','');const heading=node('h2',label);const description=node('p',user.name+' · '+user.email);
+  const error=node('p','','account-dialog-error');error.setAttribute('role','alert');
+  form.append(heading,description);
+  let input=null;
+  if(action==='forget'){
+   form.append(node('p','Аккаунт, сеансы и связанные данные будут удалены без возможности восстановления. Введите email этого аккаунта для подтверждения.'));
+   input=node('input','');input.type='text';input.autocomplete='off';input.autocapitalize='none';input.spellcheck=false;input.required=true;input.placeholder=user.email;input.setAttribute('aria-label','Email для подтверждения удаления');form.append(input);
+  }else if(action==='subscribe'){
+   form.append(node('p','Срок подписки в днях (1–365)'));input=node('input','');input.type='number';input.min='1';input.max='365';input.step='1';input.value='30';input.required=true;input.setAttribute('aria-label','Срок подписки');form.append(input);
+  }else form.append(node('p','Подтвердите действие для выбранного аккаунта.'));
+  const controls=node('div','','actions');const cancel=node('button','Отмена','secondary'),submit=node('button',action==='forget'?'Удалить аккаунт':'Подтвердить',action==='forget'?'account-delete-confirm':'');
+  cancel.type='button';submit.type='submit';controls.append(cancel,submit);form.append(error,controls);d.append(form);
+  function finish(value){if(accountActionDialog!==d)return;accountActionDialog=null;if(d.open)d.close();d.remove();resolve(value);}
+  cancel.onclick=()=>finish(null);d.addEventListener('cancel',e=>{e.preventDefault();finish(null);});
+  form.onsubmit=e=>{e.preventDefault();const payload={id:user.id,action};if(action==='forget'){if(input.value.trim().toLowerCase()!==String(user.email).trim().toLowerCase()){error.textContent='Email не совпадает. Проверьте адрес.';return;}payload.confirmation=String(user.email);}if(action==='subscribe'){const days=Number(input.value);if(!Number.isInteger(days)||days<1||days>365){error.textContent='Укажите от 1 до 365 дней.';return;}payload.until=new Date(Date.now()+days*86400000).toISOString();}finish(payload);};
+  document.body.append(d);try{d.showModal();}catch{d.setAttribute('open','');d.classList.add('account-dialog-fallback');}if(input)input.focus();
+ });
+}
+function accountResult(message,error=false){const out=el('account-action-result');out.textContent=message;out.classList.toggle('account-result-error',error);out.hidden=false;}
+async function runUserAction(user,action,label){
+ if(pendingUserActions.has(user.id))return;
+ const payload=await askAccountAction(user,action,label);if(!payload)return;
+ pendingUserActions.add(user.id);renderUsers();accountResult(label+'…');
+ try{
+  const result=await api('users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(30000)});
+  if(action==='forget'&&result?.forgotten!==true)throw Error('Удаление не подтверждено сервером.');
+  if(action!=='forget'&&result?.user?.id!==user.id)throw Error('Изменение не подтверждено сервером.');
+  if(action==='forget'){
+   users=users.filter(account=>account.id!==user.id);if(selectedWorkspace===user.id)clearWorkspace();renderUsers();
+  }else{users=users.map(account=>account.id===user.id?{...account,...result.user}:account);renderUsers();}
+  const list=await api('users',{cache:'no-store',signal:AbortSignal.timeout(15000)});
+  if(!Array.isArray(list.users))throw Error('Не удалось сверить обновлённый список.');
+  users=list.users;renderUsers();renderAnalytics();el('usercount').textContent=users.length;el('userstats').textContent='Всего: '+users.length+' · Заблокированы: '+users.filter(u=>u.banned).length+' · Активные подписки: '+users.filter(u=>Date.parse(u.subscribed_until)>Date.now()).length;
+  const fresh=users.find(a=>a.id===user.id);
+  if(action==='forget'&&fresh)throw Error('Аккаунт по-прежнему есть в списке. Удаление не подтверждено.');
+  if(action!=='forget'&&(!fresh||action==='ban'&&!fresh.banned||action==='unban'&&fresh.banned||action==='subscribe'&&!(Date.parse(fresh.subscribed_until)>Date.now())||action==='revoke'&&fresh.subscribed_until))throw Error('Новое состояние аккаунта не подтверждено.');
+  accountResult(({forget:'Аккаунт удалён. Отсутствие в списке подтверждено.',sign_out:'Сервер подтвердил завершение сеансов.'})[action]||'Изменение подтверждено сервером.');
+ }catch(error){
+  const messages={confirmation_mismatch:'Email аккаунта изменился. Обновите список.',user_not_found:'Аккаунт больше недоступен.',owner_account:'Аккаунт владельца защищён от удаления.',internal_server_error:'Сервер не смог выполнить операцию. Проверьте журнал ошибок.',TimeoutError:'Сервер не ответил вовремя. Обновите список перед повтором.'};
+  accountResult(messages[error.message]||messages[error.name]||error.message,true);
+ }finally{pendingUserActions.delete(user.id);renderUsers();}
+}
+
+function generationBalance(user){const u=user.usage;if(!u)return 'Нет данных';try{return u.unlimitedGenerations?'Безлимит':String(BigInt(u.freeRequestsRemaining)+BigInt(u.paidCredits));}catch{return 'Нет данных';}}
+function purchaseCount(user){try{return String(BigInt(user.package_purchase_count)+BigInt(user.winter_purchase_count));}catch{return null;}}
+function purchaseTotal(user){try{return String(BigInt(user.package_spent_rub)+BigInt(user.winter_spent_rub));}catch{return null;}}
+function renderUsers() {
+  const list = el('userlist');
+  const query = el('search').value.toLowerCase();
+  const filtered = users.filter(user =>
+    [user.name, user.email, user.id].join(' ').toLowerCase().includes(query) && matchesFilter(user)
+  );
+  list.replaceChildren();
+  if (!filtered.length) list.append(node('p','Нет аккаунтов по выбранному фильтру.'));
+
+  for (const user of filtered) {
+    const row = node('article', '', 'row account-card');
+    const info = node('div', '', 'account-info');
+    const buttons = node('div', '', 'actions account-actions');
+    const lastUsage = user.last_usage ? new Date(user.last_usage).toLocaleString('ru-RU') : 'нет данных';
+    const subscription = user.subscribed_until ? new Date(user.subscribed_until).toLocaleDateString('ru-RU') : 'нет';
+    const heading=node('div','','account-heading'),avatar=node('span',(user.name||'?' ).trim().slice(0,2).toUpperCase()||'?','account-avatar'),identity=node('div','','account-identity');
+    identity.append(node('strong',user.name||'Без имени'),node('p',user.email||''));
+    heading.append(avatar,identity);
+    const state=node('div','','account-badges'),subscribed=Boolean(user.subscribed_until&&Date.parse(user.subscribed_until)>Date.now());
+    state.append(node('span',user.banned?'Заблокирован':'Активен',user.banned?'status bad':'account-tag'),node('span',subscribed?'Подписка активна':'Без подписки',subscribed?'status':'account-tag'));
+    const meta=node('div','','account-meta');meta.append(node('small','Остаток генераций'),node('span',generationBalance(user),'account-balance'),node('small','Покупки'),node('span',purchaseCount(user)===null?'Нет данных':purchaseCount(user)==='0'?'Не покупал':purchaseCount(user)+' · '+purchaseTotal(user)+' ₽'),node('small','Последняя генерация'),node('span',lastUsage),node('small','Подписка до'),node('span',subscription));
+    const details=node('details','','account-id-details');details.append(node('summary','ID аккаунта'),node('div',String(user.id),'accountid'));
+    info.append(heading,state,meta,details);
+
+    const support = node('button', 'Карточка и поддержка');
+    support.onclick = () => openWorkspace(user.id).then(()=>{if(selectedWorkspace===user.id)el('user-workspace').scrollIntoView({block:'start'});});
+    support.disabled = pendingUserActions.has(user.id);
+    buttons.append(support);
+    const grant=node('button','+ Выдать генерации','secondary quick-grant');grant.type='button';grant.disabled=pendingUserActions.has(user.id);grant.onclick=async()=>{await openWorkspace(user.id);if(selectedWorkspace!==user.id||el('workspace-submit').disabled)return;el('workspace-kind').value='credits';workspaceFields();el('workspace-credits').scrollIntoView({block:'center'});el('workspace-amount').focus();};buttons.append(grant);
+    const actions = [
+      user.banned ? ['unban', 'Разблокировать'] : ['ban', 'Заблокировать'],
+      ['subscribe', 'Выдать подписку'],
+      ['revoke', 'Отменить подписку'],
+      ['sign_out', 'Завершить все сеансы'],
+      ['forget', 'Удалить аккаунт']
+    ];
+    const more=node('details','','account-more'),summary=node('summary','Действия ···'),menu=node('div','','account-menu');
+    more.append(summary,menu);
+    for (const [action, label] of actions) {
+      const button = node('button', label, action === 'forget' ? 'secondary warn' : 'secondary');
+      button.type='button';
+      button.disabled = pendingUserActions.has(user.id);
+      button.onclick = () => {more.open=false;return runUserAction(user, action, label);};
+      menu.append(button);
+    }
+    buttons.append(more);
+    row.append(info, buttons);
+    list.append(row);
+  }
+}
+const tabs={overview:'Обзор',system:'Сервисы',ai:'AI-проверки',chat:'AI-чат',images:'Изображения',games:'Игры',visitors:'Посетители онлайн',users:'Пользователи и подписки',payments:'Платежи',logs:'Ошибки и журнал',analytics:'Аналитика аккаунтов',history:'История использования',maintenance:'Техобслуживание',infrastructure:'Инфраструктура',security:'Настройки'};
 function closeMenu(){el('sidebar').classList.remove('open');el('shade').hidden=true;el('menu').setAttribute('aria-expanded','false');}
-function switchTab(id){if(!Object.hasOwn(tabs,id))id='overview';Object.keys(tabs).forEach(k=>el(k).classList.toggle('hidden',k!==id));document.querySelectorAll('nav [data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===id);if(b.dataset.tab===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});el('section-title').textContent=tabs[id];closeMenu();window.scrollTo(0,0);if(id==='users'||id==='analytics')getUsers();if(id==='ai'||id==='security')loadOwner();if(id==='history')loadHistory();if(id==='visitors')loadVisitors();if(id==='maintenance')loadMaintenance();}
+function switchTab(id){if(!Object.hasOwn(tabs,id))id='overview';Object.keys(tabs).forEach(k=>el(k).classList.toggle('hidden',k!==id));document.querySelectorAll('nav [data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===id);if(b.dataset.tab===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});el('section-title').textContent=tabs[id];closeMenu();window.scrollTo(0,0);if(id==='users'||id==='analytics')getUsers();if(id==='ai'||id==='security')loadOwner();if(id==='history')loadHistory();if(id==='payments')loadPayments();if(id==='visitors')loadVisitors();if(id==='maintenance')loadMaintenance();}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.tab;switchTab(b.dataset.tab);});
 window.addEventListener('hashchange',()=>switchTab(location.hash.slice(1)));el('menu').onclick=()=>{if(el('sidebar').classList.contains('open'))closeMenu();else{el('sidebar').classList.add('open');el('shade').hidden=false;el('menu').setAttribute('aria-expanded','true');}};el('shade').onclick=closeMenu;document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu();});switchTab(location.hash.slice(1));
 document.querySelectorAll('[data-probe]').forEach(b=>b.onclick=async()=>{const path=b.dataset.probe,out=el('probe-'+path.slice(1)),start=performance.now();b.disabled=true;out.textContent='Проверка…';try{const r=await fetch(path,{cache:'no-store',redirect:'manual',signal:AbortSignal.timeout(20000)});out.textContent=r.type==='opaqueredirect'?'Страница перенаправляет запрос; проверьте вручную':(r.ok?'Страница ответила: ':'Ошибка HTTP: ')+r.status+' · '+Math.round(performance.now()-start)+' мс. Генерация не проверялась.';await r.body?.cancel();}catch(e){out.textContent='Доступность не подтверждена: '+e.name;}finally{b.disabled=false;}});
@@ -40,6 +220,31 @@ const links=[['NEXORA Lobby','srv-dbvlop40916s73bhtfcg'],['NEXORA ID','srv-dbuvg
 links.forEach(([name,id])=>{const r=node('div','','row renderrow'),a=node('a','Управление в Render ↗','actionlink');a.href='https://dashboard.render.com/web/'+id;a.target='_blank';a.rel='noopener';r.append(node('strong',name),a);el('render-links').append(r);});
 el('userfilter').onchange=renderUsers;el('reload-users').onclick=getUsers;el('analytics-refresh').onclick=getUsers;el('reload-owner').onclick=loadOwner;el('revoke-sessions').onclick=async()=>{if(!confirm('Завершить все другие сессии администратора?'))return;try{const d=await api('revoke-sessions',{method:'POST'});msg('Отозвано сессий: '+d.revoked);await loadOwner();}catch(e){msg(e.message);}};
 
+let paymentsCursor=null,paymentsRequest=0;
+async function loadPayments(cursor=null,id=''){
+ const req=++paymentsRequest,list=el('payments-list'),message=el('payments-message'),more=el('payments-more');
+ list.replaceChildren();more.hidden=true;paymentsCursor=null;message.textContent='Загрузка…';
+ try{
+  const q=new URLSearchParams();if(id)q.set('id',id);else if(cursor)q.set('cursor',cursor);
+  const d=await api('payments?'+q.toString(),{cache:'no-store'});
+  if(req!==paymentsRequest)return;
+  if(!Array.isArray(d.items))throw Error('Некорректный ответ');
+  const labels={pending:'Ожидает оплаты',succeeded:'Оплачен',canceled:'Отменён',waiting_for_capture:'Ожидает подтверждения'};
+  for(const p of d.items){
+   let status=labels[p.status]||'Неизвестный статус';
+   if(Number(p.refundedAmount)>0)status=Number(p.refundedAmount)>=Number(p.amount)?'Возвращён':'Частичный возврат';
+   if(p.test)status+=' · тест';
+   const title=(p.buyer?.name||'Имя не указано')+' · '+p.amount+' ₽';
+   const detail=(p.buyer?.email||'Почта недоступна')+' · '+(p.packageId==='winter'?'Зимний доступ':p.credits+' генераций')+' · '+new Date(p.createdAt).toLocaleString('ru-RU')+' · ID: '+p.id;
+   row(list,title,detail,status,p.status==='succeeded'&&p.paid&&!Number(p.refundedAmount)&&!p.test);
+  }
+  message.textContent=d.items.length?'Платежей на странице: '+d.items.length:'На этой странице платежи NEXORA не найдены.';
+  paymentsCursor=d.nextCursor||null;more.hidden=!paymentsCursor;
+ }catch(e){if(req===paymentsRequest)message.textContent=e.message;}
+}
+el('payments-search').onsubmit=e=>{e.preventDefault();loadPayments(null,el('payment-id').value.trim());};
+el('payments-refresh').onclick=()=>{el('payment-id').value='';loadPayments();};
+el('payments-more').onclick=()=>{if(paymentsCursor)loadPayments(paymentsCursor);};
 async function loadHistory(){
  const m=el('history-message');m.textContent='Загрузка…';
  try{
@@ -81,10 +286,227 @@ async function loadVisitors(){
 }
 el('visitors-refresh').onclick=loadVisitors;loadVisitors();setInterval(loadVisitors,15000);
 
-let selectedWorkspace=null,workspaceBusy=false;
-function workspaceFields(){const kind=el('workspace-kind').value;el('workspace-text').hidden=!['message','note'].includes(kind);el('workspace-project').hidden=kind!=='project';el('workspace-credits').hidden=kind!=='credits';}
-async function openWorkspace(id){if(workspaceBusy)return;selectedWorkspace=id;el('user-workspace').hidden=false;el('workspace-status').textContent='Загрузка…';el('workspace-items').replaceChildren();try{const d=await api('workspace/'+id);if(selectedWorkspace!==id)return;el('workspace-name').textContent=d.user.name||'Аккаунт';el('workspace-summary').textContent=d.user.email+' · дополнительных генераций: '+d.user.paid_credits+' · использовано бесплатных: '+d.user.free_requests_used;const list=el('workspace-items');const labels={message:'Сообщение',reply:'Ответ пользователя',note:'Приватная заметка',credits:'Бонус',project:'Проект'};if(!d.items.length)list.append(node('p','История пока пуста.'));for(const item of d.items){row(list,(labels[item.kind]||item.kind)+' · '+item.title,new Date(item.created_at).toLocaleString('ru-RU')+'\n'+item.body,item.kind==='note'?'Только разработчик':item.kind==='reply'?'Входящее':item.read_at?'Прочитано':'Не прочитано',true);}el('workspace-status').textContent='';}catch(e){el('workspace-status').textContent=e.message;}}
-el('workspace-kind').onchange=workspaceFields;workspaceFields();
-el('workspace-close').onclick=()=>{if(workspaceBusy)return;selectedWorkspace=null;el('user-workspace').hidden=true;};
-el('workspace-form').onsubmit=async e=>{e.preventDefault();if(!selectedWorkspace||workspaceBusy)return;const id=selectedWorkspace,kind=el('workspace-kind').value,payload={kind};if(kind==='project'){payload.topic=el('workspace-topic').value.trim();payload.slides=Number(el('workspace-slides').value);if(payload.topic.length<3||payload.slides<7||payload.slides>30||!Number.isInteger(payload.slides)){el('workspace-status').textContent='Введите тему и число слайдов от 7 до 30.';return;}}else if(kind==='credits'){payload.credits=Number(el('workspace-amount').value);if(!Number.isInteger(payload.credits)||payload.credits<1||payload.credits>1000){el('workspace-status').textContent='Введите число от 1 до 1000.';return;}}else{payload.body=el('workspace-body').value.trim();if(!payload.body){el('workspace-status').textContent='Введите текст.';return;}}if(!confirm('Выполнить действие для выбранного аккаунта?'))return;workspaceBusy=true;el('workspace-submit').disabled=true;el('workspace-status').textContent='Выполняется…';try{await api('workspace/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});el('workspace-body').value='';el('workspace-topic').value='';workspaceBusy=false;await openWorkspace(id);el('workspace-status').textContent=kind==='project'?'Генерация запущена. Запись доставлена в личный раздел.':'Действие подтверждено сервером.';}catch(e){el('workspace-status').textContent=e.message;}finally{workspaceBusy=false;el('workspace-submit').disabled=false;}};
-</script></body></html>
+let selectedWorkspace = null;
+let workspaceRequest = 0;
+let workspaceBusy = false;
+let workspaceUnlimited = false;
+let grantAttempt = null;
+
+function workspaceFields() {
+  const kind = el('workspace-kind').value;
+  el('workspace-text').hidden = !['message','note','announcement'].includes(kind);
+  el('workspace-body').maxLength=kind==='announcement'?200:2000;el('workspace-debit-reason').hidden=kind!=='debit';el('workspace-announcement-info').hidden=kind!=='announcement';
+  el('workspace-project').hidden = kind !== 'project';
+  el('workspace-credits').hidden = !['credits','debit'].includes(kind);
+  el('workspace-unlimited').hidden = kind !== 'unlimited';
+  el('workspace-unlimited').textContent = workspaceUnlimited
+    ? 'После отключения пользователь вернётся к своему балансу.'
+    : 'В безлимитном режиме генерации не списываются с баланса.';
+  el('workspace-submit').textContent = kind === 'unlimited'
+    ? (workspaceUnlimited ? 'Отключить безлимит' : 'Включить безлимит')
+    : kind === 'credits' ? 'Выдать генерации' : kind==='debit'?'Списать бонусы':kind==='announcement'?'Отправить объявление':'Выполнить';
+}
+
+async function openWorkspace(id) {
+  if (workspaceBusy) return;
+  const request = ++workspaceRequest;
+  selectedWorkspace = id;
+  el('user-workspace').hidden = false;
+  el('workspace-submit').disabled = true;
+  el('workspace-status').textContent = 'Загрузка…';
+  el('workspace-balances').replaceChildren();el('workspace-purchases').replaceChildren();el('workspace-purchase-summary').textContent='Загрузка…';
+  el('workspace-items').replaceChildren();
+  try {
+    const {user, items, purchases, purchaseSummary} = await api('workspace/'+id,{cache:'no-store'});
+    if (request !== workspaceRequest) return;
+    workspaceUnlimited = user.unlimited_generations === true;
+    const balances=el('workspace-balances');balances.replaceChildren(tile('Осталось',generationBalance(user)),tile('Бесплатные',user.usage?.freeRequestsRemaining??'—'),tile('Купленные',user.purchasedCreditsRemaining??'—'),tile('Бонусные',user.bonusCreditsRemaining??'—'));
+    el('workspace-purchase-summary').textContent=purchaseSummary?('Подтверждённые покупки: '+purchaseSummary.count+' · Всего: '+purchaseSummary.spent_rub+' ₽'):'История покупок недоступна — требуется обновление NEXORA ID.';
+    const purchaseList=el('workspace-purchases');purchaseList.replaceChildren();const names={mini:'Мини',pro:'Про',max:'Макс',winter:'Ранний доступ к зимнему режиму'};if(Array.isArray(purchases)){if(!purchases.length)purchaseList.append(node('p','Подтверждённых покупок нет.'));for(const p of purchases)row(purchaseList,names[p.product]||'Покупка',new Date(p.created_at).toLocaleString('ru-RU')+' · '+(p.credits_granted? p.credits_granted+' генераций':'Доступ к событию'),p.amount_rub+' ₽',true);if(purchases.length===100)purchaseList.append(node('p','Показано до 100 последних покупок.'));}
+    users=users.map(x=>x.id===id?{...x,usage:user.usage??x.usage,purchasedCreditsRemaining:user.purchasedCreditsRemaining,bonusCreditsRemaining:user.bonusCreditsRemaining}:x);renderUsers();
+    el('workspace-name').textContent = user.name || 'Аккаунт';
+    el('workspace-summary').textContent = user.email
+      + ' · дополнительных генераций: ' + user.paid_credits
+      + ' · использовано бесплатных: ' + user.free_requests_used
+      + (workspaceUnlimited ? ' · безлимит включён' : '');
+    const list = el('workspace-items');
+    const labels = {message:'Сообщение',reply:'Ответ пользователя',note:'Приватная заметка',credits:'Генерации',project:'Проект'};
+    if (!items.length) list.append(node('p','История пока пуста.'));
+    for (const item of items) {
+      row(list, (labels[item.kind] || item.kind)+' · '+item.title,
+        new Date(item.created_at).toLocaleString('ru-RU')+'\n'+item.body,
+        item.kind==='note'?'Только разработчик':item.kind==='reply'?'Входящее':item.read_at?'Прочитано':'Не прочитано', true);
+    }
+    workspaceFields();
+    el('workspace-submit').disabled = false;
+    el('workspace-status').textContent = '';
+  } catch (error) {
+    if (request === workspaceRequest) el('workspace-status').textContent = error.message;
+  }
+}
+
+el('workspace-kind').onchange = workspaceFields;
+workspaceFields();
+
+function clearWorkspace() {
+  ++workspaceRequest;
+  selectedWorkspace = null;
+  workspaceUnlimited = false;
+  el('user-workspace').hidden = true;
+  el('workspace-name').textContent = 'Аккаунт';
+  el('workspace-summary').textContent = '';
+  el('workspace-status').textContent = '';
+  el('workspace-items').replaceChildren();
+  el('workspace-form').reset();
+  workspaceFields();
+}
+el('workspace-close').onclick = () => {if (!workspaceBusy) clearWorkspace();};
+
+el('workspace-form').onsubmit = async event => {
+  event.preventDefault();
+  const submit = el('workspace-submit');
+  if (!selectedWorkspace || workspaceBusy || submit.disabled) return;
+  const id = selectedWorkspace;
+  const kind = el('workspace-kind').value;
+  const payload = {kind};
+  const status = el('workspace-status');
+  let question = 'Выполнить действие для выбранного аккаунта?';
+  if (kind === 'project') {
+    payload.topic = el('workspace-topic').value.trim();
+    payload.slides = Number(el('workspace-slides').value);
+    if (payload.topic.length < 3 || !Number.isInteger(payload.slides) || payload.slides < 7 || payload.slides > 30) {
+      status.textContent = 'Введите тему и число слайдов от 7 до 30.';
+      return;
+    }
+  } else if (['credits','debit'].includes(kind)) {
+    payload.credits = el('workspace-amount').value.trim();
+    if (!/^[1-9]\d{0,99}$/.test(payload.credits)) {
+      status.textContent = 'Введите целое положительное число (до 100 цифр).';
+      return;
+    }
+    if(kind==='debit'){payload.body=el('workspace-reason').value.trim();if(!payload.body||payload.body.length>300){status.textContent='Укажите причину корректировки.';return;}question='Списать '+payload.credits+' бонусных генераций?';}else question = 'Выдать дополнительных генераций: '+payload.credits+'?';
+  } else if (kind === 'unlimited') {
+    payload.enabled = !workspaceUnlimited;
+    question = payload.enabled ? 'Включить безлимит для выбранного аккаунта?' : 'Отключить безлимит для выбранного аккаунта?';
+  } else {
+    payload.body = el('workspace-body').value.trim();
+    if (!payload.body||kind==='announcement'&&payload.body.length>200) {
+      status.textContent = 'Введите текст допустимой длины.';
+      return;
+    }
+  }
+  const account=users.find(u=>u.id===id);if(!account){status.textContent='Обновите список пользователей.';return;}
+  if(!await askAccountAction(account,'workspace_confirm',question))return;
+  if(selectedWorkspace!==id||workspaceBusy||submit.disabled)return;
+  if (['credits','debit'].includes(kind)) {
+    if (grantAttempt?.id !== id || grantAttempt.credits !== payload.credits || grantAttempt.kind!==kind || grantAttempt.reason!==payload.body) {
+      grantAttempt = {id,credits:payload.credits,kind,reason:payload.body,requestId:crypto.randomUUID()};
+    }
+    payload.requestId = grantAttempt.requestId;
+  }
+  workspaceBusy = true;
+  submit.disabled = true;
+  status.textContent = 'Выполняется…';
+  try {
+    const receipt=await api('workspace/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(45000)});
+    if(['credits','debit'].includes(kind)){if((kind==='credits'?receipt?.grantConfirmed:receipt?.debitConfirmed)!==true||receipt.item?.id!==payload.requestId)throw Error('Операция не подтверждена. Повторите с теми же параметрами для сверки.');grantAttempt=null;}
+    el('workspace-body').value = '';
+    el('workspace-topic').value = '';
+  } catch (error) {
+    status.textContent = ({insufficient_bonus_credits:'Недостаточно бонусных генераций. Баланс не изменён.',announcement_rate_limited:'Следующее объявление можно отправить через минуту.'})[error.message]||error.message;
+    submit.disabled = false;
+    return;
+  } finally {
+    workspaceBusy = false;
+  }
+  await openWorkspace(id);
+  if (selectedWorkspace !== id || submit.disabled) return;
+  const messages = {
+    project:'Генерация запущена. Запись доставлена в личный раздел.',
+    credits:'Сервер подтвердил начисление '+payload.credits+' генераций. Баланс обновлён.',
+    debit:'Сервер подтвердил списание '+payload.credits+' бонусных генераций. Баланс обновлён.',
+    announcement:'Объявление сохранено. Доставка на экран ещё не подтверждена.',
+    unlimited:payload.enabled ? 'Безлимит включён.' : 'Безлимит отключён.'
+  };
+  status.textContent = messages[kind] || 'Действие подтверждено сервером.';
+};
+</script><style id="nx-mobile-scroll-stability-v1">
+/* Keep the page itself within the viewport, without trapping nested scrollers. */
+@media (max-width:900px),(pointer:coarse){
+ html,body{width:100%!important;max-width:100%!important;min-width:0!important;overflow-x:hidden!important;overscroll-behavior-x:none!important;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ @supports(overflow:clip){html,body{overflow-x:clip!important}}
+ html{overscroll-behavior-y:none;touch-action:manipulation}
+ :where(a,button,input,textarea,select,summary,[role="button"]){touch-action:manipulation}
+ body :is(input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],input[type=tel],input[type=url],input[type=date],input[type=time],textarea,select,[contenteditable=true]){font-size:max(16px,1em)!important;min-width:0;max-width:100%;box-sizing:border-box}
+}
+</style>
+
+<style id="nx-original-editorial-v1">
+
+:root{--bg:#18191e;--sidebar:#202127;--surface:#202127;--raised:#2a2b31;--border:#383941;--text:#f5f5f7;--muted:#b7b7c0;--hero:#202127;--radius:16px;--shadow:none}:root[data-theme=light]{--bg:#f5f5f7;--sidebar:#fff;--surface:#fff;--raised:#f0f0f2;--border:#dedee3;--text:#1d1d1f;--muted:#626267;--hero:#fff;--shadow:none}body.nx-redesign #overview>.grid{gap:0!important;border-block:1px solid var(--border)}body.nx-redesign #overview>.grid>.tile{border:0!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;padding:20px!important}body.nx-redesign main .hero{border:0!important;border-radius:0!important;box-shadow:none!important}body.nx-redesign main section:not(.hero){box-shadow:none!important}body.nx-redesign .number{font-variant-numeric:tabular-nums;letter-spacing:-.04em}body.nx-redesign .row>div{min-width:0;overflow-wrap:anywhere}
+</style>
+
+<style id="nx-console-functional-redesign-v6">
+:root{--bg:#111419;--sidebar:#171c23;--surface:#1b2028;--raised:#252c36;--border:#333c48;--text:#f4f6f9;--muted:#acb6c5;--accent:#a5f4cf;--accent-ink:#10291e;--selected:#233c35;--hero:#1c302b;--radius:16px}
+:root[data-theme=light]{--bg:#f4f6f8;--sidebar:#fff;--surface:#fff;--raised:#edf1f5;--border:#d8e0e9;--text:#182330;--muted:#536171;--accent:#176746;--accent-ink:#fff;--selected:#dceee5;--hero:#e2f2e9}
+body.nx-redesign main{padding-top:16px}
+body.nx-redesign .topbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;position:sticky;top:0;padding:12px 0 14px;margin-bottom:18px;z-index:10;background:var(--bg)}
+body.nx-redesign .topstart{min-width:0;gap:10px}
+body.nx-redesign .topstart>div{min-width:0}
+body.nx-redesign #section-title{font-size:clamp(21px,2.6vw,30px)!important;letter-spacing:-.035em;line-height:1.18;word-break:normal;overflow-wrap:normal;text-wrap:balance}
+body.nx-redesign .top-actions{flex-wrap:nowrap;gap:8px;align-items:center}
+body.nx-redesign .top-actions form{margin:0;flex:none}
+body.nx-redesign .settings-control{display:inline-grid;place-items:center;text-decoration:none;border:1px solid var(--border);border-radius:12px;flex:none}
+body.nx-redesign .top-actions .icon-control{flex:none}
+body.nx-redesign #overview>.grid{gap:12px!important;border:0}
+body.nx-redesign #overview>.grid>.tile{background:var(--surface)!important;border:1px solid var(--border)!important;border-radius:16px!important;padding:18px!important}
+body.nx-redesign main .hero{border:1px solid var(--border)!important;border-radius:20px!important}
+body.nx-redesign #users{background:none;border:0;padding:0}
+#users>h2{font-size:17px;margin:0 0 12px}
+#users>#search{width:100%}
+#users>.actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#users>.actions>select{width:100%;min-width:0}
+#userstats{padding:12px 14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;line-height:1.5}
+#userlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
+body.nx-redesign #userlist .account-card{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:16px;margin:0;border:1px solid var(--border);border-radius:16px;background:var(--surface);min-width:0}
+body.nx-redesign #userlist .account-info{flex:1;min-width:0;width:100%}
+.account-heading{display:flex;align-items:center;gap:12px;min-width:0}
+.account-avatar{display:grid;place-items:center;width:46px;height:46px;flex:none;border-radius:14px;font-size:16px;font-weight:750;background:var(--selected);color:var(--accent)}
+.account-identity{min-width:0}.account-identity strong{font-size:17px!important;overflow-wrap:anywhere}.account-identity p{overflow-wrap:anywhere;margin:2px 0 0}
+.account-badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:13px;align-items:center}
+.account-tag{padding:5px 9px;border-radius:8px;font-size:12px;font-weight:600;color:var(--muted);background:var(--raised)}
+.account-meta{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 10px;font-size:12px;margin-top:14px;padding:12px 0;border-block:1px solid var(--border)}
+.account-meta span{text-align:right;overflow-wrap:anywhere}
+.account-id-details{font-size:12px;margin-top:9px;color:var(--muted)}
+.account-id-details summary{cursor:pointer;width:fit-content;padding:4px 0}
+body.nx-redesign #userlist .account-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start;width:100%;flex:none}
+body.nx-redesign #userlist .account-actions button{font-size:13px;min-height:44px}
+.account-more{min-width:0}.account-more>summary{list-style:none;display:grid;place-items:center;cursor:pointer;padding:10px 12px;min-height:44px;background:var(--raised);border:1px solid var(--border);border-radius:12px;font-weight:650;font-size:13px;white-space:nowrap}
+.account-more>summary::-webkit-details-marker{display:none}
+.account-more[open]{grid-column:1/-1}.account-more[open] .account-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.account-menu button{white-space:normal;overflow-wrap:normal;line-height:1.3}
+#user-workspace{background:var(--surface);padding:16px}
+body.nx-redesign main section:not(.hero){border-radius:16px}
+@media(max-width:800px){
+ body.nx-redesign main{padding:0 12px max(28px,env(safe-area-inset-bottom))}
+ body.nx-redesign .topbar{grid-template-columns:minmax(0,1fr);gap:8px;padding:9px 0 10px;margin-bottom:14px;position:relative}
+ body.nx-redesign .topstart{gap:10px;align-items:center}
+ body.nx-redesign #section-title{font-size:23px!important;text-wrap:wrap;line-height:1.18}
+ body.nx-redesign .topbar .eyebrow{font-size:9px;letter-spacing:.09em}
+ body.nx-redesign .top-actions{justify-content:flex-end;gap:8px}
+ body.nx-redesign .top-actions .icon-control{width:40px;height:40px;min-height:40px}
+ body.nx-redesign .top-actions form button{min-height:40px;padding:8px 13px}
+ body.nx-redesign main section:not(.hero){padding:14px}
+ body.nx-redesign main #users{padding:0}
+ body.nx-redesign .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ body.nx-redesign #overview>.grid>.tile{padding:13px!important;min-height:100px}
+ body.nx-redesign .hero h1{font-size:clamp(24px,7vw,34px)!important}
+ #userlist{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:350px){body.nx-redesign #section-title{font-size:20px!important}.account-more[open] .account-menu{grid-template-columns:1fr}}
+</style>
+<style>
+.account-confirm-dialog{width:min(440px,calc(100vw - 28px));max-height:calc(100dvh - 36px);overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:20px;padding:22px;box-sizing:border-box;z-index:1000}
+.account-confirm-dialog::backdrop{background:#0009}.account-confirm-dialog input{width:100%;font-size:16px;margin:8px 0}.account-confirm-dialog .actions{justify-content:flex-end}.account-dialog-error{color:var(--danger)}.account-delete-confirm{background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger)}.account-dialog-fallback{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);box-shadow:0 0 0 100vmax #0009}
+#account-action-result{position:sticky;top:8px;z-index:11;margin:12px 0;padding:12px;background:var(--selected);color:var(--accent);border:1px solid var(--border);border-radius:12px;overflow-wrap:anywhere}#account-action-result.account-result-error{background:var(--danger-bg);color:var(--danger)}
+</style><style>.account-balance{font-weight:750;color:var(--accent);font-variant-numeric:tabular-nums}#user-workspace{scroll-margin-top:20px}#workspace-balances{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#workspace-balances .tile{min-height:80px;padding:12px}#workspace-balances .number{font-size:24px;overflow-wrap:anywhere}#userlist .quick-grant{grid-column:1/-1;grid-row:2}#workspace-purchases{margin-bottom:18px}</style></body></html>

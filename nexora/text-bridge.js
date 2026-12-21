@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
-import {recordDeepSeek,verifyDeepSeek} from './deepseek-quality.js';
-import {deepSeekProvider} from './deepseek.js';
-import {normalizeTextRequest,buildTextPrompt,buildTextUserMessage,readTextResponse,summarizeTextStats} from './text-engine.js';
+import {recordDeepSeek,verifyDeepSeek,badAnswer} from './deepseek-quality.js';
+import {deepSeekProvider,museProvider} from './deepseek.js';
+import {normalizeTextRequest,buildTextPrompt,buildTextUserMessage,readTextResponse,assessTextResult} from './text-engine.js';
 
 const key=(process.env.TEXT_BRIDGE_TOKEN||'').trim();
 let active=0;
@@ -30,6 +30,7 @@ function providers(){
   const result=[],openrouter=process.env.OPENROUTER_API_KEY?.trim(),groq=process.env.GROQ_API_KEY?.trim();
   const deepseek=deepSeekProvider(process.env,process.env.TEXT_DEEPSEEK_MODEL);
   if(deepseek)result.push(deepseek);
+  const muse=museProvider();if(muse)result.push(muse);
   if(openrouter){
     const url='https://openrouter.ai/api/v1/chat/completions';
     const model=process.env.TEXT_OPENROUTER_MODEL||process.env.ARGOSHA_OPENROUTER_MODEL||'openrouter/free';
@@ -99,6 +100,7 @@ async function readImages(images){
   throw Error('vision_failed:'+error);
 }
 
+const providerCooldown=new Map();
 export async function textBridge(req,res){
   if(!authorized(req))return respond(res,403,{error:'forbidden',message:'Доступ запрещён.'});
   const now=Date.now();
@@ -127,10 +129,21 @@ export async function textBridge(req,res){
       }
     }
     let lastFailure='unknown';
-    for(const p of available){
+    const deadline=Date.now()+95000;
+    let bestLength=null;
+    const userMessage=buildTextUserMessage(params);
+    const ordered=available.filter(p=>(providerCooldown.get(p.name)||0)<=Date.now());
+    const configured=ordered.length?ordered:available;
+    const retryLength=configured.length===1&&params.targetWords&&params.action!=='proofread';
+    const candidates=retryLength?[configured[0],configured[0]]:configured;
+    for(const [index,p] of candidates.entries()){
+      if(bestLength && index>bestLength.index+1)break;
+      if(retryLength&&index===1&&!bestLength)break;
+      const remaining=deadline-Date.now();
+      if(remaining<3000)break;
       try{
         const reply=await fetch(p.url,{
-          method:'POST',
+          method:'POST',redirect:'error',
           headers:{'Authorization':'Bearer '+p.key,'Content-Type':'application/json','HTTP-Referer':process.env.APP_URL||'https://nexora-lobby.onrender.com','X-Title':'NEXORA Text Studio'},
           body:JSON.stringify({
             model:p.model,temperature:params.action==='proofread'?0.15:0.65,
@@ -138,34 +151,48 @@ export async function textBridge(req,res){
               ? Math.min(4900,Math.max(850,Math.ceil(params.targetWords*3.5)+350))
               : params.size==='long'?3200:params.size==='short'?1100:2200,
             ...(p.name.startsWith('OpenRouter')?{reasoning:{effort:'minimal'}}:{}),
-            ...(p.name==='DeepSeek'?{thinking:{type:'disabled'}}:{}),
+            ...(p.name==='DeepSeek'&&!p.aethel?{thinking:{type:'disabled'}}:{}),
             messages:[
-              {role:'system',content:buildTextPrompt(params)},
-              {role:'user',content:buildTextUserMessage(params)}
+              {role:'system',content:buildTextPrompt(params)+'\nBefore returning, silently check the requested language, format, factual consistency and all explicit constraints. Do not add a self-check report.'},
+              {role:'user',content:bestLength
+                ? userMessage+'\n\nНапиши полную версию заново. Предыдущий вариант содержал '+bestLength.candidate.stats.words+
+                  ' слов. Цель: '+params.targetWords+' слов. Сохрани факты, формат и все ограничения исходного задания.'
+                : userMessage}
             ]
           }),
-          signal:AbortSignal.timeout(36000)
+          signal:AbortSignal.timeout(Math.min(42000,Math.max(3000,Math.floor(remaining/Math.min(2,candidates.length-index)))))
         });
         const answer=await reply.json().catch(()=>({}));
         if(p.name==='DeepSeek')recordDeepSeek('text',answer,reply.status);
         if(!reply.ok){
           lastFailure='HTTP '+reply.status;
+          if(reply.status===429||reply.status>=500)providerCooldown.set(p.name,Date.now()+(reply.status===429?30000:10000));
           console.warn('Text provider returned status:',p.name,reply.status);
           continue;
         }
         const text=readTextResponse(answer);
-        if(params.language==='en'){
-          const latin=(text.match(/\p{Script=Latin}/gu)||[]).length;
-          const cyrillic=(text.match(/\p{Script=Cyrillic}/gu)||[]).length;
-          if(cyrillic>20&&cyrillic>latin){lastFailure='wrong_output_language';console.warn('Text provider returned wrong language:',p.name);continue;}
+        const finish=answer.choices?.[0]?.finish_reason;
+        if(badAnswer(text,finish)||(params.action!=='proofread'&&text.length<12))throw Error('invalid_or_truncated_text');
+        const {stats,wrongLanguage,wordCountWithinTarget}=assessTextResult(text,params);
+        if(wrongLanguage)throw Error('wrong_output_language');
+        if(p.name==='DeepSeek')await verifyDeepSeek('text',userMessage,text,{finish});
+        const candidate={ok:true,text,provider:p.name,stats,wordCountWithinTarget};
+        const difference=Math.abs(stats.words-params.targetWords);
+        if(wordCountWithinTarget===false){
+          if(bestLength){
+            if(difference<bestLength.difference)bestLength={candidate,difference,index};
+            break;
+          }
+          bestLength={candidate,difference,index};
+          continue;
         }
-        if(p.name==='DeepSeek')await verifyDeepSeek('text',buildTextUserMessage(params),text,{finish:answer.choices?.[0]?.finish_reason});
-        return respond(res,200,{ok:true,text,provider:p.name,stats:summarizeTextStats(text)});
+        return respond(res,200,candidate);
       }catch(error){
         lastFailure=error.message;
         console.warn('Text provider failed:',p.name,error.message);
       }
     }
+    if(bestLength)return respond(res,200,bestLength.candidate);
     console.error('Text Studio all providers failed:',lastFailure);
     return respond(res,502,{error:'providers_unavailable',message:'ИИ пока не смог написать текст. Попробуйте ещё раз или выберите меньший объём.'});
   }finally{

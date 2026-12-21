@@ -15,7 +15,9 @@ const root=fileURLToPath(new URL('..',import.meta.url));
 process.env.TRUST_PROXY='true';
 // Existing generator-specific fixtures return a separate mock QA verdict.
 // Real reviewer/repair behavior is tested below, not bypassed in production.
+const designFixture=JSON.stringify({title:'Игровой мир',visual:'Контрастный фон и выразительные объекты',mechanics:'Управлять героем и собирать цели',controls:'Стрелки и сенсорное управление',progression:'Очки и повторный запуск после победы',technical:'Canvas и один игровой цикл с состоянием',checks:'Проверка управления и перезапуска'});
 const reviewAware=mock=>async(url,options)=>{
+ if(String(options?.body||'').includes('NEXORA_GAME_DESIGN'))return new Response(JSON.stringify(url.includes('googleapis.com')?{candidates:[{content:{parts:[{text:designFixture}]}}]}:{choices:[{message:{content:designFixture}}]}),{status:200});
  if(String(options?.body||'').includes('NEXORA_GAME_REVIEW')){
   const verdict=JSON.stringify({ok:true,issues:[]});
   return new Response(JSON.stringify(url.includes('googleapis.com')?{candidates:[{content:{parts:[{text:verdict}]}}]}:{choices:[{message:{content:verdict}}]}),{status:200});
@@ -49,7 +51,7 @@ test('Game Studio UI has bold text, playable mobile controls and standalone expo
  assert.match(js,/generate"\)\.addEventListener\("click",nxqOpenGame\)/);
  assert.match(js,/void create\(\)\.then/);
  assert.match(js,/if\(plan&&status==="ready"\)start\(\)/);
- assert.match(html,/script src="\/game\.js"/);
+ assert.match(html,/script src="\/game\.js(?:\?v=[^"]+)?"/);
  assert.match(js,/requestAnimationFrame/);
  assert.match(js,/window\.__GAME_PRESET__/);
  assert.match(js,/nexora-game-/);
@@ -58,10 +60,10 @@ test('Game Studio UI has bold text, playable mobile controls and standalone expo
  assert.ok(css);
  assert.equal((css.match(/{/g)||[]).length,(css.match(/}/g)||[]).length);
 });
-test('Lobby serves Game Studio and handles generation with built-in fallback',async()=>{
+test('Lobby retires Game Studio while keeping Projects and quests available',async()=>{
  const port=22000+process.pid%20000;
  const child=spawn(process.execPath,[join(root,'server.js')],{
-  env:{...process.env,PORT:String(port),OPENROUTER_API_KEY:'',GROQ_API_KEY:''},stdio:'ignore'
+  env:{...process.env,NEXORA_REQUIRE_ACCOUNT:'0',PORT:String(port),OPENROUTER_API_KEY:'',GROQ_API_KEY:''},stdio:'ignore'
  });
  try{
   let live=false;
@@ -70,30 +72,30 @@ test('Lobby serves Game Studio and handles generation with built-in fallback',as
    await new Promise(resolve=>setTimeout(resolve,140));
   }
   assert.ok(live,'Lobby server did not start');
-  const page=await fetch('http://127.0.0.1:'+port+'/game');
-  assert.equal(page.status,200);
-  assert.match(await page.text(),/GAME STUDIO/);
-  assert.match(page.headers.get('content-security-policy')||'',/script-src 'self'/);
-  const js=await fetch('http://127.0.0.1:'+port+'/game.js');
-  assert.equal(js.status,200);
-  assert.match(js.headers.get('content-type')||'',/javascript/);
+  const page=await fetch('http://127.0.0.1:'+port+'/game',{redirect:'manual'});
+  assert.equal(page.status,302);assert.equal(page.headers.get('location'),'/');
+  const js=await fetch('http://127.0.0.1:'+port+'/game.js',{redirect:'manual'});
+  assert.equal(js.status,302);
   const tools=await fetch('http://127.0.0.1:'+port+'/api/argosha/tools').then(x=>x.json());
-  assert.ok(tools.tools.some(t=>t.id==='game'&&t.status==='available'));
+  assert.ok(!tools.tools.some(t=>t.id==='game')); assert.ok(tools.tools.some(t=>t.id==='earn'&&t.status==='available')); const lobby=await fetch('http://127.0.0.1:'+port+'/'); assert.equal(lobby.status,200); const lobbyHtml=await lobby.text(); assert.match(lobbyHtml,/<h3>Начать зарабатывать<\/h3>/); assert.doesNotMatch(lobbyHtml,/<h3>Сделать игру<\/h3>/); const earn=await fetch('http://127.0.0.1:'+port+'/earn'); assert.equal(earn.status,200); assert.match(await earn.text(),/Ваши квесты/);
+  const guest=await fetch('http://127.0.0.1:'+port+'/api/quests'); assert.equal(guest.status,401);
+  const claim=await fetch('http://127.0.0.1:'+port+'/api/quests/install',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}); assert.equal(claim.status,401);
+  const ref='c901b274-7210-44bc-8297-948efcf09c13';
+  const invitation=await fetch('http://127.0.0.1:'+port+'/r/'+ref,{redirect:'manual'}); assert.equal(invitation.status,200); assert.match(await invitation.text(),/Приглашение в NEXORA/); const inviteScript=await fetch('http://127.0.0.1:'+port+'/quests-invite.js'); assert.equal(inviteScript.status,200); assert.match(await inviteScript.text(),/Вас пригласил/);
+  const invalidRef=await fetch('http://127.0.0.1:'+port+'/r/not-a-code',{redirect:'manual'}); assert.equal(invalidRef.status,404);
+  const telegramGet=await fetch('http://127.0.0.1:'+port+'/api/quests/telegram'); assert.equal(telegramGet.status,405);
+
   const result=await fetch('http://127.0.0.1:'+port+'/api/game/generate',{
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({idea:'Космическая змейка с фруктами',type:'snake',level:'easy',color:'blue'})
   });
-  assert.equal(result.status,200);
+  assert.equal(result.status,410);
   const answer=await result.json();
-  assert.equal(answer.ok,true);
-  assert.equal(answer.game.type,'snake');
-  assert.equal(answer.game.color,'blue');
-  assert.equal(answer.game.difficulty,'easy');
-  assert.equal(answer.game.aiUsed,false);
+  assert.equal(answer.error,'game_disabled');
   const invalid=await fetch('http://127.0.0.1:'+port+'/api/game/generate',{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea:'x'})
   });
-  assert.equal(invalid.status,400);
+  assert.equal(invalid.status,410);
  }finally{child.kill()}
 });
 
@@ -175,16 +177,16 @@ test('Game Studio supports genuine editable HTML code and swipe-to-arrow control
    new vm.Script(game.split('<script>')[1].split('</script>')[0]);
  }
  for(const game of [world,fallback,arcadeGameHTML('Гонки','racing')]){
-   assert.doesNotMatch(game,/id="ai-workspace"|id="classic-workspace"|NEXORA GAME STUDIO|id="nxquiz"/,
+   assert.doesNotMatch(game,/id="ai-workspace"|id="classic-workspace"|(?:NEXORA|NEXORA) GAME STUDIO|id="nxquiz"/,
      'An actual game must never embed the Game Studio inside its own preview');
  }
  assert.match(gameEngine,/activeGameGenerations/);
  assert.doesNotMatch(gameEngine,/if\(!authenticated\)return send\(res,401/);
 });
-test('Public game maker returns a clear provider error without silently substituting a template',async()=>{
+test('Retired game maker refuses code, repair and preview without processing',async()=>{
  const port=24000+process.pid%15000;
  const child=spawn(process.execPath,[join(root,'server.js')],{
-  env:{...process.env,PORT:String(port),NEXORA_CHAT_INTERNAL_TOKEN:'',SESSION_SECRET:'',OPENROUTER_API_KEY:'',GROQ_API_KEY:'',NODE_ENV:'test'},stdio:'ignore'
+  env:{...process.env,NEXORA_REQUIRE_ACCOUNT:'0',PORT:String(port),NEXORA_CHAT_INTERNAL_TOKEN:'',SESSION_SECRET:'',OPENROUTER_API_KEY:'',GROQ_API_KEY:'',NODE_ENV:'test'},stdio:'ignore'
  });
  try{
   let ready=false;
@@ -194,44 +196,21 @@ test('Public game maker returns a clear provider error without silently substitu
   }
   assert.ok(ready);
   const base='http://127.0.0.1:'+port;
-  const page=await fetch(base+'/game');
-  assert.equal(page.status,200);
-  const client=await fetch(base+'/game-builder.js');
-  assert.equal(client.status,200);
-  const request=(path,data)=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-  const generated=await request('/api/game/code',{idea:'Змейка космос'});
-  assert.equal(generated.status,503);
-  const body=await generated.json();
-  assert.equal(body.ok,false);
-  assert.equal(body.error,'generation_unavailable');
-  assert.match(body.message,/ИИ|генераци/);
-  assert.equal(body.html,undefined);
-  const {fallbackGameHTML}=await import('../game-code.js');
-  const separateClassic=await fallbackGameHTML('Змейка космос');
-  const preview=await request('/api/game/preview',{html:separateClassic});
-  assert.equal(preview.status,200);
-  const p=await preview.json();
-  assert.ok(p.url.startsWith('/game/preview/'));
-  const frame=await fetch(base+p.url);
-  assert.equal(frame.status,200);
-  assert.match(frame.headers.get('content-security-policy')||'',/script-src 'unsafe-inline'/);
-  assert.match(frame.headers.get('content-security-policy')||'',/sandbox allow-scripts/);
-  assert.match(frame.headers.get('content-security-policy')||'',/connect-src 'none'/);
-  const iframeHtml=await frame.text();
-  assert.match(iframeHtml,/nexora-game-control/);
-  assert.match(iframeHtml,/const cfg=/);
-  const blocked=await request('/api/game/preview',{html:'<html>not a game</html>'});
-  assert.equal(blocked.status,400);
-  const invalid=await request('/api/game/code',{idea:'A'});
-  assert.equal(invalid.status,400);
+  const page=await fetch(base+'/game',{redirect:'manual'});assert.equal(page.status,302);
+  for(const path of ['/api/game/code','/api/game/preview','/api/game/repair','/api/game/generate']){
+   const response=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idea:'Змейка космос'})});
+   assert.equal(response.status,410);assert.equal((await response.json()).error,'game_disabled');
+  }
  }finally{child.kill();}
 });
 
 
-test('Unauthenticated players can create an original game through the protected AI gateway',async()=>{
+test('Retired game API does not contact the protected AI gateway',async()=>{
  const {createServer}=await import('node:http');
  const secret='m'.repeat(48);
  const resultHtml='<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>AI Game</title><style>canvas{display:block;width:100%;background:black}body{margin:0}</style></head><body><canvas width="720" height="420"></canvas><script>const canvas=document.querySelector("canvas");const context=canvas.getContext("2d");let t=0;document.addEventListener("keydown",event=>{t+=event.key==="ArrowLeft"?1:2});function loop(){t++;context.fillRect(t%720,0,10,10);requestAnimationFrame(loop)}loop();</script></body></html>';
+ const longDesign={...JSON.parse(designFixture),visual:'Визуальный стиль '.repeat(30),mechanics:'Прыжки и сбор монет '.repeat(35),controls:'Клавиши и сенсорные жесты '.repeat(18),progression:'Раунды и препятствия '.repeat(20),technical:'Сцена и коллизии '.repeat(35),checks:'Проверить перезапуск после победы, SEEN_LAST_FIELD'};
+ assert.ok(JSON.stringify(longDesign).length>2350);
  let calls=0;
  const mock=createServer(async(req,res)=>{
   calls++;
@@ -240,8 +219,15 @@ test('Unauthenticated players can create an original game through the protected 
   const parts=[];for await(const chunk of req)parts.push(chunk);
   const input=JSON.parse(Buffer.concat(parts).toString('utf8'));
   assert.equal(input.model,'auto');
+  if(input.messages[0].content.includes('NEXORA_GAME_DESIGN')){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({answer:JSON.stringify(longDesign),provider:'Alice AI LLM'}));}
   if(input.messages[0].content.includes('NEXORA_GAME_REVIEW')){res.writeHead(200,{'Content-Type':'application/json'});return res.end(JSON.stringify({answer:'{"ok":true,"issues":[]}',provider:'Alice AI LLM'}));}
-  assert.match(input.messages[0].content,/ОПИСАНИЕ ИГРЫ: Платформер с монетами/);
+  assert.ok(input.messages.every(m=>m.content.length<=2400));
+  const merged=input.messages.map(m=>m.content).join('');
+  assert.match(merged,/ОПИСАНИЕ ИГРЫ: Платформер с монетами/);
+  assert.match(merged,/SEEN_LAST_FIELD/);
+  const design=JSON.parse(merged.slice(merged.indexOf('{"main":')));
+  assert.equal(design.main.checks,longDesign.checks);
+  assert.equal(design.main.technical,longDesign.technical.trim());
   assert.match(input.messages[0].content,/любому названию или описанию/i);
   assert.match(input.messages[0].content,/именно запрошенную механику/);
   assert.match(input.messages[0].content,/не готовый шаблон/i);
@@ -251,7 +237,7 @@ test('Unauthenticated players can create an original game through the protected 
  await new Promise(resolve=>mock.listen(0,'127.0.0.1',resolve));
  const port=22500+process.pid%17000;
  const child=spawn(process.execPath,[join(root,'server.js')],{
-  env:{...process.env,PORT:String(port),NODE_ENV:'test',SESSION_SECRET:'',
+  env:{...process.env,NEXORA_REQUIRE_ACCOUNT:'0',PORT:String(port),NODE_ENV:'test',SESSION_SECRET:'',
    OPENROUTER_API_KEY:'',GROQ_API_KEY:'',NEXORA_CHAT_INTERNAL_TOKEN:secret,
    PROJECT_GENERATOR_URL:'http://127.0.0.1:'+mock.address().port},
   stdio:'ignore'
@@ -267,13 +253,9 @@ test('Unauthenticated players can create an original game through the protected 
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({idea:'Платформер с монетами'})
   });
-  assert.equal(response.status,200);
-  const game=await response.json();
-  assert.equal(game.source,'ai');
-  assert.equal(game.provider,'Alice AI LLM');
-  assert.equal(game.html,resultHtml);
-  assert.equal(game.review.status,'passed');
-  assert.equal(calls,2);
+  assert.equal(response.status,410);
+  assert.equal((await response.json()).error,'game_disabled');
+  assert.equal(calls,0);
  }finally{child.kill();await new Promise(resolve=>mock.close(resolve));}
 });
 
@@ -297,7 +279,8 @@ test('Game Studio requests AI for arbitrary names and custom mechanics, never se
  const page=await readFile(join(root,'public/game.html'),'utf8');
  const frontend=await readFile(join(root,'public/game-builder.js'),'utf8');
  const backend=await readFile(join(root,'game-code.js'),'utf8');
- assert.match(page,/любое название, жанр или свою механику игры/i);
+ assert.match(page,/что делает игрок, как реагирует мир и как победить/i);
+ assert.match(page,/<button id="ai-build"[^>]*>Создать игру с ИИ<\/button>/);
  assert.doesNotMatch(page,/id="ai-login-required"/);
  assert.doesNotMatch(page,/href="\/auth\/start"/);
  assert.match(page,/Без входа в аккаунт/);
@@ -307,7 +290,7 @@ test('Game Studio requests AI for arbitrary names and custom mechanics, never se
  assert.doesNotMatch(backend,/if\(!authenticated\)return send\(res,401/);
  assert.match(backend,/activeGameGenerations/);
  assert.match(backend,/used\.filter\(t=>now-t<60000\)\.length>=3/);
- assert.match(backend,/\/api\/nexora-game\/internal/);
+ assert.match(await readFile(join(root,'game-review.js'),'utf8'),/\/api\/nexora-game\/internal/);
  assert.doesNotMatch(backend,/Promise\.any\(alternatives\)/);
  const route=backend.split('export async function makeCodeGame(')[1].split('export async function prepareGamePreview(')[0];
  assert.doesNotMatch(route,/fallbackGameHTML|arcadeGameHTML|miniGameHTML|blockSandboxHTML/);
@@ -370,6 +353,7 @@ test('creation screen animates HTML code into a 3D scene without fake progress a
 test('3D prompts require actual WebGL and all generated games receive touch/keyboard controls',async()=>{
  const {gameCodePrompt,inferGameDimension,isWebGLGame,normalizeGameHTML,sandboxGameHTML}=await import('../game-code.js');
  assert.equal(inferGameDimension('Сделай 3D лабиринт'),'3d');
+ assert.equal(inferGameDimension('Сделай 3Д лабиринт'),'3d');
  assert.equal(inferGameDimension('Вид от первого лица, поворот камеры'),'3d');
  assert.equal(inferGameDimension('Трёхмерный мир с кубами'),'3d');
  assert.equal(inferGameDimension('Ритм-игра'),'auto');
@@ -438,7 +422,7 @@ test('anonymous 3D game request forwards dimension and returns WebGL rather than
 
 test('public Game Studio prioritizes the dedicated free coding model over random OpenRouter routing',async()=>{
  const {createServer}=await import('node:http');
- const {makeCodeGame}=await import('../game-code.js');
+ const {makeCodeGame,gameTextProviders}=await import('../game-code.js');
  const priorRouter=process.env.OPENROUTER_API_KEY,priorGroq=process.env.GROQ_API_KEY;
  const priorGameModel=process.env.GAME_OPENROUTER_MODEL;
  process.env.OPENROUTER_API_KEY='testing-only-openrouter-key';delete process.env.GROQ_API_KEY;
@@ -464,9 +448,13 @@ test('public Game Studio prioritizes the dedicated free coding model over random
   assert.equal(data.source,'ai');
   assert.equal(data.provider,'OpenRouter Code');
   assert.equal(data.html,html);
-  assert.equal(observed.model,'recursive/flint-v1.0:free');
+  assert.equal(observed.model,'recursive/flint-v1.1:free');
   assert.equal(observed.messages[0].role,'system');
   assert.match(observed.messages[1].content,/ЗАПРОС ПОЛЬЗОВАТЕЛЯ: Игра про мяч и лабиринт/);
+  process.env.GAME_OPENROUTER_MODEL='recursive/flint-v1.0:free';
+  assert.equal(gameTextProviders().find(p=>p.name==='OpenRouter Code').model,'recursive/flint-v1.1:free');
+  process.env.GAME_OPENROUTER_MODEL='example/explicit-model';
+  assert.equal(gameTextProviders().find(p=>p.name==='OpenRouter Code').model,'example/explicit-model');
  }finally{
   await new Promise(resolve=>server.close(resolve));
   if(priorRouter===undefined)delete process.env.OPENROUTER_API_KEY;else process.env.OPENROUTER_API_KEY=priorRouter;
@@ -555,7 +543,7 @@ test('Gemini is the primary provider and reads native content parts without expo
   calls++;
   assert.equal(url,'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent');
   assert.equal(options.headers['x-goog-api-key'],'test-gemini-key');
-  assert.equal(JSON.parse(options.body).generationConfig.thinkingConfig.thinkingLevel,'LOW');
+  assert.equal(JSON.parse(options.body).generationConfig.thinkingConfig.thinkingLevel,'HIGH');
   assert.match(JSON.parse(options.body).contents[0].parts[0].text,/3D гонки/);
   return new Response(JSON.stringify({candidates:[{content:{parts:[{thought:true,text:'internal'},{text:html}]},finishReason:'STOP'}]}),{status:200});
  };
@@ -646,7 +634,7 @@ test('DeepSeek Flash generates game HTML using the official endpoint and a serve
   assert.equal(options.headers.Authorization,'Bearer test-deepseek-key');
   const body=JSON.parse(options.body);
   assert.equal(body.model,'deepseek-flash');
-  assert.deepEqual(body.thinking,{type:'disabled'});
+  assert.deepEqual(body.thinking,{type:'enabled'});assert.equal(body.reasoning_effort,'high');assert.equal(body.max_tokens,32768);
   assert.match(body.messages[1].content,/Гонки с препятствиями/);
   return new Response(JSON.stringify({choices:[{message:{content:html},finish_reason:'stop'}]}),{status:200});
  };
@@ -671,11 +659,12 @@ test('Gemini transient 503 is retried once with full 3D prompt',async()=>{
  const {makeCodeGame,gameProviderRetryable}=await import('../game-code.js');
  assert.equal(gameProviderRetryable(503),true);
  assert.equal(gameProviderRetryable(401),false);
- const keys=['DEEPSEEK_API_KEY','GEMINI_API_KEY','GAME_GEMINI_MODEL','GROQ_API_KEY','OPENROUTER_API_KEY','NEXORA_CHAT_INTERNAL_TOKEN'];
+ const keys=['DEEPSEEK_API_KEY','GEMINI_API_KEY','GAME_GEMINI_MODEL','GAME_GEMINI_FALLBACK_MODEL','GROQ_API_KEY','OPENROUTER_API_KEY','NEXORA_CHAT_INTERNAL_TOKEN'];
  const prior=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
  for(const k of keys)delete process.env[k];
  process.env.GEMINI_API_KEY='test-gemini-only';
  process.env.GAME_GEMINI_MODEL='test-model';
+ process.env.GAME_GEMINI_FALLBACK_MODEL='test-model';
  let calls=0;
  const html='<!doctype html><html><head><meta charset="utf-8"><title>3D</title></head><body><canvas width="720" height="420"></canvas><script>const c=document.querySelector("canvas"),gl=c.getContext("webgl");let n=0;document.addEventListener("keydown",e=>{n++});function frame(){gl.clearColor(n%2,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);requestAnimationFrame(frame)}frame();</script></body></html>';
  const mock=async(url,options)=>{calls++;assert.match(JSON.parse(options.body).contents[0].parts[0].text,/ОБЯЗАТЕЛЬНО.*WebGL/);return calls===1?new Response('{}',{status:503}):new Response(JSON.stringify({candidates:[{content:{parts:[{text:html}]}}]}),{status:200});};
@@ -715,6 +704,8 @@ test('QA blocks failed verdicts and reviews repaired source again',async()=>{
  const {parseGameVerdict,reviewAndRepairGame}=await import('../game-review.js');
  assert.equal(parseGameVerdict('PASS'),null);
  assert.equal(parseGameVerdict('{"ok":true,"issues":["bug"]}'),null);
+ assert.equal(parseGameVerdict('{"ok":true,"issues":[],"quality":8}').quality,8);
+ assert.equal(parseGameVerdict('{"ok":true,"issues":[],"quality":100}').quality,undefined);
  let rounds=0,repairs=0;
  const opts={result:{html:'original',provider:'A'},idea:'game',dimension:'2d',providers:[],validate:html=>html==='fixed',repair:async()=>{repairs++;return {html:'fixed',provider:'A'}},verdictImpl:async({html})=>{rounds++;return html==='original'?{ok:false,issues:['missing restart'],reviewer:'B'}:{ok:true,issues:[],reviewer:'B'}}};
  const result=await reviewAndRepairGame(opts);
@@ -763,4 +754,147 @@ test('browser persists a job before starting and resumes it after reopening',asy
  assert.match(source,/body:JSON\.stringify\(\{jobId:pending\.id\}\)/);
  assert.match(source,/if\(terminal\)clearPending\(pending\.id\)/);
  new vm.Script(source);
+});
+
+
+test('AI QA cannot approve invalid source or repeatedly review unchanged repairs',async()=>{
+ const {reviewAndRepairGame}=await import('../game-review.js');
+ const common={result:{html:'original',provider:'A'},idea:'game',dimension:'2d',providers:[],repair:async()=>({html:'original',provider:'A'}),validate:()=>true};
+ await assert.rejects(reviewAndRepairGame({...common,validate:()=>false,verdictImpl:async()=>({ok:true,issues:[],reviewer:'B'})}),/локальную проверку/);
+ let reviews=0;
+ const result=await reviewAndRepairGame({...common,verdictImpl:async()=>{reviews++;return {ok:false,issues:['missing controls'],reviewer:'B'}}});
+ assert.equal(reviews,1);assert.equal(result.review.status,'needs_review');
+});
+test('AI generation rejects bundled games and repairs a missing mechanic against the original brief',async()=>{
+ const {createServer}=await import('node:http');
+ const {makeCodeGame,fallbackGameHTML}=await import('../game-code.js');
+ const oldKey=process.env.GROQ_API_KEY;
+ process.env.GROQ_API_KEY='local-test-groq-key';
+ const brief='Остров маяков: поворачивай зеркала, чтобы луч открывал мост';
+ const bundled=await fallbackGameHTML('Лови звёзды');
+ const unrelated='<!doctype html><html><head><title>Остров маяков</title></head><body><canvas width="720" height="420"></canvas><script>const canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");let x=10;document.addEventListener("keydown",()=>x+=10);function draw(){ctx.fillRect(x,10,20,20);requestAnimationFrame(draw)}draw();</script></body></html>';
+ const custom=unrelated.replace('let x=10;document.addEventListener("keydown",()=>x+=10);','let x=0,bridgeOpen=false;function rotateMirror(){x=(x+1)%4;bridgeOpen=x===2;}document.addEventListener("keydown",rotateMirror);').replace('ctx.fillRect(x,10,20,20)','ctx.fillRect(x*10,10,20,20);if(bridgeOpen)ctx.fillRect(50,50,100,20)');
+ const mismatch='В описании луч открывает мост, а код только передвигает квадрат';
+ let mode='bundled',repairs=0;
+ const fetchImpl=async(url,options)=>{
+  const prompt=JSON.parse(options.body).messages.map(message=>message.content).join('\n');
+  let content;
+  if(prompt.includes('NEXORA_GAME_DESIGN')){
+   assert.match(prompt,/наблюдаемый признак реализации/);
+   content=JSON.stringify({...JSON.parse(designFixture),requirements:[{action:'Повернуть зеркало',outcome:'Луч открывает мост'}]});
+  }else if(prompt.includes('NEXORA_GAME_REVIEW')){
+   assert.match(prompt,/через состояние игры до наблюдаемого результата/);
+   content=JSON.stringify({ok:true,issues:[],mismatches:prompt.includes('rotateMirror')?[]:[mismatch]});
+  }else if(prompt.includes('NEXORA_GAME_REPAIR')){
+   repairs++;
+   assert.ok(prompt.includes(brief));
+   assert.ok(prompt.includes(mismatch));
+   content=mode==='repair'?custom:unrelated;
+  }else{
+   assert.ok(prompt.includes(brief));
+   assert.match(prompt,/Повернуть зеркало/);
+   content=mode==='bundled'?bundled:unrelated;
+  }
+  return new Response(JSON.stringify({choices:[{message:{content}}]}),{status:200});
+ };
+ const server=createServer((req,res)=>void makeCodeGame(req,res,{fetchImpl}));
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const generate=()=>fetch('http://127.0.0.1:'+server.address().port,{
+  method:'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':'192.0.2.178'},
+  body:JSON.stringify({idea:brief,dimension:'2d'})
+ });
+ try{
+  const rejected=await generate();
+  assert.equal(rejected.status,503);
+  assert.equal((await rejected.json()).html,undefined);
+  mode='mismatch';
+  const wrong=await generate();
+  assert.equal(wrong.status,422);
+  const error=await wrong.json();
+  assert.equal(error.error,'idea_mismatch');assert.equal(error.html,undefined);
+  mode='repair';
+  const fixed=await generate();
+  assert.equal(fixed.status,200);
+  const result=await fixed.json();
+  assert.equal(result.html,custom);assert.equal(result.source,'ai');
+  assert.equal(result.review.repaired,true);assert.equal(result.review.status,'passed');
+  assert.deepEqual(result.design.requirements,[{action:'Повернуть зеркало',outcome:'Луч открывает мост'}]);
+  assert.equal(repairs,2);
+ }finally{
+  await new Promise(resolve=>server.close(resolve));
+  if(oldKey===undefined)delete process.env.GROQ_API_KEY;else process.env.GROQ_API_KEY=oldKey;
+ }
+});
+test('game instructions request complete gameplay, detailed visuals and stable restart',async()=>{
+ const {gameCodePrompt,sandboxGameHTML,fallbackGameHTML}=await import('../game-code.js');
+ const prompt=gameCodePrompt('3D гонки с соперниками',{dimension:'3d'});
+ assert.match(prompt,/игровой цикл/);assert.match(prompt,/процедурно/);assert.match(prompt,/delta time/);assert.match(prompt,/соперниками/);
+ const html=sandboxGameHTML(await fallbackGameHTML('Гонки'));
+ assert.match(html,/source:'qa'/);assert.match(html,/nexora-game-look/);
+});
+
+
+test('Game Studio supports dedicated credentials and alternate Gemini environment names',async()=>{
+ const {gameTextProviders}=await import('../game-code.js');
+ const keys=['GAME_DEEPSEEK_API_KEY','DEEPSEEK_API_KEY','GAME_GEMINI_API_KEY','GEMINI_API_KEY','GOOGLE_API_KEY','GAME_GEMINI_MODEL','GEMINI_MODEL','GAME_GEMINI_FALLBACK_MODEL'];
+ const before=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ try{for(const k of keys)delete process.env[k];process.env.DEEPSEEK_API_KEY='shared-test';process.env.GAME_DEEPSEEK_API_KEY='game-test';process.env.GOOGLE_API_KEY='google-test';const p=gameTextProviders();assert.equal(p[0].key,'game-test');assert.equal(p.find(x=>x.kind==='gemini').key,'google-test');assert.equal(p.find(x=>x.kind==='gemini').model,'gemini-3.8-flash');assert.equal(p.filter(x=>x.kind==='gemini').length,2);}finally{for(const k of keys){if(before[k]===undefined)delete process.env[k];else process.env[k]=before[k];}}
+});
+test('game review reaches healthy Gemini fallback after auth and overload errors',async()=>{
+ const {requestGameVerdict}=await import('../game-review.js');
+ const providers=[{name:'DeepSeek',kind:'deepseek',url:'https://example.invalid/deepseek',key:'test',model:'deepseek-flash'},{name:'Gemini',kind:'gemini',url:'https://example.invalid/gemini/',key:'test',model:'gemini-3.8-flash'},{name:'Gemini резервный',kind:'gemini',url:'https://example.invalid/gemini/',key:'test',model:'gemini-3.6-flash'}];
+ let calls=0;const verdict=await requestGameVerdict({html:'game',idea:'test',dimension:'3d',providers,generator:'Gemini резервный',fetchImpl:async()=>{calls++;return calls<3?new Response('{}',{status:calls===1?401:503}):new Response(JSON.stringify({candidates:[{content:{parts:[{text:'{"ok":true,"issues":[]}'}]}}]}),{status:200});}});assert.equal(calls,3);assert.equal(verdict.reviewer,'Gemini резервный');assert.equal(verdict.ok,true);
+});
+
+test('DeepSeek and Gemini generate simultaneously and a successful reviewed alternative survives',async()=>{
+ const {makeCodeGame}=await import('../game-code.js'),{createServer}=await import('node:http');
+ const keys=['DEEPSEEK_API_KEY','GEMINI_API_KEY','GAME_DEEPSEEK_MODEL','GAME_GEMINI_MODEL','GAME_GEMINI_FALLBACK_MODEL'];
+ const old=Object.fromEntries(keys.map(k=>[k,process.env[k]]));Object.assign(process.env,{DEEPSEEK_API_KEY:'test',GEMINI_API_KEY:'test',GAME_DEEPSEEK_MODEL:'deepseek-flash',GAME_GEMINI_MODEL:'gemini-3.8-flash',GAME_GEMINI_FALLBACK_MODEL:'gemini-3.8-flash'});
+ const game=label=>'<!doctype html><html><head><title>'+label+'</title></head><body><canvas width="720" height="420"></canvas><script>const canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");let x=10;document.addEventListener("keydown",e=>{x+=10});function draw(){ctx.fillRect(x,10,20,20);requestAnimationFrame(draw)}draw();</script></body></html>';
+ const first=game('DeepSeek'),second=game('Gemini');let started=0,planned=0,release;const barrier=new Promise(r=>release=r);
+ const mock=async(url,options)=>{const gemini=url.includes('googleapis.com'),review=options.body.includes('NEXORA_GAME_REVIEW');let answer;
+  if(options.body.includes('NEXORA_GAME_DESIGN')){planned++;answer=designFixture;}
+  else if(review)answer=options.body.includes('DeepSeek')?'{"ok":false,"issues":[],"mismatches":["missing requested mechanic"]}':'{"ok":true,"issues":[]}';
+  else{assert.equal(planned,2,'both designs must precede coding');assert.match(options.body,/NEXORA_APPROVED_DESIGN/);started++;if(started===2)release();await Promise.race([barrier,new Promise((_,reject)=>setTimeout(()=>reject(Error('not parallel')),500))]);answer=gemini?second:first;}
+  return new Response(JSON.stringify(gemini?{candidates:[{content:{parts:[{text:answer}]}}]}:{choices:[{message:{content:answer}}]}),{status:200});};
+ const server=createServer((req,res)=>void makeCodeGame(req,res,{fetchImpl:mock}));await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ try{const response=await fetch('http://127.0.0.1:'+server.address().port,{method:'POST',headers:{'Content-Type':'application/json','X-Forwarded-For':'192.0.2.175'},body:JSON.stringify({idea:'Игра с перемещением героя'})});const data=await response.json();assert.equal(response.status,200,JSON.stringify(data));assert.equal(started,2);assert.equal(data.parallel,true);assert.equal(data.designProviders.length,2);assert.equal(data.design.title,'Игровой мир');assert.equal(data.provider,'Gemini');assert.equal(data.html,second);assert.equal(data.review.status,'passed');assert.equal(data.alternative,null);}
+ finally{await new Promise(r=>server.close(r));for(const k of keys){if(old[k]===undefined)delete process.env[k];else process.env[k]=old[k];}}
+});
+test('legacy game routes are disabled before any generation reservation',async()=>{const server=await readFile(join(root,'server.js'),'utf8');assert.match(server,/error:'game_disabled'/);assert.doesNotMatch(server,/accountGeneration\(req,res,makeGame,'game'\)/);});
+
+test('design JSON is bounded and malformed plans cannot be treated as completed designs',async()=>{const {parseGameDesign,attachGameDesign}=await import('../game-design.js');const design=parseGameDesign(designFixture);assert.ok(design);assert.equal(parseGameDesign('not JSON'),null);assert.equal(parseGameDesign('{"title":"only"}'),null);assert.equal(parseGameDesign(JSON.stringify({...design,visual:'x'.repeat(1000)})).visual.length,650);assert.match(attachGameDesign('base',[{provider:'A',design}],'B'),/NEXORA_APPROVED_DESIGN/);assert.doesNotMatch(attachGameDesign('base',[],'A'),/NEXORA_APPROVED_DESIGN/);});
+
+test('failed design providers cool down and gateway accepts long protected QA input',async()=>{const src=await readFile(join(root,'game-code.js'),'utf8'),qa=await readFile(join(root,'game-review.js'),'utf8'),gateway=await readFile(join(root,'../server.js'),'utf8');assert.match(src,/\[game-design\] Provider unavailable/);assert.match(src,/availableGameProviders\(direct,fetchImpl\)\.find/);assert.match(qa,/prompt.length>65000/);assert.match(gateway,/messages.length>32/);assert.match(gateway,/available.filter\(providerAvailable\)/);assert.match(gateway,/invalid_game_html/);});
+
+test('WebGL fragment reads the emissive varying when the uniform is vertex-only',async()=>{
+ const {playableGameHTML}=await import('../game-code.js');
+ const html=`<!doctype html><html><body><canvas></canvas><script>
+ const gl=document.querySelector('canvas').getContext('webgl');
+ const vertex="uniform vec3 uEmissive; varying vec3 vEmissive; void main(){vEmissive=uEmissive;}";
+ const fragment="varying vec3 vEmissive; uniform float uEmissiveMix; void main(){vec3 col=mix(lit,uEmissive,uEmissiveMix);}";
+ requestAnimationFrame(()=>gl.clear(gl.COLOR_BUFFER_BIT));
+ </script></body></html>`;
+ assert.equal(playableGameHTML(html),html.replace('mix(lit,uEmissive,','mix(lit,vEmissive,'));
+ const declared=html.replace('const fragment="','const fragment="uniform vec3 uEmissive; ');
+ assert.equal(playableGameHTML(declared),declared);
+});
+
+
+test('AI games with weak art or gameplay receive a bounded polish pass',async()=>{
+ const {parseGameVerdict,gameQualityIssues,reviewAndRepairGame}=await import('../game-review.js');
+ const weak=parseGameVerdict(JSON.stringify({ok:true,issues:[],quality:4,improvements:['Add visible collision feedback and meaningful steering']}));
+ assert.equal(weak.ok,true);assert.equal(gameQualityIssues(weak).length,1);
+ assert.equal(parseGameVerdict('{"ok":true,"issues":[],"improvements":[5]}'),null);
+ const strong={ok:true,issues:[],quality:8,reviewer:'QA'};
+ assert.deepEqual(gameQualityIssues(strong),[]);
+ let repairs=0;
+ const opts={result:{html:'original',provider:'A'},idea:'unique game',dimension:'2d',providers:[],validate:()=>true,repair:async(current,issues)=>{repairs++;assert.ok(issues.includes(weak.improvements[0]));return {html:'polished'+repairs,provider:'B'};},verdictImpl:async({html})=>html==='original'?weak:strong};
+ const polished=await reviewAndRepairGame(opts);
+ assert.equal(polished.review.status,'passed');assert.equal(polished.review.quality,8);assert.equal(polished.review.repaired,true);assert.equal(repairs,1);
+ repairs=0;
+ const draft=await reviewAndRepairGame({...opts,verdictImpl:async()=>weak});
+ assert.equal(draft.review.status,'needs_review');assert.equal(draft.review.quality,4);assert.equal(repairs,2);
+ const stuck=await reviewAndRepairGame({...opts,repair:async current=>current,verdictImpl:async()=>weak});
+ assert.equal(stuck.review.status,'needs_review');
 });

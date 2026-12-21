@@ -32,8 +32,18 @@ test('a seven-slide deck builds real PowerPoint and PDF with correct counts and 
   appendProductSlide(plan, { title: 'Памятка', format: 'Чек-лист', takeaway: 'Экономьте электроэнергию', checklist: ['Выключайте свет'], imageBytes: photo }, 7);
   await preparePhotosForDeck(plan);
   for (const [i, slide] of plan.slides.entries()) {
-    assert.equal(slide.imageMime, 'image/jpeg');
     const metadata = await sharp(slide.imageBytes).metadata();
+    if (i === 6) {
+      // The final slide is an un-cropped printable product, not a cropped slide photo.
+      assert.equal(slide.isProductSlide, true);
+      assert.equal(slide.imageMime, 'image/png');
+      assert.equal(metadata.format, 'png');
+      assert.equal(metadata.width, 900);
+      assert.equal(metadata.height, 600);
+    } else {
+      assert.equal(slide.imageMime, 'image/jpeg');
+      assert.equal(metadata.format, 'jpeg');
+    }
     if (i === 0) assert.ok(Math.abs(metadata.width / metadata.height - 16 / 9) < 0.01);
     if (i === 1) assert.ok(metadata.height > metadata.width);
   }

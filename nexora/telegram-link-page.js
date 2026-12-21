@@ -1,0 +1,29 @@
+// Account linking is an explicit action, protected by both web session and bot proof.
+const page=String.raw`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEXORA · Telegram</title><style>:root{color-scheme:light dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;font:16px/1.5 system-ui,-apple-system,sans-serif;background:Canvas;color:CanvasText}main{width:min(100%,420px)}h1{font-size:30px;letter-spacing:-.04em}p{opacity:.82}button,.action,input{width:100%;padding:14px;border:1px solid #8886;border-radius:12px;font:inherit;margin:7px 0}button,.action{display:block;text-align:center;background:#6650d8;color:white;border:0;text-decoration:none;cursor:pointer;font-weight:650}button:disabled{opacity:.5}input{background:Canvas;color:CanvasText;text-align:center;font-size:22px;letter-spacing:.25em}a{color:inherit}[hidden]{display:none!important}</style></head><body><main><a href="/">← NEXORA</a><h1>Связать Telegram</h1><p>Используйте один аккаунт и общий баланс в боте и на сайте. Привязка не создаёт новый аккаунт и не изменяет ваши покупки.</p><button id="start">Начать привязку</button><section id="step" hidden><p>1. Откройте бота и подтвердите привязку. 2. Введите полученный шестизначный код здесь.</p><a id="bot" class="action" target="_blank" rel="noopener noreferrer">Открыть Telegram</a><form id="form"><label for="code">Код из бота</label><input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><button>Подтвердить</button></form></section><p id="status" role="status" aria-live="polite"></p></main><script>(()=>{const start=document.getElementById('start'),step=document.getElementById('step'),bot=document.getElementById('bot'),form=document.getElementById('form'),code=document.getElementById('code'),status=document.getElementById('status');let challenge='';async function call(path,body){const r=await fetch(path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.message||'Не удалось выполнить действие.');return d;}start.addEventListener('click',async()=>{start.disabled=true;step.hidden=true;challenge='';status.textContent='Создаём защищённую ссылку…';try{const d=await call('/api/telegram-link/start',{});if(d.alreadyLinked){status.textContent='Telegram уже привязан к этому аккаунту.';return;}if(!/^[A-Za-z0-9_-]{32}$/.test(d.challenge)||!/^https:\/\/t\.me\/[A-Za-z0-9_]{5,32}\?start=nxlink_[A-Za-z0-9_-]{32}$/.test(d.botUrl))throw Error('Некорректная ссылка.');challenge=d.challenge;bot.href=d.botUrl;step.hidden=false;status.textContent='Код действует 10 минут.';}catch(e){status.textContent=e.message;}finally{start.disabled=false;}});form.addEventListener('submit',async e=>{e.preventDefault();if(!challenge)return;const b=form.querySelector('button');b.disabled=true;try{await call('/api/telegram-link/finish',{challenge,code:code.value.trim()});challenge='';step.hidden=true;start.hidden=true;status.textContent='✅ Telegram привязан. Теперь у сайта и бота один аккаунт.';}catch(e){status.textContent=e.message;}finally{b.disabled=false;}});})();</script></body></html>`;
+export async function handleTelegramLink(req,res,url,{base,enabled,readAccount,call,botInfo,readJson,send}){
+ if(!['/telegram-link','/api/telegram-link/start','/api/telegram-link/finish'].includes(url.pathname))return false;
+ const json=(status,data)=>send(res,status,JSON.stringify(data),{'Content-Type':'application/json; charset=utf-8'});
+ if(!enabled){json(503,{message:'Привязка Telegram временно недоступна.'});return true;}
+ const a=readAccount(req);
+ if(url.pathname==='/telegram-link'){
+  if(req.method!=='GET'){json(405,{message:'Метод не поддерживается.'});return true;}
+  if(!a?.sessionId){send(res,302,'',{Location:'/auth/start?next=%2Ftelegram-link'});return true;}
+  send(res,200,page,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'Referrer-Policy':'no-referrer'});return true;
+ }
+ if(req.method!=='POST'||req.headers.origin!==new URL(base).origin||req.headers['sec-fetch-site']==='cross-site'||!String(req.headers['content-type']||'').startsWith('application/json')){json(403,{message:'Недопустимый запрос.'});return true;}
+ if(!a?.sessionId){json(401,{message:'Войдите на сайт перед привязкой.'});return true;}
+ try{
+  const body=await readJson(req,4096),identity={userId:a.id,sessionId:a.sessionId};
+  if(url.pathname.endsWith('/start')){
+   const bot=await botInfo();
+   if(!bot||!/^[A-Za-z0-9_]{5,32}$/.test(bot.username))throw Object.assign(Error('bot unavailable'),{status:503});
+   const data=await call('/v1/internal/telegram-link/start',identity);
+   if(data.alreadyLinked)json(200,{alreadyLinked:true});
+   else json(200,{challenge:data.challenge,botUrl:'https://t.me/'+bot.username+'?start=nxlink_'+data.challenge});
+  }else{
+   if(typeof body.challenge!=='string'||!/^[A-Za-z0-9_-]{32}$/.test(body.challenge)||typeof body.code!=='string'||!/^\d{6}$/.test(body.code)){json(400,{message:'Введите шестизначный код.'});return true;}
+   await call('/v1/internal/telegram-link/finish',{...identity,challenge:body.challenge,code:body.code});json(200,{ok:true});
+  }
+ }catch(e){const status=[400,401,409,429].includes(e.status)?e.status:503;json(status,{message:status===409?'Этот Telegram уже привязан к другому аккаунту. Аккаунты с отдельными балансами не объединяются автоматически.':status===400?'Код неверный или устарел. Начните привязку заново.':status===401?'Сессия истекла. Войдите заново.':status===429?'Слишком много попыток. Попробуйте позже.':'Привязка временно недоступна.'});}
+ return true;
+}

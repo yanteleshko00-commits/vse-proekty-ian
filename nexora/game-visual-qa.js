@@ -1,9 +1,11 @@
 export const GAME_VISUAL_QA = String.raw`// Only installed inside the isolated test document. Sample the actual canvas
 // framebuffer after rendering, before a WebGL drawing buffer is discarded.
-const qaMode=location.hash.startsWith('#nx-check');
-const qa3d=location.hash==='#nx-check-3d';
+const qaMode=/^#nx-check(?:-3d)?(?:-controls(?:-campaign)?)?$/.test(location.hash);
+const qa3d=qaMode&&location.hash.includes('-3d');
+const qaContract=qaMode&&location.hash.includes('-controls');
+const qaCampaign=qaContract&&location.hash.endsWith('-campaign');
 const qaContexts=new Map(),qaSamples=new Map();
-let qaStarted=0,qaFrameCount=0,qaLast=0,qaGraphicsErrors=[];
+let qaStarted=0,qaFrameCount=0,qaContextCreationFailed=false,qaGraphicsErrors=[];
 const qaNativeContext=HTMLCanvasElement.prototype.getContext;
 const qaNativeRAF=window.requestAnimationFrame.bind(window);
 function qaMeasure(canvas,ctx,type){
@@ -49,6 +51,7 @@ function qaSample(twoDOnly=false){
  }
 }
 if(qaMode){
+ document.addEventListener('webglcontextcreationerror',()=>{qaContextCreationFailed=true;},true);
  HTMLCanvasElement.prototype.getContext=function(type,...args){
   const ctx=qaNativeContext.call(this,type,...args);
   if(ctx&&/^(2d|webgl2?|experimental-webgl)$/.test(type)&&!qaContexts.has(this)){
@@ -64,12 +67,28 @@ if(qaMode){
  };
  window.requestAnimationFrame=function(callback){return qaNativeRAF(function(t){try{callback(t);}finally{qaFrameCount++;qaSample();}});};
 }
+function qaVisible(element){
+ if(!element)return false;
+ const r=element.getBoundingClientRect(),style=getComputedStyle(element);
+ return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth&&style.visibility==='visible'&&Number(style.opacity)>0;
+}
 function qaVisibleStart(){
+ const marked=document.querySelector('[data-nx-game-start]');
+ if(qaContract||marked)return marked?.matches('button:not(:disabled)')&&qaVisible(marked)?marked:null;
  return [...document.querySelectorAll('button,[role=button],input[type=button],input[type=submit]')].find(b=>{
   const text=String(b.innerText||b.value||b.getAttribute('aria-label')||'').trim();
-  const r=b.getBoundingClientRect(),style=getComputedStyle(b);
-  return !b.disabled&&r.width>0&&r.height>0&&style.display!=='none'&&style.visibility!=='hidden'&&/^(?:▶\s*)?(?:играть|начать(?: игру)?|старт(?: игры)?|play(?: game)?|start(?: game)?)!?$/i.test(text);
+  return !b.disabled&&qaVisible(b)&&/^(?:▶\s*)?(?:играть|начать(?: игру)?|старт(?: игры)?|play(?: game)?|start(?: game)?)!?$/i.test(text);
  });
+}
+function qaNativeTouchControls(controls){
+ if(controls?.includes('native'))return [...document.querySelectorAll('[data-nx-game-touch]')].some(qaVisible);
+ // Older generated games sometimes already draw a full steering pad. Only
+ // switch away from the studio pad when both directions are visible.
+ const labels=[...document.querySelectorAll('button:not(:disabled),[role=button]:not([aria-disabled=true])')]
+  .filter(qaVisible).map(button=>(button.getAttribute('aria-label')||button.innerText||'').trim().replace(/\uFE0F/g,''));
+ const left=/^(←|◀|⏴|влево|налево|left)$/i;
+ const right=/^(→|▶|⏵|вправо|направо|right)$/i;
+ return labels.some(label=>left.test(label))&&labels.some(label=>right.test(label));
 }
 function qaVisualVerdict(){
  const results=[];
@@ -81,10 +100,12 @@ function qaVisualVerdict(){
  }
  const primary=results.sort((a,b)=>b.area-a.area)[0];
  const hasGL=[...qaContexts.values()].some(e=>e.type!=='2d'&&!e.ctx.isContextLost());
- if(qa3d&&!hasGL)return {error:'3D-игра не создала рабочий контекст WebGL'};
- if(qa3d&&qaGraphicsErrors.length&&!results.some(r=>r.type!=='2d'&&!r.blank&&!r.lost))return {error:'Ошибка компиляции WebGL: '+qaGraphicsErrors[0]};
+ if((qa3d||qaContextCreationFailed)&&!hasGL)return {error:qaContextCreationFailed?'WebGL недоступен в этом браузере':'3D-игра не создала рабочий контекст WebGL'};
+ if(qaGraphicsErrors.length&&!results.some(r=>r.type!=='2d'&&!r.blank&&!r.lost))return {error:'Ошибка компиляции WebGL: '+qaGraphicsErrors[0]};
  if(primary&&(primary.blank||primary.lost))return {error:'Игровая сцена исчезает или остаётся пустой после начала игры. Проверь рендер, камеру, матрицы, viewport и очистку кадров.'};
  if(qa3d&&!results.some(r=>r.type!=='2d'))return {error:'Не удалось подтвердить отрисовку WebGL после старта'};
+ const measurable2d=[...qaContexts].some(([canvas,e])=>{const r=canvas.getBoundingClientRect(),s=getComputedStyle(canvas);return e.type==='2d'&&canvas.isConnected&&r.width>=60&&r.height>=60&&s.visibility!=='hidden'&&s.display!=='none';});
+ if(measurable2d&&!results.some(r=>r.type==='2d'))return {error:'Не удалось подтвердить отрисовку игрового поля после старта'};
  return {frames:qaFrameCount,canvasSamples:primary?.samples||0,visual:primary?'sampled':'not_measured',changes:primary?.changes||0};
 }
 `;

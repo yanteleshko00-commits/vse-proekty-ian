@@ -1,3 +1,36 @@
+/* NEXORA browser compatibility: preserve native APIs when present. */
+(function(){
+  'use strict';
+  function define(target,name,fn){if(target&&typeof target[name]!=='function'){try{Object.defineProperty(target,name,{value:fn,writable:true,configurable:true});}catch(e){try{target[name]=fn;}catch(ignore){}}}}
+  if(typeof AbortSignal!=='undefined'&&typeof AbortController!=='undefined'){
+    define(AbortSignal,'timeout',function(ms){var c=new AbortController();var t=setTimeout(function(){c.abort(typeof DOMException==='function'?new DOMException('Request timed out','TimeoutError'):undefined);},Math.max(0,Number(ms)||0));c.signal.addEventListener('abort',function(){clearTimeout(t);},{once:true});return c.signal;});
+    define(AbortSignal,'any',function(signals){var c=new AbortController(),list=Array.from(signals),listeners=[];function cleanup(){listeners.forEach(function(pair){pair[0].removeEventListener('abort',pair[1]);});listeners=[];}function stop(s){cleanup();if(!c.signal.aborted)c.abort(s.reason);}for(var i=0;i<list.length;i++){if(list[i].aborted){stop(list[i]);return c.signal;}}list.forEach(function(s){var listener=function(){stop(s);};listeners.push([s,listener]);s.addEventListener('abort',listener,{once:true});});return c.signal;});
+  }
+  if(typeof crypto!=='undefined'&&typeof crypto.getRandomValues==='function')define(crypto,'randomUUID',function(){var b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;return Array.from(b,function(v){return ('0'+v.toString(16)).slice(-2);}).join('').replace(/^(........)(....)(....)(....)/,'$1-$2-$3-$4-');});
+  define(Object,'hasOwn',function(o,k){return Object.prototype.hasOwnProperty.call(o,k);});
+  function at(i){var n=Number(i)||0;n=n<0?Math.ceil(n):Math.floor(n);if(n<0)n+=this.length;return n>=0&&n<this.length?this[n]:undefined;}
+  define(Array.prototype,'at',at);define(String.prototype,'at',at);
+  function replaceChildren(){var fragment=document.createDocumentFragment();for(var i=0;i<arguments.length;i++){var item=arguments[i];fragment.appendChild(item instanceof Node?item:document.createTextNode(String(item)));}while(this.firstChild)this.removeChild(this.firstChild);this.appendChild(fragment);}
+  if(typeof Element!=='undefined')define(Element.prototype,'replaceChildren',replaceChildren);
+  if(typeof DocumentFragment!=='undefined')define(DocumentFragment.prototype,'replaceChildren',replaceChildren);
+  if(typeof HTMLFormElement!=='undefined')define(HTMLFormElement.prototype,'requestSubmit',function(submitter){if(submitter){submitter.click();return;}var b=document.createElement('button');b.type='submit';b.hidden=true;this.appendChild(b);try{b.click();}finally{b.remove();}});
+})();
+// Safari versions without AbortSignal.timeout still need bounded requests.
+async function projectFetchJson(url,options,timeoutMs,fallback=null){
+  const controller=new AbortController();
+  let timedOut=false;
+  const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
+  try{
+    const response=await fetch(url,{...options,signal:controller.signal});
+    const data=await response.json().catch(error=>{if(timedOut)throw error;return fallback;});
+    if(timedOut)throw new Error("Request timed out");
+    return {response,data};
+  }catch(error){
+    if(timedOut){const timeoutError=new Error("Сервер долго отвечает. Попробуйте ещё раз.");timeoutError.name="TimeoutError";throw timeoutError;}
+    throw error;
+  }finally{clearTimeout(timer);}
+}
+
 let projectData=null;
 let progressTimer=null;
 let progressStarted=0;
@@ -86,15 +119,19 @@ async function restoreFilesFromIDB(){
   }catch(e){return null;}
 }
 
+function projectCompletionStatus(project,notice){
+  const issues=[project.ai?.presentationWarning];
+  if(project.fileErrors?.length)issues.push("Не удалось подготовить: "+project.fileErrors.map(x=>x.name).join(", "));
+  return issues.filter(Boolean).join(" ")||notice||"✅ Проект готов!";
+}
+
 function showRestoredProject(){
   if(!projectData?.ai)return;
   const result=document.getElementById("projectResult");
   document.getElementById("progressBox").style.display="block";
   document.getElementById("progressBar").style.width="100%";
   setThinkingState("Готово",true);
-  document.getElementById("status").textContent=Array.isArray(projectData.fileErrors)&&projectData.fileErrors.length
-    ? "⚠️ Проект создан. Не удалось подготовить: "+projectData.fileErrors.map(x=>x.name).join(", ")
-    : "✅ Проект готов!";
+  document.getElementById("status").textContent=projectCompletionStatus(projectData);
   document.getElementById("readyTopic").textContent="«"+projectData.topic+"»";
   document.getElementById("resultName").textContent=([projectData.firstName,projectData.lastName].filter(Boolean).join(" ")||"Не указано");
   document.getElementById("resultClass").textContent=projectData.className||"Не указан";
@@ -148,8 +185,7 @@ async function pollProjectStatus(jobId){
   let lastError;
   for(let attempt=0;attempt<4;attempt++){
     try{
-      const response=await fetch("/api/generation-jobs/"+encodeURIComponent(jobId),{cache:"no-store",signal:AbortSignal.timeout(20000)});
-      const state=await response.json().catch(()=>null);
+      const {response,data:state}=await projectFetchJson("/api/generation-jobs/"+encodeURIComponent(jobId),{cache:"no-store"},20000);
       if(response.ok&&state&&["running","completed","failed","interrupted"].includes(state.status))return state;
       if([401,403,404].includes(response.status))throw Object.assign(new Error(state?.error||"Задача больше недоступна."),{terminal:true});
       throw new Error(state?.error||"Сервер временно недоступен. Повторяем проверку.");
@@ -161,6 +197,19 @@ async function pollProjectStatus(jobId){
   }
   throw new Error(lastError?.message||"Связь с сервером потеряна. Обновите страницу для восстановления.");
 }
+function renderProjectOutline(project){
+  const panel=document.getElementById("project-outline");
+  const list=document.getElementById("project-outline-slides");
+  if(!panel||!list)return;
+  const titles=Array.isArray(project?.slides)
+    ? project.slides.map(slide=>typeof slide?.title==="string"?slide.title.trim():"").filter(Boolean).slice(0,100)
+    : [];
+  if(list.children.length===titles.length&&titles.every((title,index)=>list.children[index].textContent===title))return;
+  list.replaceChildren(...titles.map(title=>{
+    const item=document.createElement("li");item.textContent=title;return item;
+  }));
+  panel.hidden=!titles.length;
+}
 async function suggestProjectTopics(){
   const button=document.getElementById("suggestTopicsButton");
   const topicInput=document.getElementById("topic");
@@ -170,14 +219,13 @@ async function suggestProjectTopics(){
   status.textContent="Искусственный интеллект подбирает тему проекта…";
   const previousTopic=topicInput.value;topicInput.placeholder="Подбираю тему…";
   try{
-    const response=await fetch("/api/suggest-topics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({interests:previousTopic.trim().slice(0,300)}),signal:AbortSignal.timeout(45000)});
-    const data=await response.json().catch(()=>({}));
+    const {response,data}=await projectFetchJson("/api/suggest-topics",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({interests:previousTopic.trim().slice(0,300)})},45000,{});
     if(!response.ok)throw new Error(data.error||"Не удалось сгенерировать тему.");
     const generated=String(data.topic||"").trim();
     if(!generated)throw new Error("ИИ не вернул тему проекта.");
     topicInput.placeholder="";
     topicInput.value=generated;topicInput.dispatchEvent(new Event("input",{bubbles:true}));
-    status.textContent="✨ Тема готова. Её можно изменить вручную.";
+    status.textContent=data.method?"Как исследовать: "+data.method:"Тема готова. Её можно изменить вручную.";
     topicInput.focus();
   }catch(error){
     topicInput.placeholder="Например: Снижение расхода электроэнергии";
@@ -189,13 +237,14 @@ async function createProject(){
 if(activeProjectPoll)return;
 try{if(JSON.parse(localStorage.getItem("vseProektyActiveJob")||"null")?.jobId){void resumeBackgroundJob();return;}}catch{}
 stopProgress();
+renderProjectOutline(null);
 const topic=val("topic");
 if(!topic){alert("Введите тему проекта.");document.getElementById("topic").focus();return;}
 
 projectData={
  firstName:val("firstName"),lastName:val("lastName"),className:val("className"),
- school:val("school"),topic,slides:Math.max(7,Math.min(100,Math.floor(Number(val("slides"))||12))),
- productType:val("productType"),requirements:val("requirements"),ai:null,files:null,fileErrors:[]
+ school:val("school"),topic,slides:12,
+ productType:"",requirements:val("requirements"),ai:null,files:null,fileErrors:[]
 };
 
 const box=document.getElementById("progressBox"),bar=document.getElementById("progressBar"),status=document.getElementById("status"),result=document.getElementById("projectResult"),btn=document.getElementById("createButton");
@@ -210,16 +259,17 @@ try{
     productType:projectData.productType,extraRequirements:projectData.requirements
   };
   const requestId=crypto.randomUUID();payload.requestId=requestId;activeProjectPoll=requestId;
-  try{localStorage.setItem("vseProektyActiveJob",JSON.stringify({jobId:requestId,payload,project:{...projectData},startedAt:Date.now()}));}catch{}
+  try{localStorage.setItem("vseProektyActiveJob",JSON.stringify({jobId:requestId,project:{...projectData},startedAt:Date.now()}));}catch{}
   const startResponse=await fetch("/api/generate-project/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload),keepalive:true});
   const started=await startResponse.json().catch(()=>({}));
   if(!startResponse.ok||!started.jobId){if(startResponse.status>=400&&startResponse.status<500)try{localStorage.removeItem("vseProektyActiveJob");}catch{}throw new Error(started.error||"Не удалось запустить фоновую генерацию.");}
   activeProjectPoll=started.jobId;
-  try{localStorage.setItem("vseProektyActiveJob",JSON.stringify({jobId:started.jobId,payload,project:{...projectData},startedAt:Date.now()}));}catch{}
+  try{localStorage.setItem("vseProektyActiveJob",JSON.stringify({jobId:started.jobId,project:{...projectData},startedAt:Date.now()}));}catch{}
   let data=null;
   while(true){
     await new Promise(resolve=>setTimeout(resolve,2200));
     const state=await pollProjectStatus(started.jobId);
+    if(state.checkpoint?.project)renderProjectOutline(state.checkpoint.project);
     if(state.status==="completed"){data=state.result;break;}
     if(["failed","interrupted"].includes(state.status)){localStorage.removeItem("vseProektyActiveJob");throw new Error(state.error||"Фоновая генерация завершилась ошибкой.");}
     setGenerationProgress(state.progress||3,state.message||"⚙️ Сервер продолжает собирать проект. Можно свернуть сайт — задача останется на сервере.");
@@ -228,14 +278,13 @@ try{
   if(!data.project) throw new Error("ИИ не вернул проект.");
 
   projectData.ai=data.project;
+  renderProjectOutline(data.project);
   projectData.slides=data.project.slideCount||projectData.slides;
   projectData.files=data.files||[];
   projectData.fileErrors=Array.isArray(data.fileErrors)?data.fileErrors:[];
   saveProjectState();
   stopProgress();
-  bar.style.transition="width .7s ease";bar.style.width="100%";setThinkingState("Готово",true);status.textContent=projectData.fileErrors.length
-    ? "⚠️ Проект создан. Не удалось подготовить: "+projectData.fileErrors.map(x=>x.name).join(", ")
-    : (data.notice ? "✅ "+data.notice : "✅ Проект готов!");
+  bar.style.transition="width .7s ease";bar.style.width="100%";setThinkingState("Готово",true);status.textContent=projectCompletionStatus(projectData,data.notice);
   document.getElementById("readyTopic").textContent="«"+projectData.topic+"»";
   document.getElementById("resultName").textContent=([projectData.firstName,projectData.lastName].filter(Boolean).join(" ")||"Не указано");
   document.getElementById("resultClass").textContent=projectData.className||"Не указан";
@@ -244,6 +293,7 @@ try{
   result.style.display="block";btn.disabled=false;btn.textContent="🔄 СОЗДАТЬ ЕЩЁ РАЗ";
   result.scrollIntoView({behavior:"smooth",block:"nearest"});
 }catch(error){
+  if(error.terminal)try{localStorage.removeItem("vseProektyActiveJob");}catch{}
   stopProgress();
   bar.style.width="0%";setThinkingState("Ошибка",true);status.textContent="❌ Не удалось создать проект";
   btn.disabled=false;btn.textContent="✨ СОЗДАТЬ ПРОЕКТ";
@@ -403,10 +453,10 @@ async function resumeBackgroundJob(){
   const status=document.getElementById("status"),box=document.getElementById("progressBox"),bar=document.getElementById("progressBar");
   box.style.display="block";setGenerationProgress(3,"⚙️ Проверяем фоновую задачу...");
   try{while(true){
-    let state;
-    try{state=await pollProjectStatus(saved.jobId);}catch(e){if(!e.terminal||!saved.payload)throw e;const response=await fetch("/api/generate-project/start",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(saved.payload),keepalive:true});const started=await response.json().catch(()=>({}));if(!response.ok||!started.jobId)throw e;saved.jobId=started.jobId;localStorage.setItem("vseProektyActiveJob",JSON.stringify(saved));continue;}
+    const state=await pollProjectStatus(saved.jobId);
+    if(state.checkpoint?.project)renderProjectOutline(state.checkpoint.project);
     setGenerationProgress(state.progress||3,state.message||"⚙️ Проект создаётся на сервере...");
-    if(state.status==="completed"){const data=state.result;projectData={...saved.project,ai:data.project,files:data.files||[],fileErrors:data.fileErrors||[]};saveProjectState();localStorage.removeItem("vseProektyActiveJob");showRestoredProject();return;}
+    if(state.status==="completed"){const data=state.result;renderProjectOutline(data.project);projectData={...saved.project,ai:data.project,slides:data.project?.slideCount||saved.project.slides,files:data.files||[],fileErrors:data.fileErrors||[]};saveProjectState();localStorage.removeItem("vseProektyActiveJob");showRestoredProject();return;}
     if(["failed","interrupted"].includes(state.status)){localStorage.removeItem("vseProektyActiveJob");throw new Error(state.error||"Не удалось создать проект.");}
     status.textContent="⚙️ Проект создаётся на сервере — можно пока пользоваться телефоном.";await new Promise(resolve=>setTimeout(resolve,2500));
   }}catch(e){if(e.terminal)try{localStorage.removeItem("vseProektyActiveJob");}catch{}status.textContent="⚠️ "+e.message;}finally{activeProjectPoll=null;createButton.disabled=false;}
@@ -421,4 +471,11 @@ document.addEventListener("DOMContentLoaded",()=>{
   el.disabled=false;el.readOnly=false;el.style.color="#17231d";el.style.webkitTextFillColor="#17231d";
  });
  restoreProjectState();
+ if(location.hash!=="#example=slides")return;
+ const topic=document.getElementById("topic");
+ if(!topic||topic.value.trim())return;
+ topic.value="Солнечная система: планеты, их отличия и интересные факты";
+ document.getElementById("slides").value="12";
+ topic.dispatchEvent(new Event("input",{bubbles:true}));
+ document.getElementById("generator")?.scrollIntoView({block:"start"});
 });

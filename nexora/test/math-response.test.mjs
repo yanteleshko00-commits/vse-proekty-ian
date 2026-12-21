@@ -214,3 +214,18 @@ test('compact prompt does not reveal or invent textbook content', () => {
   assert.match(prompt,/Иванов, задание №11/);
   assert.match(prompt,/не по одному номеру задачи/);
 });
+
+ test('independent exact check detects incorrect simple linear answers without guessing complex formats',async()=>{
+ const {checkSimpleLinearAnswer}=await import('../math-linear-check.js');
+ assert.equal(checkSimpleLinearAnswer('Решите уравнение 2x + 3 = 7.','x = 2')?.valid,true);
+ assert.equal(checkSimpleLinearAnswer('Решите уравнение 2x + 3 = 7.','x = 3')?.valid,false);
+ assert.equal(checkSimpleLinearAnswer('3x=1','x=1/3')?.valid,true);
+ assert.equal(checkSimpleLinearAnswer('-2x=1','x=-0,5')?.valid,true);
+ assert.equal(checkSimpleLinearAnswer('2 3x=46','x=2'),null);
+ const input = JSON.stringify({answer:'x = 2', steps:[{text:'2x = 4'}], verification:'unchecked'});
+ assert.match(parseMathResponse(input,'algebra','2x + 3 = 7').verification, /^Проверка подстановкой: при x = 2: 4/);
+ const wrong = JSON.stringify({answer:'x = 3',steps:[{text:'2x = 6'}]});
+ assert.throws(() => parseMathResponse(wrong,'algebra','2x + 3 = 7'),{code:'incorrect_linear_solution'});
+ assert.equal(checkSimpleLinearAnswer('x²=4','x=2'),null);
+ assert.equal(checkSimpleLinearAnswer('2x+3=7','корень уравнения равен двум'),null);
+ });

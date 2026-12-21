@@ -25,15 +25,26 @@ test('NEXORA homepage has clean hero, guest tools and private administrator entr
  assert.match(html,/id="login-link" type="button"/);
  assert.match(html,/id="register-link" type="button"/);
  assert.doesNotMatch(html,/registerTrigger\.addEventListener\('click'/);
- assert.match(html,/temporary-guest-mode/);
+ const registration=html.match(/<style id="registration-closed">([^<]+)<\/style>/);
+ assert.ok(registration);
+ assert.match(registration[1],/#register-link/);
+ assert.doesNotMatch(registration[1],/#profile\b|#logout-form\b/);
+ assert.doesNotMatch(html,/temporary-guest-mode/);
+ assert.match(html,/id="login-link"[^>]*>Войти<\/button>/);
+ assert.match(html,/getElementById\('logout-form'\)\.style\.display='block'/);
+ assert.match(html,/getElementById\('profile'\)\.style\.display='flex'/);
  assert.match(html,/ecosystem-auth-service\.onrender\.com\/workspace/);
  assert.match(html,/id="auth-form"/);
  assert.match(html,/request\('verify-email'/);
  assert.match(html,/request\('login'/);
  assert.match(html,/Стоимость пакетов указана в рублях/);
- assert.match(html,/<h3>Mini<\/h3><div class="plan-count">5<\/div><div class="plan-price">99 ₽<\/div>/);
- assert.match(html,/<h3>Pro<\/h3><div class="plan-count">10<\/div><div class="plan-price">299 ₽<\/div>/);
- assert.match(html,/<h3>Max<\/h3><div class="plan-count">30<\/div><div class="plan-price">499 ₽<\/div>/);
+ const plans=[...html.matchAll(/<article class="plan-card[^"]*">([\s\S]*?)<\/article>/g)].map(match=>match[1]);
+ for(const [name,count,price] of [['Mini',5,99],['Pro',20,299],['Max',50,499]]){
+  const plan=plans.find(card=>card.includes('<h3>'+name+'</h3>'));
+  assert.ok(plan,'Missing plan '+name);
+  assert.ok(plan.includes('<div class="plan-count">'+count+'</div>'),'Wrong generation count for '+name);
+  assert.ok(plan.includes('<div class="plan-price">'+price+' ₽</div>'),'Wrong price for '+name);
+ }
 });
 
 test('NEXORA header and favicon use the same clean N-only SVG',async()=>{
@@ -95,7 +106,7 @@ test('Shared iframe is only allowed from known NEXORA origins, with clear histor
 test('Argosha embed and local fallback respond over HTTP without provider secrets',async()=>{
  const port=21000+process.pid%18000;
  const child=spawn(process.execPath,[join(here,'server.js')],{
-  env:{...process.env,PORT:String(port),OPENROUTER_API_KEY:'',GROQ_API_KEY:''},stdio:'ignore'
+  env:{...process.env,NEXORA_REQUIRE_ACCOUNT:'0',PORT:String(port),OPENROUTER_API_KEY:'',GROQ_API_KEY:''},stdio:'ignore'
  });
  try{
   let ready=false;
@@ -126,7 +137,7 @@ test('Argosha embed and local fallback respond over HTTP without provider secret
   assert.equal(projectReply.status,200);
   const action=(await projectReply.json()).action;
   assert.equal(action.toolId,'project');
-  assert.ok(action.url.startsWith('https://vse-proekty-ian.onrender.com'));
+  assert.equal(new URL(action.url).origin,'https://vse-proekty-ian-1.onrender.com');
  }finally{child.kill()}
 });
 

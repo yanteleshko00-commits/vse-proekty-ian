@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="ru">
 <head>
+
+
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#121526">
 <title>Аргоша · помощник NEXORA</title>
@@ -9,7 +11,7 @@
 body{color:#f8f7ff;background:radial-gradient(ellipse at 13% 0,rgba(100,90,210,.25),transparent 48%),linear-gradient(155deg,#16192b,#0e1221 60%,#17142a);font-weight:650}
 .wrap{display:flex;flex-direction:column;height:100dvh;min-height:270px}
 .header{display:flex;align-items:center;gap:12px;padding:14px 16px 12px;border-bottom:1px solid rgba(206,205,250,.1)}
-.orb{width:43px;height:43px;flex:0 0 43px;border-radius:50%;position:relative;background:#2950ec;box-shadow:none}
+.orb{width:43px;height:43px;flex:0 0 43px;border-radius:50%;position:relative;background:#16a34a;box-shadow:none}
 .orb::before,.orb::after{content:"";position:absolute;top:34%;width:18%;height:30.5%;background:#fff;border-radius:50%;transform:rotate(-8deg)}
 .orb::before{left:28.5%}.orb::after{right:28.5%;transform:rotate(8deg)}
 .orb.busy{animation:thinking 1s ease-in-out infinite}
@@ -41,11 +43,11 @@ textarea:focus{border-color:#9294f2;box-shadow:0 0 0 3px rgba(139,127,255,.12)}t
 html,body{width:100%;max-width:100%;overscroll-behavior:none}.wrap{height:100%;min-height:0;max-width:100%;overflow:hidden}.header,.suggestions,.compose,.footer{flex-shrink:0;min-width:0;max-width:100%}.messages{min-width:0;overflow-x:hidden}.compose{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:end}#input{width:100%;font-size:16px!important;line-height:1.4;max-height:100px;min-height:44px}.send{width:44px;height:44px}.suggestions{overscroll-behavior-x:contain}.footer{white-space:normal;overflow-wrap:anywhere;line-height:1.35}.wrap:focus-within .suggestions{display:none}@media(max-height:340px){.header{padding:7px 10px}.header-copy small,.footer{display:none}.messages{padding:7px 10px}.compose{padding:7px 10px}}
 </style>
 
-</head>
+<style>html.nxw-winter-active .orb{background:#16a34a;box-shadow:0 0 0 2px #cdeaff;overflow:visible}.nx-embed-santa-hat{display:none;position:absolute;left:-9%;top:-48%;width:118%;height:80%;pointer-events:none;z-index:4}.nx-embed-santa-hat svg{width:100%;height:100%;display:block;overflow:visible}html.nxw-winter-active .nx-embed-santa-hat{display:block}textarea:focus{outline:none!important;box-shadow:inset 0 0 0 2px #a0b7df!important;border-radius:14px!important}</style></head>
 <body>
 <div class="wrap">
  <header class="header">
-  <div class="orb" id="orb" aria-hidden="true"></div>
+  <div class="orb" id="orb" aria-hidden="true"><span class="nx-embed-santa-hat"><svg viewBox="0 0 66 44" aria-hidden="true"><path d="M7 32Q8 10 26 5Q43-1 52 12L57 23Q44 13 40 14L43 32Z" fill="#d82f46" stroke="#ad2033" stroke-width="1.5"/><path d="M10 28Q29 23 48 30L48 35Q29 29 9 36Q5 34 10 28Z" fill="#fff" stroke="#d7e7ef" stroke-width="1"/><circle cx="56" cy="24" r="6.5" fill="#fff" stroke="#d7e7ef" stroke-width="1"/><path d="M15 22Q20 11 31 9" fill="none" stroke="#fa7782" stroke-width="2.2" stroke-linecap="round"/></svg></span></div>
   <div class="header-copy"><strong>Аргоша <span aria-hidden="true">✦</span></strong><small id="location">Помощник NEXORA</small></div>
   <button type="button" class="clear" id="clear" title="Очистить текущую беседу">Очистить</button>
  </header>
@@ -58,6 +60,24 @@ html,body{width:100%;max-width:100%;overscroll-behavior:none}.wrap{height:100%;m
  <div class="footer">Аргоша может ошибаться. Проверяйте важную информацию.</div>
 </div>
 <script>
+/* NEXORA browser compatibility: preserve native APIs when present. */
+(function(){
+  'use strict';
+  function define(target,name,fn){if(target&&typeof target[name]!=='function'){try{Object.defineProperty(target,name,{value:fn,writable:true,configurable:true});}catch(e){try{target[name]=fn;}catch(ignore){}}}}
+  if(typeof AbortSignal!=='undefined'&&typeof AbortController!=='undefined'){
+    define(AbortSignal,'timeout',function(ms){var c=new AbortController();var t=setTimeout(function(){c.abort(typeof DOMException==='function'?new DOMException('Request timed out','TimeoutError'):undefined);},Math.max(0,Number(ms)||0));c.signal.addEventListener('abort',function(){clearTimeout(t);},{once:true});return c.signal;});
+    define(AbortSignal,'any',function(signals){var c=new AbortController(),list=Array.from(signals),listeners=[];function cleanup(){listeners.forEach(function(pair){pair[0].removeEventListener('abort',pair[1]);});listeners=[];}function stop(s){cleanup();if(!c.signal.aborted)c.abort(s.reason);}for(var i=0;i<list.length;i++){if(list[i].aborted){stop(list[i]);return c.signal;}}list.forEach(function(s){var listener=function(){stop(s);};listeners.push([s,listener]);s.addEventListener('abort',listener,{once:true});});return c.signal;});
+  }
+  if(typeof crypto!=='undefined'&&typeof crypto.getRandomValues==='function')define(crypto,'randomUUID',function(){var b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;return Array.from(b,function(v){return ('0'+v.toString(16)).slice(-2);}).join('').replace(/^(........)(....)(....)(....)/,'$1-$2-$3-$4-');});
+  define(Object,'hasOwn',function(o,k){return Object.prototype.hasOwnProperty.call(o,k);});
+  function at(i){var n=Number(i)||0;n=n<0?Math.ceil(n):Math.floor(n);if(n<0)n+=this.length;return n>=0&&n<this.length?this[n]:undefined;}
+  define(Array.prototype,'at',at);define(String.prototype,'at',at);
+  function replaceChildren(){var fragment=document.createDocumentFragment();for(var i=0;i<arguments.length;i++){var item=arguments[i];fragment.appendChild(item instanceof Node?item:document.createTextNode(String(item)));}while(this.firstChild)this.removeChild(this.firstChild);this.appendChild(fragment);}
+  if(typeof Element!=='undefined')define(Element.prototype,'replaceChildren',replaceChildren);
+  if(typeof DocumentFragment!=='undefined')define(DocumentFragment.prototype,'replaceChildren',replaceChildren);
+  if(typeof HTMLFormElement!=='undefined')define(HTMLFormElement.prototype,'requestSubmit',function(submitter){if(submitter){submitter.click();return;}var b=document.createElement('button');b.type='submit';b.hidden=true;this.appendChild(b);try{b.click();}finally{b.remove();}});
+})();
+
 "use strict";
 const pages={
  lobby:["NEXORA","Что ты умеешь?","Как сделать проект?","Где создать картинку?"],
@@ -95,6 +115,7 @@ function addMessage(msg,role,action,limited){
  return el;
 }
 function greeting(){
+ if(document.documentElement.classList.contains('nxw-winter-active'))return '🎅 С наступающим Новым годом! Я Аргоша. Пусть зима будет волшебной! Чем помочь? ❄️';
  const name=info[0];
  if(context==="lobby")return "Привет! Я Аргоша — помощник NEXORA. Помогу выбрать инструмент или разобраться с задачей.";
  return "Привет! Я Аргоша. Сейчас ты в "+name+". Могу объяснить настройки, помочь с идеей или подсказать следующий шаг.";
@@ -126,10 +147,10 @@ async function submit(value){
  try{
   const response=await fetch("/api/argosha",{
    method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",
-   body:JSON.stringify({context,messages:history}),signal:controller.signal
+   body:JSON.stringify({context,messages:history,winter:document.documentElement.classList.contains('nxw-winter-active')}),signal:controller.signal
   });
   const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw Error(data.error||"Не удалось получить ответ Аргоши.");
+  if(!response.ok)throw Error(data.message||data.error||"Не удалось получить ответ Аргоши.");
   loader.remove();
   addMessage(data.reply||"Попробуй уточнить запрос.","assistant",data.action,data.limited);
   history.push({role:"assistant",content:String(data.reply||"").slice(0,2400)});history=history.slice(-10);save();
@@ -148,5 +169,15 @@ $("clear").addEventListener("click",()=>{history=[];save();drawHistory();quick()
 $("input").addEventListener("focus",()=>{if(parent!==window)parent.postMessage({type:"nx-argosha-focus",focused:true},"*");});$("input").addEventListener("blur",()=>{if(parent!==window)parent.postMessage({type:"nx-argosha-focus",focused:false},"*");});
 drawHistory();quick();
 </script>
-</body>
+<style id="nx-mobile-scroll-stability-v1">
+/* Keep the page itself within the viewport, without trapping nested scrollers. */
+@media (max-width:900px),(pointer:coarse){
+ html,body{width:100%!important;max-width:100%!important;min-width:0!important;overflow-x:hidden!important;overscroll-behavior-x:none!important;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ @supports(overflow:clip){html,body{overflow-x:clip!important}}
+ html{overscroll-behavior-y:none;touch-action:manipulation}
+ :where(a,button,input,textarea,select,summary,[role="button"]){touch-action:manipulation}
+ body :is(input:not([type]),input[type=text],input[type=search],input[type=email],input[type=password],input[type=number],input[type=tel],input[type=url],input[type=date],input[type=time],textarea,select,[contenteditable=true]){font-size:max(16px,1em)!important;min-width:0;max-width:100%;box-sizing:border-box}
+}
+</style>
+<script>window.addEventListener('message',e=>{if(e.source!==parent||!(e.origin===location.origin||/^https:\/\/(?:nexora-[a-z-]+|vse-proekty-ian(?:-1)?|ecosystem-auth-service)\.onrender\.com$/.test(e.origin)||/^https:\/\/nexora-(?:lobby|image-studio|math-studio|text-studio)-yan12312\.msk1\.amvera\.tech$/.test(e.origin))||e.data?.type!=='nx-winter-skin')return;const active=e.data.active===true,was=document.documentElement.classList.contains('nxw-winter-active');document.documentElement.classList.toggle('nxw-winter-active',active);if(active&&!was){if(!history.length)drawHistory();else addMessage('🎄 С наступающим Новым годом! Зимний режим включён.','assistant');}});if(parent!==window)parent.postMessage({type:'nx-winter-ready'},'*');</script></body>
 </html>
