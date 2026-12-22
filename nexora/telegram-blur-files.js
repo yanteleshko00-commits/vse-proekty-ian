@@ -16,7 +16,10 @@ export function lockedSlideSvg(slide,theme,index){
  const rows=lines(content,65,10).map((v,i)=>'<text x="64" y="'+(165+i*31)+'" font-size="24">'+esc(v)+'</text>').join('');
  return '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540"><rect width="960" height="540" fill="'+bg+'"/><rect width="14" height="540" fill="'+accent+'"/><g font-family="DejaVu Sans,sans-serif" fill="'+ink+'"><text x="64" y="80" font-size="34" font-weight="bold">'+esc(String(slide.title||'').slice(0,55))+'</text>'+rows+'<text x="850" y="510" font-size="20">'+(index+1)+'</text></g></svg>';
 }
-export async function lockedRaster(sharp,bytes,width,height){
+const compact=process.env.NEXORA_AMVERA_BOT==='1';
+// JPEG can be embedded directly by PDFKit, avoiding full RGBA page decodes.
+const pageImage=(pipeline,compactOutput)=>compactOutput?pipeline.flatten({background:'#ffffff'}).jpeg({quality:90,chromaSubsampling:'4:4:4'}).toBuffer():pipeline.png().toBuffer();
+export async function lockedRaster(sharp,bytes,width,height,compactOutput=false){
  // Deliberately discard resolution before blurring, rather than overlay an
  // editable blur on the original. No original text or image is embedded.
  const reduced=await sharp(bytes).resize({width:Math.max(1,Math.round(width/28)),height:Math.max(1,Math.round(height/28)),fit:'fill'}).blur(2).removeAlpha().png().toBuffer();
@@ -24,7 +27,7 @@ export async function lockedRaster(sharp,bytes,width,height){
  // A visible label is baked into the already destructively blurred pixels.
  const font=Math.max(8,Math.min(32,Math.floor(width/22))),y=Math.floor(height/2),h=Math.min(height,font*3);
  const label=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'"><rect x="0" y="'+Math.max(0,y-h/2)+'" width="'+width+'" height="'+h+'" fill="#f0f3f7" fill-opacity=".83"/><text x="'+width/2+'" y="'+y+'" dominant-baseline="middle" text-anchor="middle" font-family="DejaVu Sans,sans-serif" font-size="'+font+'" font-weight="bold" fill="#42516b">Откроется после оплаты</text></svg>');
- return sharp(blurred).composite([{input:label}]).png().toBuffer();
+ return pageImage(sharp(blurred).composite([{input:label}]),compactOutput);
 }
 export async function lockedDeckPlan(plan,sharp){
  if(plan?.slides?.length!==12)throw Error('Expected twelve slides');
@@ -42,7 +45,7 @@ export async function lockedDeckPlan(plan,sharp){
     const picture=await sharp(s.imageBytes).resize(322,340,{fit:'cover'}).png().toBuffer();
     source=await sharp(source).composite([{input:picture,top:112,left:604}]).png().toBuffer();
    }
-   const raster=await lockedRaster(sharp,source,960,540);
+   const raster=await lockedRaster(sharp,source,960,540,compact);
    slides.push({type:'text',telegramLockedRaster:raster});
   }
  }
@@ -94,13 +97,13 @@ export function previewPageSvg(page,index){
  const rows=page.rows.map((v,i)=>'<text x="78" y="'+(332+i*32)+'" font-size="23">'+esc(v)+'</text>').join('');
  return '<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'"><rect width="100%" height="100%" fill="#FFFFFF"/><rect x="78" y="57" width="74" height="6" fill="#315EDB"/><g font-family="DejaVu Sans,sans-serif" fill="#18243A">'+titleText+headingText+rows+'<text x="78" y="1292" font-size="18" fill="#63718A">'+(index+1)+'</text></g></svg>';
 }
-export async function previewPaperImages(sharp,pages,openPages=1){
+export async function previewPaperImages(sharp,pages,openPages=1,compactOutput=false){
  if(pages.length<2)throw Error('Preview must retain a locked page');
  const clear=Math.max(1,Math.min(openPages,pages.length-1));
  const images=[];
  for(const [i,page] of pages.entries()){
   const svg=Buffer.from(previewPageSvg(page,i));
-  images.push(i<clear?await sharp(svg).png().toBuffer():await lockedRaster(sharp,svg,telegramPaper.width,telegramPaper.height));
+  images.push(i<clear?await pageImage(sharp(svg),compactOutput):await lockedRaster(sharp,svg,telegramPaper.width,telegramPaper.height,compactOutput));
  }
  return images;
 }

@@ -7,6 +7,7 @@ RUN npm ci --ignore-scripts --no-audit --no-fund && npx playwright install --wit
 COPY . .
 RUN node --check server.js && node --check nexora/server.js && node --test nexora/test/telegram-*.test.mjs nexora/test/paid-project-editor.test.mjs nexora/test/featured-examples.test.mjs scripts/yookassa-billing.test.mjs scripts/telegram-photos.test.mjs
 RUN cd nexora && python3 -m venv .venv && .venv/bin/pip install --no-cache-dir reportlab && .venv/bin/python generate_pdfs.py
+ENV MALLOC_ARENA_MAX=2 MALLOC_TRIM_THRESHOLD_=131072 VIPS_CONCURRENCY=1
 ENV NODE_ENV=production PORT=10000 GENERATION_JOBS_DIR=/data/generation-jobs
 EXPOSE 10000
-CMD ["node","amvera-start.mjs"]
+CMD ["node","--expose-gc","amvera-start.mjs"]

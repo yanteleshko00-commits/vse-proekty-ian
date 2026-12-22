@@ -61,7 +61,13 @@ const IMAGE_MODEL = process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.5-flare';
 // Keep requests below common hosting/proxy limits; slow image lookups are bounded separately.
 const REQUEST_TIMEOUT_MS = boundedInt(process.env.GENERATION_TIMEOUT_MS,95000,5000,180000);
 const MAX_SLIDES = 100;
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const smallContainer = process.env.NEXORA_AMVERA_BOT === '1';
+if (smallContainer) {
+  sharp.cache(false);
+  sharp.concurrency(1);
+}
+const releaseBuffers = () => { if (smallContainer) global.gc?.(); };
+const MAX_IMAGE_BYTES = (smallContainer ? 3 : 8) * 1024 * 1024;
 const PDF_FONT_PATH = path.resolve(process.cwd(), 'DejaVuSans.ttf');
 const openai = process.env.OPENAI_API_KEY
   ? new OpenAI({ apiKey: process.env.OPENAI_API_KEY, timeout: REQUEST_TIMEOUT_MS, maxRetries: 0 })
@@ -976,10 +982,10 @@ async function downloadImage(url,until=Date.now()+6500) {
   }
   const bytes=Buffer.concat(chunks,size);
   // A 200 response may still be a broken file. Fully decode before accepting the candidate.
-  const input=sharp(bytes,{limitInputPixels:24000000,failOn:'warning'});
+  const input=sharp(bytes,{limitInputPixels:smallContainer?4000000:24000000,failOn:'warning'});
   const meta=await input.metadata();
   if(!['jpeg','png','gif'].includes(meta.format)||meta.width<100||meta.height<100)throw Error('bad image');
-  const normalized=await input.rotate().resize({width:1800,height:1800,fit:'inside',withoutEnlargement:true})
+  const normalized=await input.rotate().resize({width:smallContainer?1280:1800,height:smallContainer?1280:1800,fit:'inside',withoutEnlargement:true})
     .flatten({background:'#ffffff'}).jpeg({quality:91}).toBuffer();
   return {bytes:normalized,mime:'image/jpeg'};
 }
@@ -1003,9 +1009,9 @@ async function generatePresentationAliceImage(prompt, config=presentationAliceCo
   if(typeof encoded!=='string'||!encoded||encoded.length>24000000)throw Error('Alice AI ART: некорректное изображение');
   const bytes=Buffer.from(encoded,'base64');
   if(!bytes.length||bytes.length>18000000)throw Error('Alice AI ART: некорректный размер');
-  const metadata=await sharp(bytes,{limitInputPixels:24000000}).metadata();
+  const metadata=await sharp(bytes,{limitInputPixels:smallContainer?4000000:24000000}).metadata();
   if(!['png','jpeg','webp'].includes(metadata.format)||!metadata.width||!metadata.height||Math.min(metadata.width,metadata.height)<400)throw Error('Alice AI ART: неподдерживаемое изображение');
-  const normalized=await sharp(bytes,{limitInputPixels:24000000}).rotate().jpeg({quality:86}).toBuffer();
+  const normalized=await sharp(bytes,{limitInputPixels:smallContainer?4000000:24000000}).rotate().jpeg({quality:86}).toBuffer();
   return {bytes:normalized,mime:'image/jpeg',provider:'Alice AI ART 3.0'};
 }
 async function generateImageBuffer(prompt) {
@@ -1030,7 +1036,7 @@ export async function attachImages(plan, report) {
   // can reserve the same photos for a fallback. Keep a single deck budget.
   async function fillRange(start,end){
     let nextSlide=start;
-    const workerCount = Math.min(4,end-start);
+    const workerCount = Math.min(smallContainer?2:4,end-start);
     const workers = Array.from({ length: workerCount }, async () => {
       while (nextSlide < end && Date.now() < deadline) {
         const index=nextSlide++;
@@ -1078,7 +1084,7 @@ export async function attachImages(plan, report) {
     if(queue.length)report?.(72, 'Готовим недостающие иллюстрации для презентации.');
     const fallbackDeadline=Date.now()+(report?45000:95000);
     let next=0,aliceBlocked=false;
-    await Promise.all(Array.from({length:Math.min(2,queue.length)},async()=>{
+    await Promise.all(Array.from({length:Math.min(smallContainer?1:2,queue.length)},async()=>{
       while(next<queue.length && Date.now()<fallbackDeadline-1000){
         const slide=queue[next++];
         const prompt=[plan.title,slide.title,slide.imageQuery].filter(Boolean).join(' — ');
@@ -1104,23 +1110,23 @@ export async function attachImages(plan, report) {
 // portrait photos into landscape frames. Product screenshots are never cropped.
 async function preparePhotosForDeck(plan) {
   let next = 0;
-  const workers = Array.from({ length: Math.min(4, plan.slides.length) }, async () => {
+  const workers = Array.from({ length: Math.min(smallContainer?1:4, plan.slides.length) }, async () => {
     while (next < plan.slides.length) {
       const index = next++;
       const slide = plan.slides[index];
       if (slide.isProductSlide || !slide.imageBytes) continue;
       const ratio = imageFrameRatio(slide, index);
-      const width = index === 0 ? 1600 : 1100;
+      const width = smallContainer ? (index===0 ? 1280 : 800) : (index===0 ? 1600 : 1100);
       const height = Math.max(320, Math.round(width / ratio));
       try {
         slide.imageBytes = await sharp(slide.imageBytes).rotate()
           .resize(width, height, {
             fit: 'cover',
-            position: sharp.strategy.attention,
+            position: smallContainer ? sharp.position.centre : sharp.strategy.attention,
             background: { r: 255, g: 255, b: 255, alpha: 1 }
           })
           .flatten({ background: '#FFFFFF' })
-          .jpeg({ quality: 84, mozjpeg: true })
+          .jpeg({ quality: 84, mozjpeg: !smallContainer })
           .toBuffer();
         slide.imageMime = 'image/jpeg';
       } catch (error) {
@@ -1241,7 +1247,7 @@ function buildPptx(plan) {
 
   plan.slides.forEach((s, i) => {
     const slide = pptx.addSlide();
-    if(s.telegramLockedRaster){slide.addImage({data:'data:image/png;base64,'+s.telegramLockedRaster.toString('base64'),x:0,y:0,w:13.333,h:7.5});return;}
+    if(s.telegramLockedRaster){slide.addImage({data:'data:image/'+(s.telegramLockedRaster[0]===255?'jpeg':'png')+';base64,'+s.telegramLockedRaster.toString('base64'),x:0,y:0,w:13.333,h:7.5});return;}
     if (s.notes && typeof slide.addNotes === 'function') slide.addNotes([s.notes]);
     const type = i === 0 ? 'cover' : normalizeSlideType(s.type, i);
     const title = s.title || plan.title;
@@ -1805,7 +1811,7 @@ async function buildFiles(plan, onFileReady = async () => {}, telegram=false) {
     },
   ];
 
-  const results = await Promise.allSettled(specs.map(async (spec) => {
+  const render = async (spec) => {
     const buffer = await withTimeout(spec.create(plan), 30000, `Файл ${spec.name}`);
     const file = toFile(telegram?lockedName(spec.name,'no_blur'):spec.name, spec.mime, buffer);
     try { await onFileReady(file); }
@@ -1813,7 +1819,14 @@ async function buildFiles(plan, onFileReady = async () => {}, telegram=false) {
       console.warn(`[buildFiles] Не удалось сохранить промежуточный файл ${spec.name}:`, cleanText(error?.message || error, 220));
     }
     return { ...spec, buffer, file };
-  }));
+  };
+  const results = [];
+  if (telegram && smallContainer) {
+    for (const spec of specs) {
+      results.push(...await Promise.allSettled([render(spec)]));
+      releaseBuffers();
+    }
+  } else results.push(...await Promise.allSettled(specs.map(render)));
 
   const files = [];
   const fileErrors = [];
@@ -1874,31 +1887,40 @@ function setTelegramStudent(plan,body){
   plan.telegramProject=true;
   plan.telegramStudent=[name,cleanText(body.className,30)?'Класс: '+cleanText(body.className,30):'',cleanText(body.school,100)].filter(Boolean).join(' · ');
 }
-async function buildTelegramLockedFiles(plan,productBuffer){
+async function buildTelegramLockedFiles(plan,productBuffer,deliveryOnly=false){
   if(!plan?.projectContent||!Buffer.isBuffer(productBuffer))throw Error('Missing locked project source');
+  releaseBuffers();
   const deck=await lockedDeckPlan(plan,sharp);
+  releaseBuffers();
   const textPages=paginatePreview(plan.title,telegramProjectSections(plan));
-  const rasterPages=await previewPaperImages(sharp,textPages,textPages.length>=4?2:1);
-  const product=await previewProductImage(sharp,productBuffer,productIsBooklet(plan.product));
+  const rasterPages=await previewPaperImages(sharp,textPages,textPages.length>=4?2:1,smallContainer);
+  releaseBuffers();
+  const previewSource=deliveryOnly
+    ? await sharp(productBuffer).resize({width:1150,height:1150,fit:'inside',withoutEnlargement:true}).png().toBuffer()
+    : productBuffer;
+  const product=await previewProductImage(sharp,previewSource,productIsBooklet(plan.product));
+  releaseBuffers();
   const rasterPdf=images=>new Promise((resolve,reject)=>{
     const doc=new PDFDocument({autoFirstPage:false,margin:0}),chunks=[];
     doc.on('data',c=>chunks.push(c));doc.on('end',()=>resolve(Buffer.concat(chunks)));doc.on('error',reject);
     for(const image of images){doc.addPage({size:'A4',margin:0});doc.image(image,24,24,{fit:[547,794],align:'center',valign:'center'});}doc.end();
   });
-  const docx=await Packer.toBuffer(new Document({sections:[{children:rasterPages.map(image=>new Paragraph({children:[new ImageRun({data:image,type:'png',transformation:{width:460,height:651}})],pageBreakBefore: image!==rasterPages[0]}))}]}));
+  const docx=await Packer.toBuffer(new Document({sections:[{children:rasterPages.map(image=>new Paragraph({children:[new ImageRun({data:image,type:smallContainer?'jpg':'png',transformation:{width:460,height:651}})],pageBreakBefore: image!==rasterPages[0]}))}]}));
   if(typeof plan.defense!=='string'||plan.defense.length<500)throw Error('Missing defense speech');
   const speechLayout=paginatePreview(plan.title,[{title:'Текст защиты',rows:[plan.defense]}],{linesPerPage:19});
-  const speechPages=await previewPaperImages(sharp,speechLayout,1);
+  const speechPages=await previewPaperImages(sharp,speechLayout,1,smallContainer);
+  releaseBuffers();
   const parts=[
     {name:'Текст_защиты_blur.pdf',mime:'application/pdf',buffer:await rasterPdf(speechPages)},
-    {name:'Проект_текст_blur.pdf',mime:'application/pdf',buffer:await rasterPdf(rasterPages)},
+    ...(deliveryOnly?[]:[{name:'Проект_текст_blur.pdf',mime:'application/pdf',buffer:await rasterPdf(rasterPages)}]),
     {name:'Индивидуальный_проект_blur.docx',mime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:docx},
-    {name:'Презентация_проекта_blur.pdf',mime:'application/pdf',buffer:await createPresentationPdfBuffer(deck)},
+    ...(deliveryOnly?[]:[{name:'Презентация_проекта_blur.pdf',mime:'application/pdf',buffer:await createPresentationPdfBuffer(deck)}]),
     {name:'Презентация_проекта_blur.pptx',mime:'application/vnd.openxmlformats-officedocument.presentationml.presentation',buffer:await createPptxBuffer(deck)},
-    {name:'Итоговый_продукт_blur.png',mime:'image/png',buffer:product},
-    {name:'Итоговый_продукт_blur.pdf',mime:'application/pdf',buffer:await rasterPdf([product])}
+    ...(deliveryOnly?[]:[{name:'Итоговый_продукт_blur.png',mime:'image/png',buffer:product}]),
+    {name:'Итоговый_продукт_blur.pdf',mime:'application/pdf',buffer:await rasterPdf([smallContainer?await sharp(product).flatten({background:"#fff"}).jpeg({quality:92}).toBuffer():product])}
   ];
-  parts.push({name:'Весь_проект_blur.zip',mime:'application/zip',buffer:await createZip(parts)});
+  releaseBuffers();
+  if(!deliveryOnly)parts.push({name:'Весь_проект_blur.zip',mime:'application/zip',buffer:await createZip(parts)});
   return parts.map(f=>toFile(f.name,f.mime,f.buffer));
 }
 async function rebuildEditedProject(plan){
@@ -1996,6 +2018,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   // Stage 4–5: the final slide order and product are fixed. Defense generation
   // reads slide text; image workers only add photo metadata/bytes. Neither task
   // depends on the other, so overlap their existing work without extra AI calls.
+  releaseBuffers();
   onProgress(64, 'defense', '🎙️ Готовим речь для защиты и одновременно подбираем фотографии...');
   await timed('enrichment', () => enrichProjectInParallel(
     () => timed('defense', async () => {
@@ -2029,6 +2052,7 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
         console.warn('[telegram-images] continuing with available images', error.name);
       } finally { active=false; }
       plan.slides=deck.slides.map(slide=>({...slide}));
+      releaseBuffers();
       onProgress(75,'images','Подготавливаем изображения для слайдов.');
       await preparePhotosForDeck(plan);
     })
@@ -2038,9 +2062,10 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   if(options.onDraft){
     // Telegram has not collected payment yet. Save the complete content/visual plan
     // and render only the blurred images; export the personalized documents after payment.
+    releaseBuffers();
     await options.onDraft(plan);
     onProgress(98,'final-check','🔍 Проверяем материалы проекта...');
-    return {lockedFiles:await buildTelegramLockedFiles(plan,product.imageBytes)};
+    return {lockedFiles:await buildTelegramLockedFiles(plan,product.imageBytes,smallContainer)};
   }
 
   // Stage 6: build deliverables independently so one broken format does not discard the others.

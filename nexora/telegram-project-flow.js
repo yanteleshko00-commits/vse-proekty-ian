@@ -2,7 +2,7 @@ import {projectOrigin,amvera} from './telegram-hosts.js';
 // All project questions other than the topic are gated by a server-verified payment.
 import {randomUUID} from 'node:crypto';
 import {projectProgress} from './telegram-studios.js';
-import {completeTelegramFiles} from './telegram-project-standard.js';
+import {completeTelegramFiles,deliveryNames} from './telegram-project-standard.js';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fail=(status,code='telegram_project_unavailable')=>Object.assign(Error(code),{status,code});
@@ -20,7 +20,7 @@ export function createTelegramProjectClient({env=process.env,fetcher=fetch}={}){
   const d=await r.json();if(!d||typeof d!=='object')throw fail(502);return d;
  };
 }
-export const finalTelegramNames=['Индивидуальный_проект_no_blur.docx','Итоговый_продукт_no_blur.pdf','Презентация_проекта_no_blur.pptx','Текст_защиты_no_blur.pdf'];
+export const finalTelegramNames=deliveryNames.map(name=>name.replace(/\.[^.]+$/,ext=>'_no_blur'+ext));
 export function selectFinalTelegramFiles(files,mode='no_blur'){
  if(!['blur','no_blur'].includes(mode))throw fail(502);
  if(!Array.isArray(files))throw fail(502);
@@ -70,7 +70,7 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   const started=startResult.value;
   const result=await poll(chat,'preview-status',{order},started,message?.message_id);
   const files=result.lockedFiles;
-  if(!Array.isArray(files)||!completeTelegramFiles(files,'blur')||files.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64)))throw fail(502);
+  if(!Array.isArray(files)||!completeTelegramFiles(files,'blur',amvera)||files.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||typeof f.base64!=='string'||f.base64.length>56_000_000||!/^[A-Za-z0-9+/]+={0,2}$/.test(f.base64)))throw fail(502);
   for(const f of selectFinalTelegramFiles(files,'blur'))await sendFile(chat,f.name,f.bytes);
   await clearProgress(chat);
   set(chat,{step:'ready',order,topic});

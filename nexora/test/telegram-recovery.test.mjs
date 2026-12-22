@@ -83,3 +83,22 @@ test('Checking an interrupted preview after restart requires explicit retry',asy
  assert.equal(messages[0].rows[0][0].callback_data,'tp_retry_'+order);
  assert.deepEqual(actions,['preview-resume']);
 });
+test('Amvera generates only the four deliverable previews, preserving the paid package checks',async()=>{
+ process.env.NODE_ENV='test';
+ const {buildTelegramLockedFiles}=await import('../../server.js');
+ const {completeTelegramFiles}=await import('../telegram-project-standard.js');
+ const {selectFinalTelegramFiles}=await import('../telegram-project-flow.js');
+ const sharp=(await import('sharp')).default;
+ const plan={title:topic,summary:'Рекомендации',defense:'Материал для выступления. '.repeat(60),
+  slides:Array.from({length:12},(_,i)=>({type:i?'bullets':'cover',title:'Тема '+i,bullets:['Пример']})),
+  projectContent:{problem:'Проблема',goal:'Цель',theory:[],practice:{steps:[]},conclusion:'Результат'},product:{format:'Памятка'}};
+ const png=await sharp({create:{width:1240,height:1754,channels:3,background:'#537d9a'}}).png().toBuffer();
+ const files=await buildTelegramLockedFiles(plan,png,true);
+ assert.equal(files.length,4);
+ assert.equal(completeTelegramFiles(files,'blur',true),true);
+ assert.equal(completeTelegramFiles(files.slice(1),'blur',true),false);
+ assert.equal(completeTelegramFiles(files,'no_blur',true),false);
+ for(const {name,bytes} of selectFinalTelegramFiles(files,'blur')){
+  assert.equal(bytes.subarray(0,2).toString(),name.endsWith('.pdf')?'%P':'PK');
+ }
+});

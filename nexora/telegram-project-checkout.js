@@ -156,7 +156,7 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
    return generateProject(body,progress,plan=>{guard();return saveDraft(key.slice(2),j,plan);});
   });
   void Promise.race([work,deadline])
-   .then(async r=>{clearTimeout(timer);guard();if(preview){if(!Array.isArray(r.lockedFiles)||!completeTelegramFiles(r.lockedFiles,'blur')||r.lockedFiles.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||!f.base64))throw err(502);await remember(j,true);j.lockedFiles=r.lockedFiles;}else{if(!completeTelegramFiles(r.files,'no_blur'))throw err(502);await saveFinal(key.slice(2),j,r.files);try{await editor.initialize(key.slice(2),j.chat,draft);}catch(e){console.warn('[paid-editor-initialize]',e?.name||'Error');}}j.status='completed';j.progress=100;j.message='Материалы готовы';})
+   .then(async r=>{clearTimeout(timer);guard();if(preview){if(!Array.isArray(r.lockedFiles)||!completeTelegramFiles(r.lockedFiles,'blur',env.NEXORA_AMVERA_BOT==='1')||r.lockedFiles.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||!f.base64))throw err(502);await remember(j,true);j.lockedFiles=r.lockedFiles;}else{if(!completeTelegramFiles(r.files,'no_blur'))throw err(502);await saveFinal(key.slice(2),j,r.files);try{await editor.initialize(key.slice(2),j.chat,draft);}catch(e){console.warn('[paid-editor-initialize]',e?.name||'Error');}}j.status='completed';j.progress=100;j.message='Материалы готовы';})
    .catch(e=>{console.warn('[telegram-project-generation]',preview?'preview':'final',Number(e?.status)||500,e?.name||'Error');j.status='failed';j.message='Не удалось завершить генерацию';}).finally(()=>{clearTimeout(timer);j.updated=now();running--;});
   return j;
  }
