@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: yan-assistant-24
+    runtime: python
+    region: frankfurt
+    plan: free
+    rootDir: yan24
+    buildCommand: pip install redis==5.2.1
+    startCommand: python -u server.py
+    healthCheckPath: /healthz
+    autoDeployTrigger: off
+    branch: render/yan-assistant-24
+    envVars:
+      - key: REDIS_URL
+        sync: false
+      - key: BOT_TOKEN
+        sync: false
+      - key: PAIR_CODE
+        sync: false
+      - key: DEEPSEEK_API_KEY
+        sync: false
