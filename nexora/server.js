@@ -1017,6 +1017,7 @@ const server = http.createServer(httpGuard.wrap(async (req, res) => {
     return send(res, 200, JSON.stringify({
       ok: true,
       service: 'nexora-lobby',
+      ...(amvera?{telegramProjectRevision:'recovery-1'}:{}),
       protection:httpGuard.snapshot(),
       oauthConfigured: ready,
       argoshaConfigured: Boolean(process.env.DEEPSEEK_API_KEY || process.env.OPENROUTER_API_KEY || process.env.GROQ_API_KEY),

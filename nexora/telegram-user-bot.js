@@ -67,7 +67,7 @@ export function createTelegramUserBot({env=process.env,fetcher=fetch,now=Date.no
   request:generation.checkout,now,sendFile,
   getBotUsername:async()=>{if(identity?.username)return identity.username;const info=await api('getMe');if(!info?.is_bot||!/^[A-Za-z0-9_]{5,32}$/.test(info.username||''))throw Error('bot_unavailable');identity={username:info.username,id:info.id};return info.username;},
   sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),
-  editText:(chat,messageId,text)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,link_preview_options:{is_disabled:true}}),
+  editText:(chat,messageId,text,rows)=>api('editMessageText',{chat_id:chat,message_id:messageId,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),
   deleteMessage:(chat,messageId)=>api('deleteMessage',{chat_id:chat,message_id:messageId})
  }):null;
  const exampleDelivery=generation?.checkout?createExampleDelivery({request:generation.checkout,sendText:(chat,text,rows)=>api('sendMessage',{chat_id:chat,text,...(rows?{reply_markup:{inline_keyboard:rows}}:{}),link_preview_options:{is_disabled:true}}),sendFile,fetcher,now}):null;

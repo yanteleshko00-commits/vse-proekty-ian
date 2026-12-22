@@ -39,15 +39,18 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   void Promise.resolve().then(task).catch(async e=>{
    const s=get(chat),beforePayment=s?.step==='preview'||s?.step==='ready';
    console.warn('[telegram-project-flow]',s?.step||'unknown',Number(e.status)||500,e.code||e.name);
-   const msg=e.code==='telegram_draft_missing'?'⚠️ Сохранённый проект недоступен. Повторно платить не нужно. Обратитесь в поддержку — проект не будет создан заново автоматически.':e.status===429?'⏳ Генератор занят. Попробуйте чуть позже.':beforePayment?'⚠️ Не удалось завершить генерацию. Ничего не списано. Нажмите «Повторить».':'⚠️ Не удалось завершить действие. Если вы уже оплатили, повторите проверку — повторно платить не нужно.';
+   const msg=s?.step==='ready'?'⚠️ Предпросмотр готов. Не удалось получить ссылку на оплату. Повторите попытку без создания нового проекта.':e.code==='telegram_draft_missing'?'⚠️ Сохранённый проект недоступен. Повторно платить не нужно. Обратитесь в поддержку — проект не будет создан заново автоматически.':e.status===429?'⏳ Генератор занят. Попробуйте чуть позже.':beforePayment?'⚠️ Не удалось завершить генерацию. Ничего не списано. Нажмите «Повторить».':'⚠️ Не удалось завершить действие. Если вы уже оплатили, повторите проверку — повторно платить не нужно.';
    await say(chat,msg,retryRows||(beforePayment&&s?.topic?[[btn('🔄 Повторить','tp_retry_'+s.order)]]:undefined)).catch(()=>{});
   }).finally(async()=>{try{await clearProgress(chat);}finally{busy.delete(chat);}});return true;
  }
  async function poll(chat,action,key,start,messageId=null){
-  let j=start,id=messageId,previous='',errors=0;rememberProgress(chat,id);
+  let j=start,id=messageId,previous='',errors=0,stageAt=now(),lastStage;rememberProgress(chat,id);
   for(let i=0;i<240;i++){
-   const msg=projectProgress(j);
-   if(previous!==msg){try{if(id&&editText)await editText(chat,id,msg);else{id=(await say(chat,msg))?.message_id;rememberProgress(chat,id);}previous=msg;}catch{}}
+   if(j.progress!==lastStage){stageAt=now();lastStage=j.progress;}
+   const minutes=Math.floor((now()-stageAt)/60000);
+   const msg=projectProgress(j)+(j.status==='running'&&minutes>0?'\nЭтап выполняется '+minutes+' мин. Повторять запрос не нужно.':'');
+   const rows=amvera&&key.order&&j.status==='running'?[[btn('Проверить статус','tp_retry_'+key.order)]]:undefined;
+   if(previous!==msg){try{if(id&&editText)await editText(chat,id,msg,rows);else{id=(await say(chat,msg,rows))?.message_id;rememberProgress(chat,id);}previous=msg;}catch{}}
    if(j.status==='completed')return j;
    if(j.status==='failed')throw fail(502);
    await sleep(Number(j.progress)>=85?2500:5000);
@@ -71,8 +74,16 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
   for(const f of selectFinalTelegramFiles(files,'blur'))await sendFile(chat,f.name,f.bytes);
   await clearProgress(chat);
   set(chat,{step:'ready',order,topic});
-  if(amvera&&!(await request('health',chat)).paymentEnabled){
-   await say(chat,'Предпросмотр готов. Оплата временно недоступна. Деньги не списаны.');return;
+  await offerPayment(chat,order);
+ }
+ async function offerPayment(chat,order){
+  if(amvera){
+   let available=false;
+   try{available=(await request('health',chat)).paymentEnabled===true;}catch{}
+   if(!available){
+    await say(chat,'Предпросмотр готов. Оплата временно недоступна. Деньги не списаны. В течение часа можно проверить доступность оплаты без повторной генерации.',[[btn('Проверить доступность оплаты','tp_avail_'+order)]]);
+    return;
+   }
   }
   await say(chat,'✨ Ваш персональный проект уже подготовлен!\n\nВ полном комплекте 4 материала:\n📄 Текст проекта (Word)\n🎨 Проектный продукт (PDF)\n📊 Презентация — 12 слайдов (PowerPoint)\n🎤 Текст устной защиты (PDF)\n\nОцените открытые фрагменты: первые 1–2 страницы, 2 слайда и начало одностраничного продукта.\n\nВесь комплект — 299 ₽. После оплаты уточните данные автора и получите полную версию без размытия.',[[btn('🔓 Получить весь проект — 299 ₽','tp_pay_'+order)]]);
  }
@@ -122,14 +133,28 @@ export function createTelegramProjectFlow({request,sendText,editText,deleteMessa
    set(chat,{step:'topic'});await say(chat,'📚 Напишите тему школьного проекта.');return true;
   }
   if(ours){
-   const m=/^tp_(pay|check|skip|retry|editor)_([a-f0-9-]{36})(?:_([0-3]))?$/i.exec(callback);
+   const m=/^tp_(pay|check|skip|retry|editor|avail)_([a-f0-9-]{36})(?:_([0-3]))?$/i.exec(callback);
    if(!m||!uuid.test(m[2]))return true;
    const [,action,id,index]=m;
    if(index!==undefined&&action!=='skip')return true;
+   if(amvera&&!s&&['retry','avail','pay'].includes(action)){
+    run(chat,async()=>{
+     const saved=await request('preview-resume',chat,{order:id}).catch(()=>null);
+     if(!saved)return say(chat,'Не удалось восстановить заказ. Если вы уже оплатили, нажмите «Проверить оплату» в сообщении со счётом. Для нового проекта используйте /project.');
+     if(saved.ready){
+      set(chat,{step:'ready',order:id,topic:saved.topic});
+      return offerPayment(chat,id);
+     }
+     set(chat,{step:'preview',order:id,topic:saved.topic});
+     return say(chat,'Генерация прервалась. Можно повторить запрос с той же темой.',[[btn('Повторить','tp_retry_'+id)]]);
+    });
+    return true;
+   }
    if(action==='retry'){if(s?.order===id&&s.topic&&s.step==='preview')run(chat,()=>preview(chat,s.topic,id));else await say(chat,'Начните новый проект командой /project.');return true;}
-   if(action==='pay'){
+   if(action==='pay'||action==='avail'){
     if(s?.step!=='ready'||s.order!==id){await say(chat,'Срок хранения проекта истёк. Начните новый проект.');return true;}
     run(chat,async()=>{
+     if(action==='avail')return offerPayment(chat,id);
      const bot=await getBotUsername();const p=await request('pay',chat,{order:id,bot});
      if(!uuid.test(p.id||''))throw fail(502);
      set(chat,{step:'payment',id:p.id,order:id});

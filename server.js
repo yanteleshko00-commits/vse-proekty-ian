@@ -1019,7 +1019,7 @@ async function generateImageBuffer(prompt) {
   const b64 = result.data?.[0]?.b64_json;
   return b64 ? { bytes: Buffer.from(b64, 'base64'), mime: 'image/png',provider:'OpenAI' } : null;
 }
-export async function attachImages(plan) {
+export async function attachImages(plan, report) {
   const used = new Set();
   for(const s of plan.slides)if(s.imageBytes&&safePhoto(s.imageUrl))used.add(photoId(s.imageUrl));
   const cache=new Map();
@@ -1063,6 +1063,7 @@ export async function attachImages(plan) {
   }
   const split=Math.min(2,plan.slides.length);
   await fillRange(0,split);
+  report?.(68, "Проверили первые слайды, подбираем фото для остальных.");
   await fillRange(split,plan.slides.length);
   const realImageCount = plan.slides.filter(slide => !slide.isProductSlide&&Boolean(slide.imageBytes)).length;
   console.log(`[images] Найдено реальных изображений: ${realImageCount}/${plan.slides.filter(s=>!s.isProductSlide).length}`);
@@ -1074,7 +1075,8 @@ export async function attachImages(plan) {
     const missing=plan.slides.filter(slide=>!slide.isProductSlide&&!slide.imageBytes);
     missing.sort((a,b)=>Number(b.type==='cover')-Number(a.type==='cover')||Number(b.type==='image')-Number(a.type==='image'));
     const queue=missing.slice(0,limit);
-    const fallbackDeadline=Date.now()+95000;
+    if(queue.length)report?.(72, 'Готовим недостающие иллюстрации для презентации.');
+    const fallbackDeadline=Date.now()+(report?45000:95000);
     let next=0,aliceBlocked=false;
     await Promise.all(Array.from({length:Math.min(2,queue.length)},async()=>{
       while(next<queue.length && Date.now()<fallbackDeadline-1000){
@@ -1998,7 +2000,8 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
   await timed('enrichment', () => enrichProjectInParallel(
     () => timed('defense', async () => {
       try {
-        const defenseMaterial = await generateDefenseMaterial(topic, projectContent, plan, product);
+        const speechTask = generateDefenseMaterial(topic, projectContent, plan, product);
+        const defenseMaterial = await (options.telegram ? withTimeout(speechTask, 95000, 'Речь') : speechTask);
         plan.defense = defenseMaterial.speech;
         plan.projectContent.defenseQuestions = defenseMaterial.questions;
       } catch (error) {
@@ -2010,7 +2013,23 @@ async function generateProject(body, onProgress = () => {}, onCheckpoint = async
       await onCheckpoint({ stage: 'defense-ready', project: publicProject(plan) });
     }),
     () => timed('images', async () => {
-      await attachImages(plan);
+      if (!options.telegram) {
+        await attachImages(plan);
+        await preparePhotosForDeck(plan);
+        return;
+      }
+      // Keep late image responses isolated from the saved draft and paid files.
+      const deck = {...plan, slides:plan.slides.map(slide=>({...slide}))};
+      let active = true;
+      try {
+        await withTimeout(attachImages(deck,(n,message)=>{
+          if(active) onProgress(n,'images',message);
+        }), 115000, 'Подбор фото');
+      } catch (error) {
+        console.warn('[telegram-images] continuing with available images', error.name);
+      } finally { active=false; }
+      plan.slides=deck.slides.map(slide=>({...slide}));
+      onProgress(75,'images','Подготавливаем изображения для слайдов.');
       await preparePhotosForDeck(plan);
     })
   ));

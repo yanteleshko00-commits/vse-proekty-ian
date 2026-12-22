@@ -3,7 +3,7 @@ import {completeTelegramFiles} from './telegram-project-standard.js';
 import {mountPaidEditor} from './paid-project-editor.js';
 import {mountExampleCatalog} from './project-example-catalog.js';
 import {createHmac,timingSafeEqual} from 'node:crypto';
-import {mkdir,readFile,writeFile,rename,rm} from 'node:fs/promises';
+import {mkdir,readFile,writeFile,rename,rm,readdir,stat} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {serialize,deserialize} from 'node:v8';
@@ -53,7 +53,7 @@ export function createTelegramProjectPayment({env=process.env,fetcher=fetch}={})
  return {enabled,create,status,checkShop};
 }
 // No public/gateway routes: trusted lobby only, with existing server-to-server billing key.
-export function mountTelegramProjectCheckout(app,{generateProject,personalizeDraft,rebuildEditedProject,sharp,env=process.env,fetcher=fetch,now=Date.now}){
+export function mountTelegramProjectCheckout(app,{generateProject,personalizeDraft,rebuildEditedProject,sharp,env=process.env,fetcher=fetch,now=Date.now,stageTimeoutMs=240000}){
  const payment=createTelegramProjectPayment({env,fetcher}),jobs=new Map(),rates=new Map();let running=0;
  const secret=env.NEXORA_LOBBY_BILLING_KEY||'';
  const directory=env.NEXORA_TELEGRAM_ORDER_DIR||join(tmpdir(),'nexora-telegram-paid-projects');
@@ -61,6 +61,36 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
  if(env.NEXORA_TELEGRAM_PROJECT_CHECKOUT==='1')console.info('[telegram-project-readiness] endpoint='+configured+' checkout='+payment.enabled);
  if(configured&&env.NEXORA_AMVERA_BOT==='1'&&payment.enabled){
   void payment.checkShop().then(status=>console.info('[telegram-project] shop='+status));
+ }
+ // Only keep the last preview per private chat. A restart loses the job map,
+ // but the user can still explicitly retry or reopen a completed payment offer.
+ const resumePath=chat=>join(directory,String(chat)+'.preview');
+ if(configured&&env.NEXORA_AMVERA_BOT==='1'){
+  // Delete expired resume metadata separately from paid drafts and editor files.
+  const clean=async()=>{
+   for(const name of await readdir(directory).catch(()=>[])){
+    if(!/^\d+\.preview$/.test(name))continue;
+    const path=join(directory,name);
+    const info=await stat(path).catch(()=>null);
+    if(info&&now()-info.mtimeMs>3600000)await rm(path,{force:true}).catch(()=>{});
+   }
+  };
+  void clean();
+  setInterval(clean,3600000).unref();
+ }
+ async function remember(j,ready){
+  if(env.NEXORA_AMVERA_BOT!=='1')return;
+  const path=resumePath(j.chat),tmp=path+'.'+j.id+'.tmp';
+  await mkdir(directory,{recursive:true,mode:0o700});
+  await writeFile(tmp,JSON.stringify({order:j.id,topic:j.topic,at:now(),ready}),{mode:0o600});
+  await rename(tmp,path);
+ }
+ async function resume(chat,order){
+  if(env.NEXORA_AMVERA_BOT!=='1'||!uuid.test(order||''))throw err(404);
+  const record=await readFile(resumePath(chat),'utf8').then(JSON.parse).catch(()=>null);
+  if(!record||record.order!==order||now()-record.at>3600000||!topicOf(record.topic))throw err(404);
+  if(record.ready&&!await cachedDraft(order,chat,record.topic))throw err(409,'telegram_draft_missing');
+  return {topic:record.topic,ready:record.ready===true};
  }
  const fileFor=id=>join(directory,id+'.json');
  const draftFor=id=>join(directory,id+'.draft');
@@ -92,20 +122,42 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
  function rate(chat){const r=rates.get(chat)||{at:now(),n:0};if(++r.n>2)throw err(429);rates.set(chat,r);}
  function start(key,chat,topic,params,preview,draft){
   const existing=jobs.get(key);if(existing){if(existing.chat!==chat||existing.topic!==topic)throw err(404);if(existing.status!=='failed')return existing;}
-  if(running>=1||catalog.isRunning()||jobs.size>=20)throw err(429);
+  if(running>=1||catalog.isRunning()||(!existing&&jobs.size>=20))throw err(429);
   if(preview&&!existing)rate(chat);
   const j={id:key.slice(2),chat,topic,status:'running',progress:0,message:'Готовим проект',updated:now()};jobs.set(key,j);running++;
-  const progress=(n,_s,m)=>{j.progress=n;j.message=m;j.updated=now();};
-  void Promise.resolve().then(async()=>{
+  // A stalled provider must not permanently occupy the sole generation slot.
+  // Ignore late results, including callbacks from an earlier attempt with the same order.
+  let timer,expire,expired=false;
+  const deadline=new Promise((_,reject)=>{expire=reject;});
+  function arm(){
+   clearTimeout(timer);
+   timer=setTimeout(()=>{
+    expired=true;
+    console.warn('[telegram-project-timeout]',preview?'preview':'final',j.progress);
+    expire(err(504,'generation_timeout'));
+   },stageTimeoutMs);
+   timer.unref();
+  }
+  function guard(){if(expired||jobs.get(key)!==j||j.status!=='running')throw err(504,'generation_timeout');}
+  const progress=(n,_s,m)=>{
+   guard();
+   if(n>j.progress)arm();
+   j.progress=n;j.message=m;j.updated=now();
+  };
+  arm();
+  const work=Promise.resolve().then(async()=>{
    const body={topic,slidesCount:12,style:'',productType:'',...params};
    if(!preview){
     if(!draft||typeof personalizeDraft!=='function')throw err(409,'telegram_draft_missing');
     return personalizeDraft(draft,body,progress);
    }
-   return generateProject(body,progress,plan=>saveDraft(key.slice(2),j,plan));
-  })
-   .then(async r=>{if(preview){if(!Array.isArray(r.lockedFiles)||!completeTelegramFiles(r.lockedFiles,'blur')||r.lockedFiles.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||!f.base64))throw err(502);j.lockedFiles=r.lockedFiles;}else{if(!completeTelegramFiles(r.files,'no_blur'))throw err(502);await saveFinal(key.slice(2),j,r.files);try{await editor.initialize(key.slice(2),j.chat,draft);}catch(e){console.warn('[paid-editor-initialize]',e?.name||'Error');}}j.status='completed';j.progress=100;j.message='Материалы готовы';})
-   .catch(e=>{console.warn('[telegram-project-generation]',preview?'preview':'final',Number(e?.status)||500,e?.name||'Error');j.status='failed';j.message='Не удалось завершить генерацию';}).finally(()=>{j.updated=now();running--;});
+   await remember(j,false);
+   guard();
+   return generateProject(body,progress,plan=>{guard();return saveDraft(key.slice(2),j,plan);});
+  });
+  void Promise.race([work,deadline])
+   .then(async r=>{clearTimeout(timer);guard();if(preview){if(!Array.isArray(r.lockedFiles)||!completeTelegramFiles(r.lockedFiles,'blur')||r.lockedFiles.some(f=>!/_blur\.(pdf|docx|pptx|png|zip)$/i.test(f.name)||!f.base64))throw err(502);await remember(j,true);j.lockedFiles=r.lockedFiles;}else{if(!completeTelegramFiles(r.files,'no_blur'))throw err(502);await saveFinal(key.slice(2),j,r.files);try{await editor.initialize(key.slice(2),j.chat,draft);}catch(e){console.warn('[paid-editor-initialize]',e?.name||'Error');}}j.status='completed';j.progress=100;j.message='Материалы готовы';})
+   .catch(e=>{console.warn('[telegram-project-generation]',preview?'preview':'final',Number(e?.status)||500,e?.name||'Error');j.status='failed';j.message='Не удалось завершить генерацию';}).finally(()=>{clearTimeout(timer);j.updated=now();running--;});
   return j;
  }
  const statusOf=async(j,preview)=>({status:j.status,progress:j.progress,message:j.message,...(j.status==='completed'?(preview?{lockedFiles:j.lockedFiles}:{files:JSON.parse(await readFile(j.file,'utf8')).files,editorUrl:await editor.link(j.id,j.chat)}):{})});
@@ -123,9 +175,12 @@ export function mountTelegramProjectCheckout(app,{generateProject,personalizeDra
    if(action==='editor-link'){const p=await payment.status(chat,id);if(!p.paid)throw err(402);if(!await cachedFinal(id,chat))throw err(404);const editorUrl=await editor.link(id,chat);if(!editorUrl)throw err(404);return res.json({editorUrl});}
    if(!action?.startsWith('preview-')&&!payment.enabled)throw err(503,'payment_not_configured');
    prune();
+   if(action==='preview-resume')return res.json(await resume(chat,order));
    if(action==='preview-start'){const topic=topicOf(req.body.topic);if(!uuid.test(order||'')||topic.length<2)throw err(400);return res.json(await statusOf(start('p:'+order,chat,topic,{},true),true));}
    if(action==='preview-status'){if(!uuid.test(order||''))throw err(400);return res.json(await statusOf(lookup('p:'+order,chat),true));}
-   if(action==='pay'){if(!uuid.test(order||''))throw err(400);const j=lookup('p:'+order,chat);if(j.status!=='completed')throw err(409);return res.json(await payment.create(chat,order,j.topic,bot));}
+   if(action==='pay'){if(!uuid.test(order||''))throw err(400);const j=jobs.has('p:'+order)?lookup('p:'+order,chat):await resume(chat,order);
+    if(j.status!=='completed'&&!j.ready)throw err(409);
+    return res.json(await payment.create(chat,order,j.topic,bot));}
    if(action==='payment-status')return res.json(await payment.status(chat,id));
    if(action==='final-start'){
     const p=await payment.status(chat,id);if(!p.paid)throw err(402);
